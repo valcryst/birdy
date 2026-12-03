@@ -4,13 +4,16 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -196,10 +199,53 @@ func newTestEnvMetrics(t *testing.T) *testEnv {
 	return newTestEnv(t, false, func(c *Config) { c.Metrics = true })
 }
 
+// testStoreTemplate is a database at the current schema version, built once:
+// store.Open replays every migration step even for a fresh file, which costs
+// more than most tests in this package spend on their own assertions.
+var testStoreTemplate = sync.OnceValues(func() (data []byte, err error) {
+	dir, err := os.MkdirTemp("", "birdy-web-test-db")
+	if err != nil {
+		return nil, err
+	}
+	// Deferred, so a failed build still removes the directory; joined, so a
+	// cleanup failure is reported and does not replace the error that caused it.
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+
+	path := filepath.Join(dir, "birdy.db")
+	st, err := store.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	// Close checkpoints the WAL and removes it, so the main file is complete.
+	if err := st.Close(); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(path)
+})
+
+func writeTestStore(t *testing.T, path string) {
+	t.Helper()
+	data, err := testStoreTemplate()
+	if err != nil {
+		t.Fatalf("build the test store template: %v", err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatalf("write the test store: %v", err)
+	}
+}
+
+// testPasswordHash hashes goodPassword once: bcrypt at the production cost
+// would otherwise dominate newTestEnv, and every env stores the same password.
+var testPasswordHash = sync.OnceValues(func() (string, error) {
+	return HashPassword(goodPassword)
+})
+
 func newTestEnv(t *testing.T, readOnly bool, opts ...func(*Config)) *testEnv {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(filepath.Join(dir, "birdy.db"))
+	dbPath := filepath.Join(dir, "birdy.db")
+	writeTestStore(t, dbPath)
+	st, err := store.Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +264,7 @@ func newTestEnv(t *testing.T, readOnly bool, opts ...func(*Config)) *testEnv {
 	cancel()
 	p.Run(ctx) // cancelled context: does exactly one poll, then returns immediately
 
-	snapMgr := snapshot.NewManager(filepath.Join(dir, "birdy.db"), filepath.Join(dir, "snapshots"), 3)
+	snapMgr := snapshot.NewManager(dbPath, filepath.Join(dir, "snapshots"), 3)
 
 	confPath := filepath.Join(dir, "bird.conf")
 	cfg := Config{
@@ -249,7 +295,7 @@ func newTestEnv(t *testing.T, readOnly bool, opts ...func(*Config)) *testEnv {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 
-	hash, err := HashPassword("correct horse battery staple")
+	hash, err := testPasswordHash()
 	if err != nil {
 		t.Fatal(err)
 	}
