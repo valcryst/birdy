@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,11 +36,17 @@ type rpkiView struct {
 	Active   string             `json:"-"`
 	ReadOnly bool               `json:"-"`
 	Servers  []store.RPKIServer `json:"servers"`
-	// Live indexes the running BIRD protocols so an RTR session's state shows
+	// Live indexes the RPKI protocols BIRD runs, so an RTR session's state shows
 	// up here once a config carrying it has been applied.
 	Live map[string]protoRow `json:"live"`
-	// Feeds is what each running RTR session says about its data, by name.
+	// Feeds is what each running RTR session says about its data, by name. A feed
+	// carried forward after BIRD stopped listing its protocol is not in it: it is
+	// no running session.
 	Feeds map[string]rpkiFeedRow `json:"feeds"`
+	// Unmanaged is derived from Live, Feeds and the model names, from the same
+	// helper locally and in the central view. It is deliberately not in the
+	// payload: a target that predates it still answers a complete view.
+	Unmanaged []rpkiSession `json:"-"`
 
 	// Policies is every import policy and what it does about RPKI — including the
 	// ones doing nothing, because "which of my policies is not validating, and who
@@ -85,27 +94,186 @@ func (r rpkiPolicyRow) Validates() bool { return r.ROV == store.ROVLog || r.ROV 
 // the same cache; the age alone does not say "stale", because a healthy cache can
 // go hours without a new serial.
 type rpkiFeedRow struct {
+	// Live reports that the poller holds a current reading of this session. A feed
+	// it only carries forward after BIRD stopped listing the protocol has none, and
+	// is published with no detail: none of it is a reading.
 	Live        bool   `json:"live"`
 	Status      string `json:"status"`
 	Established bool   `json:"established"`
-	Version     int    `json:"version"`
-	HasSession  bool   `json:"hasSession"`
-	SessionID   int64  `json:"sessionId"`
-	Serial      int64  `json:"serial"`
-	ROAs4       int    `json:"roas4"`
-	ROAs6       int    `json:"roas6"`
-	SerialAge   string `json:"serialAge"`
+	// Version, ROAs4 and ROAs6 are plain integers on the wire, because that is what
+	// every consumer of this payload has parsed since the feed existed. Whether a
+	// number was read travels in Reported instead: 0 is a real RTR version and a
+	// real count, so the value alone cannot say "not read".
+	Version    int    `json:"version"`
+	HasSession bool   `json:"hasSession"`
+	SessionID  int64  `json:"sessionId"`
+	Serial     int64  `json:"serial"`
+	ROAs4      int    `json:"roas4"`
+	ROAs6      int    `json:"roas6"`
+	SerialAge  string `json:"serialAge"`
+	// Reported names the numbers the target did read. Nil means all three, which is
+	// also what an answer from before this field says; an older target supplied
+	// only numbers, and each of them counted as a reading.
+	Reported *rpkiFeedReported `json:"reported,omitempty"`
+	// CacheServer, CachePort and Transport are the endpoint BIRD printed. They are
+	// additive keys inside the feed, not new payload keys: an older target omits
+	// them and all three stay empty.
+	CacheServer string `json:"cacheServer"`
+	CachePort   int    `json:"cachePort"`
+	Transport   string `json:"transport"`
+}
+
+// rpkiFeedReported carries the presence of the three numbers above. A flag that
+// is absent was not read, so the number beside it is a filler zero.
+type rpkiFeedReported struct {
+	Version bool `json:"version,omitempty"`
+	ROAs4   bool `json:"roas4,omitempty"`
+	ROAs6   bool `json:"roas6,omitempty"`
+}
+
+func (r rpkiFeedRow) versionReported() bool { return r.Reported == nil || r.Reported.Version }
+
+func (r rpkiFeedRow) roas4Reported() bool { return r.Reported == nil || r.Reported.ROAs4 }
+
+func (r rpkiFeedRow) roas6Reported() bool { return r.Reported == nil || r.Reported.ROAs6 }
+
+// RemoteEndpoint renders the cache endpoint as an operator dials it, with the
+// port BIRD assumes when it prints no "Cache port" line. An empty CacheServer
+// means the answer carried no endpoint at all, and none is invented.
+func (r rpkiFeedRow) RemoteEndpoint() string {
+	if r.CacheServer == "" {
+		return ""
+	}
+	port := r.CachePort
+	if port == 0 {
+		port = defaultRTRPort(r.Transport)
+	}
+	return rtrEndpoint(r.CacheServer, port)
+}
+
+// RTRVersionText renders the RTR version the session negotiated. Version 0 is
+// RFC 6810 and BIRD can negotiate it (min version 0), so only an absent reading
+// says "not reported".
+func (r rpkiFeedRow) RTRVersionText() string {
+	if !r.versionReported() {
+		return "not reported"
+	}
+	return "RTR v" + strconv.Itoa(r.Version)
+}
+
+// NoDataText says why a live feed has no session yet. BIRD prints no status for a
+// protocol it is not running, and that must not leave a dangling comma.
+func (r rpkiFeedRow) NoDataText() string {
+	if r.Status == "" {
+		return "no data yet"
+	}
+	return r.Status + ", no data yet"
+}
+
+// ROACountText renders the ROA counts the feed holds, IPv4 first. A family the
+// answer did not report is named instead of being counted as zero.
+func (r rpkiFeedRow) ROACountText() string {
+	if r.roas4Reported() && r.roas6Reported() {
+		return comma(r.ROAs4) + " + " + comma(r.ROAs6) + " ROAs"
+	}
+	return "IPv4 " + reportedROAs(r.ROAs4, r.roas4Reported()) + ", IPv6 " + reportedROAs(r.ROAs6, r.roas6Reported())
+}
+
+func reportedROAs(n int, reported bool) string {
+	if !reported {
+		return "not reported"
+	}
+	return comma(n)
+}
+
+// defaultRTRPort is the port BIRD omits a "Cache port" line for. SSH is the one
+// transport that defaults elsewhere; no transport line at all is BIRD that
+// predates them, where RTR was plain TCP only.
+func defaultRTRPort(transport string) int {
+	if strings.EqualFold(transport, "SSHv2") {
+		return store.DefaultRTRSSHPort
+	}
+	return store.DefaultRTRPort
+}
+
+// rtrEndpoint joins an RTR cache host and port the way an operator dials it, so
+// an IPv6 literal gets its brackets.
+func rtrEndpoint(host string, port int) string {
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+// rpkiSession is one RPKI protocol BIRD runs, with the RTR data the poller holds
+// for it. The RPKI page's read-only block and the seed page both build on this
+// list, so an RTR session is "Established" and "has data" in one sense on both.
+type rpkiSession struct {
+	Name string
+	// Established follows BIRD's RTR cache state, not the protocol state: a
+	// connected transport is not yet a session that has answered.
+	Established bool
+	State       string
+	Feed        rpkiFeedRow
+}
+
+// unmanagedRPKISessions lists the RPKI protocols BIRD runs that no model server
+// names, sorted by BIRD's protocol name. Live is the base and Feeds only supplies
+// their data: the poller keeps a feed for a while after its protocol disappeared,
+// and a feed alone is no evidence that BIRD still runs it. A model server matches
+// by name, not by endpoint, because BIRD acts on names.
+func unmanagedRPKISessions(live map[string]protoRow, feeds map[string]rpkiFeedRow, servers []store.RPKIServer) []rpkiSession {
+	modelled := make(map[string]bool, len(servers))
+	for _, srv := range servers {
+		modelled[srv.Name] = true
+	}
+	var rows []rpkiSession
+	for name, row := range live {
+		if !strings.EqualFold(row.Proto, "RPKI") || modelled[name] {
+			continue
+		}
+		rows = append(rows, rpkiSession{
+			Name:        name,
+			Established: strings.EqualFold(strings.TrimSpace(row.Info), "Established"),
+			State:       row.BGPState(),
+			Feed:        feeds[name],
+		})
+	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
+	return rows
+}
+
+// rpkiLiveRows indexes the RPKI protocol rows one poll reported by BIRD's name.
+// Up comes with the rows from the poller, so "an RPKI protocol is up when BIRD
+// says up" does not get a second reading here.
+func rpkiLiveRows(protocols []poller.RPKIProtocol) map[string]protoRow {
+	rows := make(map[string]protoRow, len(protocols))
+	for _, p := range protocols {
+		row := protoRowFromSummary(p.Summary)
+		row.Up = p.Up
+		rows[p.Summary.Name] = row
+	}
+	return rows
 }
 
 func feedRows(feeds map[string]poller.RPKIFeed, now time.Time) map[string]rpkiFeedRow {
 	rows := make(map[string]rpkiFeedRow, len(feeds))
 	for name, f := range feeds {
-		rows[name] = rpkiFeedRow{
+		if f.Retained() {
+			// Carried forward for its serial clock only. Publishing any of it would let
+			// the last endpoint, session or ROA count reappear as a current reading.
+			rows[name] = rpkiFeedRow{Reported: &rpkiFeedReported{}}
+			continue
+		}
+		row := rpkiFeedRow{
 			Live: true, Status: f.Cache.Status, Established: f.Cache.Status == "Established",
 			Version: f.Cache.Version, HasSession: f.Cache.SessionID >= 0 && f.Cache.Serial >= 0,
 			SessionID: f.Cache.SessionID, Serial: f.Cache.Serial,
 			ROAs4: f.ROAs4, ROAs6: f.ROAs6, SerialAge: ageText(f.SerialAge(now)),
+			CacheServer: f.Cache.CacheServer, CachePort: f.Cache.CachePort, Transport: f.Cache.Transport,
 		}
+		// The report travels only when something was not read; absent means all of it.
+		if !f.Cache.VersionReported || !f.ROAs4Reported || !f.ROAs6Reported {
+			row.Reported = &rpkiFeedReported{Version: f.Cache.VersionReported, ROAs4: f.ROAs4Reported, ROAs6: f.ROAs6Reported}
+		}
+		rows[name] = row
 	}
 	return rows
 }
@@ -171,8 +339,9 @@ func (s *Server) buildRPKIView(r *http.Request) (rpkiView, error) {
 	if err != nil {
 		return rpkiView{}, fmt.Errorf("list policies: %w", err)
 	}
-	v := rpkiView{Active: "rpki", ReadOnly: s.readOnly, Servers: servers,
-		Live: s.liveStates(), Feeds: feedRows(s.poller.RPKIFeeds(), time.Now())}
+	v := rpkiView{Active: "rpki", ReadOnly: s.readOnly, Servers: servers}
+	state := s.poller.RPKIState()
+	v.Live, v.Feeds = rpkiLiveRows(state.Protocols), feedRows(state.Feeds, time.Now())
 	// Which peers ride on each import policy. A policy that validates nothing but
 	// carries every session is a very different thing from one nobody uses, and the
 	// old list of names could not tell them apart.
@@ -288,6 +457,9 @@ func (s *Server) handleRPKIPage(w http.ResponseWriter, r *http.Request) {
 	if !v.Remote {
 		v.Flash = s.flashMsg(w, r)
 	}
+	// Before paging: a model server on a later page still owns its name, so its
+	// session must not show up as unmanaged.
+	v.Unmanaged = unmanagedRPKISessions(v.Live, v.Feeds, v.Servers)
 	offset, limit := parsePageParamsNamed(r, "soffset")
 	page := pageSlice(v.Servers, offset, limit)
 	v.ServerPager = pagerForNamed(r, "soffset", offset, limit, len(page), len(v.Servers))
@@ -316,7 +488,7 @@ func (s *Server) apiRPKI(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRPKINew(w http.ResponseWriter, r *http.Request) {
 	// Timers that match what most operators run: refresh every 15 minutes,
 	// retry after 90 seconds, expire after two days.
-	srv := store.RPKIServer{Port: 323, Enabled: true, Refresh: 900, Retry: 90, Expire: 172800}
+	srv := store.DefaultRPKIServer()
 	render(w, s.log, "rpki_form.html", rpkiFormView{Active: "rpki", ReadOnly: s.readOnly, IsNew: true, Server: srv})
 }
 

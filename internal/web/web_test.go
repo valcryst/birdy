@@ -58,6 +58,9 @@ type fakeClient struct {
 	afterTimeout func()
 	// restarts records the protocols RestartProtocol was asked to bounce.
 	restarts []string
+	// detailCalls counts "show protocols all" reads, so a page test can prove it
+	// answered from the poller snapshot without a new query.
+	detailCalls int
 	// routeCalls proves a page answered without asking this router's BIRD.
 	routeCalls []string
 }
@@ -130,6 +133,7 @@ func (f *fakeClient) RouteCount(_ context.Context) ([]birdc.RouteCountEntry, err
 }
 
 func (f *fakeClient) ProtocolDetail(_ context.Context, name string) (birdc.ProtocolDetail, error) {
+	f.detailCalls++
 	if d, ok := f.details[name]; ok {
 		return d, nil
 	}

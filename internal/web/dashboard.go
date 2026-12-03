@@ -102,15 +102,21 @@ type DashboardView struct {
 	InstanceRemote bool              `json:"instanceRemote"`
 }
 
+// protoRowFromSummary is the identity half of a protocol table row: what BIRD
+// printed, before any poller state or model annotation.
+func protoRowFromSummary(p birdc.ProtocolSummary) protoRow {
+	return protoRow{
+		Name: p.Name, Proto: p.Proto, Table: p.Table, State: p.State, Since: p.Since, Info: p.Info,
+		LimitPct: -1,
+	}
+}
+
 // buildProtoRows turns a poll snapshot into the table rows shared by the
 // dashboard and the sessions page, so the two can never disagree about what
 // BIRD is doing.
 func buildProtoRows(snap poller.Snapshot) (rows []protoRow, up, down int) {
 	for _, p := range snap.Protocols {
-		row := protoRow{
-			Name: p.Name, Proto: p.Proto, Table: p.Table, State: p.State, Since: p.Since, Info: p.Info,
-			LimitPct: -1,
-		}
+		row := protoRowFromSummary(p)
 		st, ok := snap.States[p.Name]
 		if ok {
 			row.Up = st.Up

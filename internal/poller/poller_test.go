@@ -24,6 +24,12 @@ type fakeClient struct {
 	// replyAt scripts a raw reply for a poll (call) number, run through the real
 	// parser, so a test sees exactly what an odd reply from BIRD turns into.
 	replyAt map[int]birdc.Reply
+	// onDetail runs inside a detail read, so a test can look at what the poller has
+	// already published while a poll is still in flight.
+	onDetail func(name string)
+	// detailReads counts detail reads per protocol, so a test can assert the read
+	// schedule itself instead of inferring it from values that moved.
+	detailReads map[string]int
 }
 
 func (f *fakeClient) Status(_ context.Context) (birdc.Status, error) { return birdc.Status{}, nil }
@@ -46,6 +52,13 @@ func (f *fakeClient) Protocols(_ context.Context) ([]birdc.ProtocolSummary, erro
 }
 
 func (f *fakeClient) ProtocolDetail(_ context.Context, name string) (birdc.ProtocolDetail, error) {
+	if f.detailReads == nil {
+		f.detailReads = map[string]int{}
+	}
+	f.detailReads[name]++
+	if f.onDetail != nil {
+		f.onDetail(name)
+	}
 	if err, ok := f.detailErr[name]; ok {
 		return birdc.ProtocolDetail{}, err
 	}

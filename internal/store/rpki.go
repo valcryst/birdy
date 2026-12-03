@@ -50,6 +50,21 @@ type RPKIServer struct {
 // RTRVersionDefault leaves the RTR version to BIRD: no "max version" line.
 const RTRVersionDefault = 0
 
+// DefaultRTRPort is RTR over plain TCP. BIRD omits the port in "show protocols"
+// when it is this one.
+const DefaultRTRPort = 323
+
+// DefaultRTRSSHPort is RTR over SSH, the other port BIRD omits a "Cache port"
+// line for. birdy's model renders plain TCP only; the constant exists so a
+// session BIRD reports before its import can still be shown at its endpoint.
+const DefaultRTRSSHPort = 22
+
+// DefaultRPKIServer is what the new-server form offers: the timers most
+// operators run, and BIRD's RTR port.
+func DefaultRPKIServer() RPKIServer {
+	return RPKIServer{Port: DefaultRTRPort, Enabled: true, Refresh: 900, Retry: 90, Expire: 172800}
+}
+
 // IsIP reports whether Host is an address literal rather than a name; BIRD
 // wants the former unquoted and the latter quoted.
 func (s RPKIServer) IsIP() bool {

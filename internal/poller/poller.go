@@ -135,11 +135,13 @@ type Poller struct {
 	lastStatus     birdc.Status
 	lastStatusAt   time.Time
 
-	// RPKI feed state (see rpki.go): rpki is replaced under mu by the poll
-	// goroutine; lastRPKI is touched only there; rpkiRefresh may be set from any.
-	rpki        map[string]RPKIFeed
-	lastRPKI    time.Time
-	rpkiRefresh atomic.Bool
+	// RPKI feed state (see rpki.go): rpki and rpkiProtocols are one view and are
+	// replaced together under mu by the poll goroutine; lastRPKI is touched only
+	// there; rpkiRefresh may be set from any.
+	rpki          map[string]RPKIFeed
+	rpkiProtocols []RPKIProtocol
+	lastRPKI      time.Time
+	rpkiRefresh   atomic.Bool
 }
 
 // SetNotifier attaches an alert sink. Call before Run.
@@ -345,6 +347,9 @@ func (p *Poller) poll(ctx context.Context) {
 	prevStates := prev.States
 	first := !p.initialized
 	next := make(map[string]ProtoState, len(protocols))
+	// Collected here so refreshRPKI can publish its protocol rows and feeds as one
+	// view without walking the table a second time.
+	var rpkiProtos []birdc.ProtocolSummary
 
 	// A peer switched off in the model is *meant* to be down. BIRD still reports
 	// its protocol (rendered with "disabled"), so without this the act of applying
@@ -360,6 +365,9 @@ func (p *Poller) poll(ctx context.Context) {
 	}
 
 	for _, proto := range protocols {
+		if proto.Proto == "RPKI" {
+			rpkiProtos = append(rpkiProtos, proto)
+		}
 		prior, seen := prevStates[proto.Name]
 		up, known := sessionUp(proto)
 		var staleSince time.Time
@@ -440,7 +448,7 @@ func (p *Poller) poll(ctx context.Context) {
 	p.snap = Snapshot{Status: status, Protocols: protocols, States: next, TotalRoutes: prev.TotalRoutes, UpdatedAt: now}
 	p.mu.Unlock()
 
-	p.refreshRPKI(ctx, protocols, p.clock())
+	p.refreshRPKI(ctx, rpkiProtos, p.clock())
 
 	now = p.clock()
 	if p.lastRouteCount.IsZero() || now.Sub(p.lastRouteCount) >= routeCountInterval {

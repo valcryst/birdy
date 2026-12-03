@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - import RTR servers from BIRD</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">RPKI</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/rpki">RPKI</a><span class="sep">/</span><span class="current">Import from BIRD</span></div>
+			</div>
+
+			<div class="card">
+				<div class="card-header">
+					<span class="card-title">{{template "icon-shield"}}Import RTR servers from the running router</span>
+					<a class="btn" href="/rpki">Cancel</a>
+				</div>
+				<p class="card-intro">
+					These are the RPKI protocols BIRD is running that birdy does not yet model. Importing one
+					creates an editable RTR server in birdy's model; it does <strong>not</strong> touch BIRD.
+					Nothing goes live until you review the generated config under <a href="/changes">Changes</a> and apply it.
+					The values come from what the poller already reads off the control socket, so opening this page costs
+					the router no extra query; check each row, then fine-tune anything else on the server's edit form afterwards.
+					The negotiated RTR version is <strong>not</strong> pinned: BIRD picks it and steps down on its own.
+					An interval BIRD prints is pinned at that value; one it hides because it is inactive is pinned at birdy's default.
+					Either way the saved server carries all three intervals.
+					A session BIRD runs over SSH or with TCP-MD5 keys cannot be imported: birdy's model renders plain TCP only.
+				</p>
+
+				{{if .Message}}
+					<div class="empty" style="padding:2rem 1rem">{{.Message}}</div>
+				{{else}}
+				<form method="post" action="/rpki/seed">
+					<div class="table-scroll">
+					<table>
+						<thead><tr>
+							<th style="width:2.2rem"></th>
+							<th>Name</th><th>Remote</th><th>RTR</th><th>State</th>
+							<th>Session</th><th class="num">ROAs</th><th>Notes</th>
+						</tr></thead>
+						<tbody>
+							{{range .Rows}}
+							<tr>
+								<td>
+									{{if .Invalid}}
+										<span title="{{.Invalid}}" class="text-muted">-</span>
+									{{else}}
+										<input type="checkbox" name="include" value="{{.Name}}" checked aria-label="Import {{.Name}}">
+									{{end}}
+								</td>
+								<td class="mono">{{.Name}}</td>
+								<td class="mono">{{if .Remote}}{{.Remote}}{{else}}<span class="text-muted">-</span>{{end}}</td>
+								<td class="mono">{{if .Feed.Live}}{{.Feed.RTRVersionText}}{{else}}<span class="text-muted">not read yet</span>{{end}}</td>
+								<td>{{sessionBadge .Established .State}}</td>
+								<td class="mono">{{if .Feed.HasSession}}session {{.Feed.SessionID}} &middot; serial {{.Feed.Serial}}{{else}}<span class="text-muted">no data yet</span>{{end}}</td>
+								<td class="num mono">{{if .Feed.HasSession}}{{.Feed.ROACountText}}{{else}}<span class="text-muted">-</span>{{end}}</td>
+								<td class="text-muted" style="font-size:0.8rem">
+									{{if .Invalid}}<span class="badge badge-danger">can't import</span> {{.Invalid}}
+									{{else}}{{.Note}}{{end}}
+								</td>
+							</tr>
+							{{end}}
+						</tbody>
+					</table>
+					</div>
+					<div class="form-actions">
+						<button type="submit" class="btn btn-success" {{if not .Importable}}disabled{{end}}>
+							{{template "icon-plus"}}Import selected
+						</button>
+						<span class="text-muted">Importing only writes birdy's model. It works in read-only mode, because BIRD is not touched.</span>
+					</div>
+				</form>
+				{{end}}
+			</div>
+		</div>
+	</div>
+</div>
+</body>
+</html>

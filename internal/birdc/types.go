@@ -83,27 +83,52 @@ type ProtocolDetail struct {
 type RPKICache struct {
 	Status  string // the cache state: "Established", "Connecting", "Transport-Error", …
 	Version int    // the RTR version in use, or the one BIRD will try next
+	// VersionReported is set when BIRD printed the version line, which it does for
+	// every cache it runs. 0 is a real RTR version (RFC 6810), so the value alone
+	// cannot tell "version 0" from "not read".
+	VersionReported bool
 	// SessionID and Serial are -1 until the cache has assigned a session and the
 	// first sync has completed (BIRD prints "---").
 	SessionID int64
 	Serial    int64
 	// LastUpdate is BIRD's text, e.g. "before 4.059 s"; empty before the first sync.
 	LastUpdate string
+
+	// CacheServer is the RTR endpoint as BIRD prints it: the host string from the
+	// config, which may be a name or an address. Empty when BIRD printed no cache
+	// block at all, which it does for a protocol that is administratively down.
+	CacheServer string
+	// CachePort is 0 when BIRD printed no line, which it does only for the RTR
+	// default port of the transport in use (323 over TCP, 22 over SSH). Do not
+	// read 0 as "unset endpoint".
+	CachePort int
+	// Transport is what BIRD printed for the RTR transport: "Unprotected over
+	// TCP", "TCP-MD5" or "SSHv2". Empty for BIRD that predates the transports,
+	// which only ever spoke plain TCP, so absence is not an unknown transport.
+	Transport string
+	// Refresh, Retry and Expire are the configured intervals in seconds, read off
+	// BIRD's "remaining/configured" timer line. 0 means BIRD hid the timer because
+	// it was inactive, not that the interval is unset: an established session
+	// hides the retry timer, a down one hides refresh and expire.
+	Refresh, Retry, Expire int
 }
 
 // ROAs sums the routes imported into the protocol's roa4 and roa6 channels —
 // the size of the table this cache contributes. Channels come from the same
-// ProtocolDetail.
-func (c RPKICache) ROAs(channels []ChannelDetail) (roa4, roa6 int) {
+// ProtocolDetail. Reported is set per family BIRD printed a count for: a channel
+// that is down has no Routes line, and that zero is an absence, not a count.
+func (c RPKICache) ROAs(channels []ChannelDetail) (roa4, roa6 int, roa4Reported, roa6Reported bool) {
 	for _, ch := range channels {
 		switch ch.AFI {
 		case "roa4":
 			roa4 += ch.RoutesImported
+			roa4Reported = roa4Reported || ch.RoutesReported
 		case "roa6":
 			roa6 += ch.RoutesImported
+			roa6Reported = roa6Reported || ch.RoutesReported
 		}
 	}
-	return roa4, roa6
+	return roa4, roa6, roa4Reported, roa6Reported
 }
 
 // RouteEntry is one route within a "show route" family reply.

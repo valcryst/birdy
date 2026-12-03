@@ -96,7 +96,9 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 // sees several routers can do what one router cannot: notice a feed whose ROA
 // count falls behind the others on the same cache while its serial stands still —
 // connected, refreshing, and stale. The serial's age alone is not that signal; a
-// healthy cache can go hours without a new serial.
+// healthy cache can go hours without a new serial. The series stay numbers: a
+// count BIRD did not report is exported as 0, and which counts were read is not
+// part of this contract.
 func writeRPKIMetrics(b *strings.Builder, metric func(name, typ, help string), feeds map[string]poller.RPKIFeed, now time.Time) {
 	names := slices.Sorted(maps.Keys(feeds))
 	metric("birdy_rpki_feed_established", "gauge", "Whether an RPKI protocol's RTR session is established (1) or not (0).")

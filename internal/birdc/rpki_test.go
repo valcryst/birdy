@@ -71,12 +71,60 @@ func TestParseProtocolDetailRPKI(t *testing.T) {
 	if d.RPKI == nil {
 		t.Fatal("RPKI = nil, want the cache state")
 	}
-	want := RPKICache{Status: "Established", Version: 1, SessionID: 25012, Serial: 1, LastUpdate: "before 4.059 s"}
+	want := RPKICache{Status: "Established", Version: 1, VersionReported: true, SessionID: 25012, Serial: 1, LastUpdate: "before 4.059 s",
+		CacheServer: "127.0.0.1", CachePort: 18282, Transport: "Unprotected over TCP", Refresh: 10, Expire: 172800}
 	if *d.RPKI != want {
 		t.Errorf("RPKI = %+v, want %+v", *d.RPKI, want)
 	}
-	if roa4, roa6 := d.RPKI.ROAs(d.Channels); roa4 != 3 || roa6 != 2 {
-		t.Errorf("ROAs = %d/%d, want 3/2", roa4, roa6)
+	if roa4, roa6, rec4, rec6 := d.RPKI.ROAs(d.Channels); roa4 != 3 || roa6 != 2 || !rec4 || !rec6 {
+		t.Errorf("ROAs = %d/%d reported %v/%v, want 3/2 reported", roa4, roa6, rec4, rec6)
+	}
+}
+
+// BIRD that predates the RTR transports prints no "Transport" line. Parsing
+// must not invent one, and must keep the rest of the cache block intact.
+func TestParseProtocolDetailRPKIWithoutTransport(t *testing.T) {
+	const line = "       Transport:        Unprotected over TCP\n"
+	frame := strings.Replace(fixtureShowProtocolsAllRPKI, line, "", 1)
+	if frame == fixtureShowProtocolsAllRPKI {
+		t.Fatal("the fixture no longer carries the transport line; this test would prove nothing")
+	}
+	d, err := ParseProtocolDetail(mustFrame(t, frame))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.RPKI == nil {
+		t.Fatal("RPKI = nil, want the cache state")
+	}
+	want := RPKICache{Status: "Established", Version: 1, VersionReported: true, SessionID: 25012, Serial: 1, LastUpdate: "before 4.059 s",
+		CacheServer: "127.0.0.1", CachePort: 18282, Refresh: 10, Expire: 172800}
+	if *d.RPKI != want {
+		t.Errorf("RPKI = %+v, want %+v", *d.RPKI, want)
+	}
+}
+
+// BIRD prints no cache block at all for a protocol it is not running, and then
+// no version line either. The version it leaves at zero is not a reading: 0 is a
+// real RTR version, so only the presence flag can tell the two apart.
+func TestParseProtocolDetailRPKIWithoutACacheBlock(t *testing.T) {
+	const frame = "2002-Name       Proto      Table      State  Since         Info\n" +
+		"1002-idle       RPKI       ---        start  12:19:23.203  \n" +
+		"0000 \n"
+	d, err := ParseProtocolDetail(mustFrame(t, frame))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.RPKI == nil {
+		t.Fatal("RPKI = nil, want the cache state")
+	}
+	if d.RPKI.Version != 0 || d.RPKI.VersionReported {
+		t.Errorf("version = %d reported %v, want none read", d.RPKI.Version, d.RPKI.VersionReported)
+	}
+	if d.RPKI.Status != "" || d.RPKI.CacheServer != "" {
+		t.Errorf("RPKI = %+v, want no cache state", *d.RPKI)
+	}
+	if _, _, rec4, rec6 := d.RPKI.ROAs(d.Channels); rec4 || rec6 {
+		t.Error("a protocol without channels reports ROA counts")
 	}
 }
 
@@ -88,12 +136,15 @@ func TestParseProtocolDetailRPKINotSynced(t *testing.T) {
 	if d.RPKI == nil {
 		t.Fatal("RPKI = nil, want the cache state")
 	}
-	want := RPKICache{Status: "Transport-Error", Version: 2, SessionID: -1, Serial: -1, LastUpdate: ""}
+	want := RPKICache{Status: "Transport-Error", Version: 2, VersionReported: true, SessionID: -1, Serial: -1, LastUpdate: "",
+		CacheServer: "127.0.0.1", CachePort: 18999, Transport: "Unprotected over TCP", Retry: 5}
 	if *d.RPKI != want {
 		t.Errorf("RPKI = %+v, want %+v", *d.RPKI, want)
 	}
-	if roa4, roa6 := d.RPKI.ROAs(d.Channels); roa4 != 0 || roa6 != 0 {
-		t.Errorf("ROAs = %d/%d, want 0/0 for a feed that never synced", roa4, roa6)
+	// The roa4 channel is down, so BIRD prints no Routes line for it: that zero is
+	// an absence, not a feed holding no ROAs.
+	if roa4, roa6, rec4, rec6 := d.RPKI.ROAs(d.Channels); roa4 != 0 || roa6 != 0 || rec4 || rec6 {
+		t.Errorf("ROAs = %d/%d reported %v/%v, want 0/0 unreported for a feed that never synced", roa4, roa6, rec4, rec6)
 	}
 }
 

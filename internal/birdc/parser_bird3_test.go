@@ -315,12 +315,13 @@ func TestParseProtocolDetailBird3RPKI(t *testing.T) {
 	if d.RPKI == nil {
 		t.Fatal("RPKI = nil, want the cache state")
 	}
-	want := RPKICache{Status: "Established", Version: 2, SessionID: 48992, Serial: 0, LastUpdate: "before 10.097 s"}
+	want := RPKICache{Status: "Established", Version: 2, VersionReported: true, SessionID: 48992, Serial: 0, LastUpdate: "before 10.097 s",
+		CacheServer: "192.0.2.10", CachePort: 3323, Transport: "Unprotected over TCP", Refresh: 60, Expire: 600}
 	if *d.RPKI != want {
 		t.Errorf("RPKI = %+v, want %+v", *d.RPKI, want)
 	}
-	if roa4, roa6 := d.RPKI.ROAs(d.Channels); roa4 != 38 || roa6 != 1 {
-		t.Errorf("ROAs = %d/%d, want 38/1", roa4, roa6)
+	if roa4, roa6, rec4, rec6 := d.RPKI.ROAs(d.Channels); roa4 != 38 || roa6 != 1 || !rec4 || !rec6 {
+		t.Errorf("ROAs = %d/%d reported %v/%v, want 38/1 reported", roa4, roa6, rec4, rec6)
 	}
 	if len(d.Channels) != 2 || d.Channels[0].AFI != "roa4" || d.Channels[1].AFI != "roa6" {
 		t.Fatalf("channels = %+v, want roa4 then roa6", d.Channels)

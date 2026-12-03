@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -99,6 +100,33 @@ func TestRemoteRPKIForwardsTheInvalidPageAndRebuildsItsPager(t *testing.T) {
 	}
 }
 
+// A modelled session's badge on the central page is the up flag the target
+// published: the target reads BIRD, the central view cannot.
+func TestRemoteRPKIPageShowsTheTargetsProtocolState(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"servers":[`+
+			`{"ID":1,"Name":"remote_up","Host":"192.0.2.54","Port":3323,"Enabled":true},`+
+			`{"ID":2,"Name":"remote_down","Host":"192.0.2.55","Port":3323,"Enabled":true}],`+
+			`"live":{`+
+			`"remote_up":{"name":"remote_up","proto":"RPKI","table":"---","state":"up","since":"2026-12-03","info":"Established","up":true},`+
+			`"remote_down":{"name":"remote_down","proto":"RPKI","table":"---","state":"start","since":"2026-12-03","info":"","up":false}},`+
+			`"feeds":{},"policies":[],"hasLogging":false,"invalids":[],"invalidTotal":0,"invalidByTable":[],"invalidsHasMore":false}`)
+	}))
+	defer target.Close()
+	env := newRemoteSelectionEnv(t, target)
+
+	body := env.do(t, http.MethodGet, "/rpki").Body.String()
+	for _, want := range []string{
+		`badge-success"><span class="dot"></span>Established`,
+		`badge-danger"><span class="dot"></span>start`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the central page does not show the target's protocol state: missing %q", want)
+		}
+	}
+}
+
 func TestRemoteBMPPagesTheTargetsStationsLocally(t *testing.T) {
 	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
 
@@ -138,8 +166,8 @@ func seedCentralProtect(t *testing.T, env *testEnv) {
 		birdc.ProtocolSummary{Name: "central_rtr", Proto: "RPKI", Table: "---", State: "up", Since: "2026-11-12", Info: "Established"},
 		birdc.ProtocolSummary{Name: "central_station", Proto: "BMP", Table: "---", State: "up", Since: "2026-11-12", Info: "Established"})
 	env.fc.details["central_rtr"] = birdc.ProtocolDetail{
-		RPKI:     &birdc.RPKICache{Status: "Established", Version: 1, SessionID: 25012, Serial: 7},
-		Channels: []birdc.ChannelDetail{{AFI: "roa4", State: "UP", RoutesImported: 12}},
+		RPKI:     &birdc.RPKICache{Status: "Established", Version: 1, VersionReported: true, SessionID: 25012, Serial: 7},
+		Channels: []birdc.ChannelDetail{{AFI: "roa4", State: "UP", RoutesImported: 12, RoutesReported: true}},
 	}
 	env.srv.poller.Run(cancelledCtx())
 }
@@ -162,12 +190,12 @@ func TestRemoteProtectPagesKeepReadsAndWithholdWrites(t *testing.T) {
 				"remote_v4", "2 would be dropped", `<span class="mono">master4</span>: 1`, "203.0.113.0/24", "2001:db8:dead::/48",
 			},
 			writes: []string{
-				`href="/rpki/new"`, `class="row-actions"`,
+				`href="/rpki/new"`, `href="/rpki/seed"`, `class="row-actions"`,
 				`href="/rpki/remote_rtr_on/edit"`, `action="/rpki/remote_rtr_on/restart"`,
 				`action="/rpki/remote_rtr_off/delete"`, `href="/policies/REMOTE_IMPORT/edit"`,
 			},
 			local: []string{
-				"central_rtr", `href="/rpki/new"`, `class="row-actions"`,
+				"central_rtr", `href="/rpki/new"`, `href="/rpki/seed"`, `class="row-actions"`,
 				`href="/rpki/central_rtr/edit"`, `action="/rpki/central_rtr/restart"`,
 				`action="/rpki/central_rtr/delete"`,
 			},
@@ -580,6 +608,73 @@ func TestInstanceTokenReadsTheLocalProtectState(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), tc.want) {
 			t.Errorf("the token read of %s did not answer with this router's state: %s", tc.path, rec.Body)
+		}
+	}
+}
+
+// The central view shows the target's unmanaged RTR sessions too: live and feeds
+// travel in the payload, and the block is derived here. Keys the answer does not
+// carry stay unreported: no invented endpoint, version or ROA count.
+func TestRemoteRPKIPageListsUnmanagedRTRSessions(t *testing.T) {
+	fetches := make(chan string, 4)
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/rpki" {
+			http.NotFound(w, r)
+			return
+		}
+		fetches <- r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"servers":[{"ID":1,"Name":"remote_rtr_on","Host":"192.0.2.54","Port":3323,"Enabled":true}],`+
+			`"live":{`+
+			`"rpki1":{"name":"rpki1","proto":"RPKI","table":"---","state":"up","since":"2026-12-03","info":"Established","up":true},`+
+			`"rpki2":{"name":"rpki2","proto":"RPKI","table":"---","state":"up","since":"2026-12-03","info":"Established","up":true},`+
+			`"rpki3":{"name":"rpki3","proto":"RPKI","table":"---","state":"up","since":"2026-12-03","info":"Established","up":true},`+
+			`"rpki4":{"name":"rpki4","proto":"RPKI","table":"---","state":"up","since":"2026-12-03","info":"Sync-Start","up":true}},`+
+			`"feeds":{`+
+			`"rpki1":{"live":true,"status":"Established","established":true,"version":2,"hasSession":true,"sessionId":34595,"serial":7,"roas4":812,"roas6":211,"serialAge":"2h 5m","cacheServer":"192.0.2.30","cachePort":3323,"transport":"Unprotected over TCP"},`+
+			`"rpki2":{"live":true,"status":"Established","established":true,"version":0,"hasSession":true,"sessionId":4102,"serial":0,"roas4":640,"roas6":0,"serialAge":"under a minute"},`+
+			`"rpki3":{"live":true,"status":"Established","established":true,"version":0,"hasSession":true,"sessionId":7,"serial":3,"roas4":0,"roas6":0,"serialAge":"5m","reported":{}},`+
+			`"rpki4":{"live":false,"status":"Established","established":true,"version":2,"hasSession":true,"sessionId":999,"serial":42,"roas4":5,"roas6":6,"serialAge":"1h","cacheServer":"192.0.2.40","cachePort":3323}},`+
+			`"policies":[],"hasLogging":false,"invalids":[],"invalidTotal":0,"invalidByTable":[],"invalidsHasMore":false}`)
+	}))
+	defer target.Close()
+	env := newRemoteSelectionEnv(t, target)
+
+	body := html.UnescapeString(env.do(t, http.MethodGet, "/rpki").Body.String())
+	select {
+	case <-fetches:
+	default:
+		t.Fatal("the central page never asked the target")
+	}
+	select {
+	case second := <-fetches:
+		t.Errorf("the central page asked the target a second time, for %s", second)
+	default:
+	}
+	for _, want := range []string{
+		"does not model",
+		"rpki1", "192.0.2.30:3323", "Unprotected over TCP", "RTR v2", "session 34595", "serial 7", "812 + 211 ROAs", "2h 5m",
+		// An older target supplies its numbers with no presence flag, and a supplied
+		// zero is a value: RTR version 0 is RFC 6810, and 0 IPv6 ROAs is a count.
+		"rpki2", "RTR v0", "session 4102", "serial 0", "640 + 0 ROAs",
+		// rpki3's presence field says no version and no ROA count was read: both
+		// stay unreported, per address family, rather than becoming zero.
+		"rpki3", "IPv4 not reported, IPv6 not reported",
+		// rpki4 is a feed the target only retains: its old session and its old
+		// endpoint are not current, whatever the payload still says about them.
+		"rpki4", "not read yet",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the central page does not show the target's unmanaged session: missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		`href="/rpki/seed"`, `href="/rpki/rpki1/edit"`, `action="/rpki/rpki1/restart"`, `class="row-actions"`,
+		// A retained feed's numbers and endpoint must not come back as current.
+		"session 999", "5 + 6 ROAs", "192.0.2.40:3323",
+	} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("the central page shows %q for a session it cannot vouch for", forbidden)
 		}
 	}
 }

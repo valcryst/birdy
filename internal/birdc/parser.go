@@ -217,7 +217,9 @@ func parseRPKILine(c *RPKICache, line string) bool {
 	case "Status":
 		c.Status = val
 	case "Protocol version":
-		c.Version, _ = strconv.Atoi(val)
+		if n, err := strconv.Atoi(val); err == nil {
+			c.Version, c.VersionReported = n, true
+		}
 	case "Session ID":
 		if n, err := strconv.ParseInt(val, 10, 64); known && err == nil {
 			c.SessionID = n
@@ -230,10 +232,43 @@ func parseRPKILine(c *RPKICache, line string) bool {
 		if known {
 			c.LastUpdate = val
 		}
+	case "Cache server":
+		if known {
+			c.CacheServer = val
+		}
+	case "Cache port":
+		if n, err := strconv.Atoi(val); known && err == nil {
+			c.CachePort = n
+		}
+	case "Transport":
+		if known {
+			c.Transport = val
+		}
+	case "Refresh timer":
+		c.Refresh = configuredSeconds(val)
+	case "Retry timer":
+		c.Retry = configuredSeconds(val)
+	case "Expire timer":
+		c.Expire = configuredSeconds(val)
 	default:
 		return false
 	}
 	return true
+}
+
+// configuredSeconds reads the configured interval off BIRD's timer line, which
+// prints "<remaining>/<configured>", e.g. "675.554/900". BIRD prints "---" for
+// an inactive timer, and that says nothing about what was configured.
+func configuredSeconds(val string) int {
+	_, configured, ok := strings.Cut(val, "/")
+	if !ok {
+		return 0
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(configured))
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 var reRouteCount = regexp.MustCompile(`^(\d+) of (\d+) routes for (\d+) networks in table (\S+)`)

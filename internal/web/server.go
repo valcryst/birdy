@@ -587,6 +587,8 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /rpki", s.requireAuth(s.handleRPKIPage))
 	s.mux.Handle("GET /rpki/new", s.requireAuth(s.handleRPKINew))
 	s.mux.Handle("POST /rpki/new", s.requireAuth(s.handleRPKISave))
+	s.mux.Handle("GET /rpki/seed", s.requireAuth(s.handleRPKISeedPage))
+	s.mux.Handle("POST /rpki/seed", s.requireAuth(s.handleRPKISeedSave))
 	s.mux.Handle("GET /rpki/{name}/edit", s.requireAuth(s.handleRPKIEdit))
 	s.mux.Handle("POST /rpki/{name}/edit", s.requireAuth(s.handleRPKISave))
 	s.mux.Handle("POST /rpki/{name}/delete", s.requireAuth(s.handleRPKIDelete))

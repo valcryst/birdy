@@ -82,6 +82,7 @@ func TestConfigChangesAreAudited(t *testing.T) {
 	env := newTestEnv(t, false, func(c *Config) { c.Bgpq4Bin = bgpq4 })
 	withIdentity(t, env)
 	env.fc.details["edge_v4"] = seedDetail("edge_v4", "198.51.100.1", "64500", "65551", "external")
+	withUnmodelledFeed(t, env)
 
 	staticID := func(t *testing.T, env *testEnv) string {
 		routes, err := env.store.ListStaticRoutes()
@@ -134,6 +135,8 @@ func TestConfigChangesAreAudited(t *testing.T) {
 		{"RPKI server create", post("/rpki/new", rpki), store.EventModelChange, []string{"created RPKI server rtr1"}},
 		{"RPKI server edit", post("/rpki/rtr1/edit", rpki), store.EventModelChange, []string{"updated RPKI server rtr1"}},
 		{"RPKI server delete", post("/rpki/rtr1/delete", nil), store.EventModelChange, []string{"deleted RPKI server rtr1"}},
+		{"RTR server import", post("/rpki/seed", url.Values{"include": {"rpki1"}}),
+			store.EventModelChange, []string{"imported 1 RTR server(s) from BIRD", "rpki1"}},
 
 		{"BMP station create", post("/bmp/new", bmp), store.EventModelChange, []string{"created BMP station collector"}},
 		{"BMP station edit", post("/bmp/collector/edit", bmp), store.EventModelChange, []string{"updated BMP station collector"}},
@@ -148,10 +151,12 @@ func TestConfigChangesAreAudited(t *testing.T) {
 func TestRejectedSavesAreNotAudited(t *testing.T) {
 	env := newTestEnv(t, false)
 	withIdentity(t, env)
+	withUnmodelledFeed(t, env)
 	before := newestEvent(t, env).ID
 	env.do(t, http.MethodPost, "/library/prefix-sets/new", url.Values{"name": {"bad name!"}, "family": {"ipv4"}, "entries": {"not-a-prefix\n"}})
 	env.do(t, http.MethodPost, "/settings/identity", url.Values{"routerId": {"2001:db8::1"}, "localAsn": {"0"}})
 	env.do(t, http.MethodPost, "/rpki/new", url.Values{"name": {""}})
+	env.do(t, http.MethodPost, "/rpki/seed", url.Values{})  // nothing ticked
 	env.do(t, http.MethodPost, "/peers/seed", url.Values{}) // nothing ticked
 	if got := newestEvent(t, env); got.ID != before {
 		t.Errorf("a rejected save was audited: %+v", got)

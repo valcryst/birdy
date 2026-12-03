@@ -50,7 +50,10 @@
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-shield"}}RTR servers</span>
-					{{if not (remoteView .)}}<a class="btn btn-success" href="/rpki/new">{{template "icon-plus"}}Add RTR server</a>{{end}}
+					{{if not (remoteView .)}}<div class="card-header-actions">
+						<a class="btn" href="/rpki/seed" title="Create RTR servers from the RPKI protocols BIRD is already running">{{template "icon-download"}}Import from BIRD</a>
+						<a class="btn btn-success" href="/rpki/new">{{template "icon-plus"}}Add RTR server</a>
+					</div>{{end}}
 				</div>
 				<p class="card-intro">
 					Where BIRD fetches ROA data. Two servers give you redundancy; both fill the same ROA table.
@@ -80,8 +83,8 @@
 							<td>
 								{{$feed := index $.Feeds .Name}}
 								{{if $feed.Live}}
-								<div class="mono">{{if $feed.HasSession}}session {{$feed.SessionID}} &middot; serial {{$feed.Serial}}{{else}}{{$feed.Status}}, no data yet{{end}} <span class="text-muted">&middot; RTR v{{$feed.Version}}</span></div>
-								<div class="text-muted" style="font-size:0.75rem" title="ROAs this feed holds (IPv4 + IPv6), and how long birdy has seen its serial stand still. BIRD's own &quot;last update&quot; resets on every refresh, even when nothing changed. Compare the ROA count with another router on the same cache: a feed that falls behind while its serial stands still is stale, and a restart gives it a new connection.">{{comma $feed.ROAs4}} + {{comma $feed.ROAs6}} ROAs &middot; serial unchanged for {{$feed.SerialAge}}</div>
+								<div class="mono">{{if $feed.HasSession}}session {{$feed.SessionID}} &middot; serial {{$feed.Serial}}{{else}}{{$feed.NoDataText}}{{end}} <span class="text-muted">&middot; {{$feed.RTRVersionText}}</span></div>
+								<div class="text-muted" style="font-size:0.75rem" title="ROAs this feed holds (IPv4 + IPv6), and how long birdy has seen its serial stand still. BIRD's own &quot;last update&quot; resets on every refresh, even when nothing changed. Compare the ROA count with another router on the same cache: a feed that falls behind while its serial stands still is stale, and a restart gives it a new connection.">{{$feed.ROACountText}} &middot; serial unchanged for {{$feed.SerialAge}}</div>
 								{{else}}<span class="text-muted">&mdash;</span>{{end}}
 							</td>
 							{{if not (remoteView $)}}<td class="row-actions">
@@ -112,6 +115,42 @@
 					{{if remoteLink . "/changes"}}<a href="/changes">Changes</a>{{else}}Changes{{end}} across yourself.
 				</div>
 			</div>
+
+			{{if .Unmanaged}}
+			<div class="card">
+				<div class="card-header">
+					<span class="card-title">{{template "icon-activity"}}RTR sessions BIRD runs that birdy does not model</span>
+				</div>
+				<p class="card-intro">
+					Read-only: BIRD runs these RPKI protocols, but no RTR server in the model names them, so there is
+					nothing to edit or restart here. The session, serial and ROA numbers are the ones the poller already read;
+					a session BIRD only started listing again shows none until birdy has read it.
+					{{if not (remoteView .)}}<a href="/rpki/seed">Import from BIRD</a> adopts one into the model.{{else}}Adopting one happens on that router, under RPKI, then Import from BIRD.{{end}}
+				</p>
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>State</th><th>Remote</th><th>RTR</th><th>Session / Serial</th><th>ROAs</th><th>Serial age</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Unmanaged}}
+						<tr>
+							<td class="mono">{{.Name}}</td>
+							<td>{{sessionBadge .Established .State}}</td>
+							<td class="mono">{{if not .Feed.Live}}<span class="text-muted">not read yet</span>{{else if .Feed.RemoteEndpoint}}{{.Feed.RemoteEndpoint}}{{else}}<span class="text-muted">not reported</span>{{end}}{{if and .Feed.Live .Feed.Transport}}<div class="text-muted" style="font-size:0.75rem">{{.Feed.Transport}}</div>{{end}}</td>
+							<td>{{if .Feed.Live}}<span class="mono">{{.Feed.RTRVersionText}}</span>{{else}}<span class="text-muted">not read yet</span>{{end}}</td>
+							<td>
+								{{if not .Feed.Live}}<span class="text-muted">not read yet</span>
+								{{else if .Feed.HasSession}}<span class="mono">session {{.Feed.SessionID}} &middot; serial {{.Feed.Serial}}</span>
+								{{else}}<span class="text-muted">{{.Feed.NoDataText}}</span>{{end}}
+							</td>
+							<td>{{if and .Feed.Live .Feed.HasSession}}<span class="mono">{{.Feed.ROACountText}}</span>{{else}}<span class="text-muted">-</span>{{end}}</td>
+							<td>{{if and .Feed.Live .Feed.HasSession}}<span class="text-muted" title="How long birdy has seen this serial stand still. A healthy cache can go hours without a new serial, so compare the ROA count with another router on the same cache.">{{.Feed.SerialAge}}</span>{{else}}<span class="text-muted">-</span>{{end}}</td>
+						</tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+			</div>
+			{{end}}
 
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-filter"}}Which policies validate</span></div>

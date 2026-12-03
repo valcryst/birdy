@@ -426,6 +426,11 @@ negotiation, so importing cannot reset a live session. It only writes birdy's
 model, so it works in read-only mode. Import, review the diff until "would remove"
 is empty, then apply.
 
+RTR servers get the same start: **RPKI → Import from BIRD** (`/rpki/seed`) lists
+the RPKI protocols BIRD is running that the model does not name, with the live
+session, serial, RTR version and ROA count the poller already reads. It writes
+only the model and works in read-only mode too.
+
 **Route history.** The dashboard grid and each peer's detail page draw route-count
 history charts from samples birdy records itself on `--sample-interval` (pruned to
 `--sample-retain`) — enough to see when a session started leaking or losing prefixes
@@ -670,6 +675,29 @@ read-only.
 The more robust fix for a single misbehaving cache is a second, independent one:
 each RTR server is its own `protocol rpki` filling the same `rpki4`/`rpki6` tables, so
 two feeds back each other up.
+
+**Adopting what the router already runs.** For a router birdy did not build,
+**Import from BIRD** (`/rpki/seed`) proposes a model server for every RPKI protocol
+BIRD is running that the model does not name. The endpoint and the intervals BIRD
+prints are taken over as they are; the negotiated RTR version is left unpinned
+(BIRD picks it and steps down on its own), and an interval BIRD hides because it is
+inactive keeps birdy's default, which the row says. Either way the imported server
+pins all three intervals: the observed ones as BIRD printed them, the hidden ones at
+birdy's default. A session BIRD runs over SSH or with TCP-MD5 keys is not offered:
+birdy's model knows plain TCP only, and importing it as such would drop the
+transport. Importing writes only the model, so it works read-only, and the feed row
+shows its data on this page once the name matches.
+
+**Sessions BIRD runs without a model row.** Under the RTR table the page lists every
+RPKI protocol BIRD is running that no model server names, read-only: name, state,
+endpoint and transport, RTR version, session and serial, ROA count and serial age.
+The block is derived from what the poller already holds, so it costs the router no
+socket query of its own, and it appears in the central remote view as well because
+the endpoint and the feed numbers travel with the state the target reports. A session
+BIRD only started listing again shows no numbers until birdy has read it, so a
+replacement under the same name cannot pass for the session it replaced. There are
+no actions on these rows; adopting one is the **Import from BIRD** step above, taken
+on the router that runs it.
 
 **Which policies validate** is a table of every import policy: its RPKI mode, what
 that does to an invalid route, and — the part that matters before you enforce — the
