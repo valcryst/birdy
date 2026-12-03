@@ -40,8 +40,9 @@ func (s *Server) hostAllowed(r *http.Request) bool {
 // hostCheckExempt lets machine clients through by any name, where rebinding
 // cannot reach them:
 //
-//   - The dashboard and timeline API with a bearer token, which is how other
-//     birdy instances read this one — unless the request comes from a browser.
+//   - The dashboard, timeline and peer detail/routes API with a bearer token,
+//     which is how other birdy instances read this one unless the request comes
+//     from a browser.
 //     requireDashboardAuth answers a wrong token with 401 and never falls back
 //     to the session cookie when a Bearer header is present, but a token is a
 //     long-lived secret that gets pasted into other panels: a rebound page that
@@ -63,7 +64,22 @@ func hostCheckExempt(r *http.Request) bool {
 	case "/metrics", "/healthz":
 		return !fromBrowser(r)
 	}
+	if tokenPeerRead(r.URL.Path) {
+		_, ok := bearerToken(r)
+		return ok && !fromBrowser(r)
+	}
 	return false
+}
+
+// tokenPeerRead matches the two session reads an instance token may make:
+// /api/peers/{name} and /api/peers/{name}/routes, nothing deeper.
+func tokenPeerRead(path string) bool {
+	rest, ok := strings.CutPrefix(path, "/api/peers/")
+	if !ok || rest == "" {
+		return false
+	}
+	name, tail, _ := strings.Cut(rest, "/")
+	return name != "" && (tail == "" && !strings.HasSuffix(rest, "/") || tail == "routes")
 }
 
 // fromBrowser reports whether a request carries Fetch Metadata, which every

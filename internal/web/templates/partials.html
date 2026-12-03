@@ -84,12 +84,13 @@
 	<nav class="sidebar-nav">
 		<div class="nav-label">Observe</div>
 		<a href="/" title="Dashboard" class="{{if eq .Active "dashboard"}}active{{end}}">{{template "icon-dashboard"}}<span class="nav-copy">Dashboard</span></a>
-		<a href="/lg" title="Looking Glass" class="{{if eq .Active "lg"}}active{{end}}">{{template "icon-search"}}<span class="nav-copy">Looking Glass</span></a>
+		{{if not (remoteView .)}}<a href="/lg" title="Looking Glass" class="{{if eq .Active "lg"}}active{{end}}">{{template "icon-search"}}<span class="nav-copy">Looking Glass</span></a>{{end}}
 		<a href="/timeline" title="Timeline" class="{{if eq .Active "timeline"}}active{{end}}">{{template "icon-clock"}}<span class="nav-copy">Timeline</span></a>
 
 		<div class="nav-label">Manage</div>
 		<a href="/peers" title="Peers" class="{{if eq .Active "peers"}}active{{end}}">{{template "icon-peers"}}<span class="nav-copy">Peers</span></a>
-		{{if eq .Active "peers"}}<div class="sidebar-subnav"><a href="/peers">All peers</a><a href="/peers/templates">Templates</a><a href="/peers/new">Add peer</a><a href="/changes">Validate changes</a></div>{{end}}
+		{{if and (eq .Active "peers") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/peers">All peers</a><a href="/peers/templates">Templates</a><a href="/peers/new">Add peer</a><a href="/changes">Validate changes</a></div>{{end}}
+		{{if not (remoteView .)}}
 		<a href="/policies" title="Policies" class="{{if eq .Active "policies"}}active{{end}}">{{template "icon-filter"}}<span class="nav-copy">Policies</span></a>
 		{{if eq .Active "policies"}}<div class="sidebar-subnav"><a href="/policies">All policies</a><a href="/policies/new">Add policy</a></div>{{end}}
 		<a href="/library/prefix-sets" title="Library" class="{{if eq .Active "library"}}active{{end}}">{{template "icon-library"}}<span class="nav-copy">Library</span></a>
@@ -105,6 +106,7 @@
 		<a href="/settings" title="Settings" class="{{if eq .Active "settings"}}active{{end}}">{{template "icon-settings"}}<span class="nav-copy">Settings</span></a>
 		<a href="/updates" title="Updates" class="{{if eq .Active "updates"}}active{{end}}">{{template "icon-refresh"}}<span class="nav-copy">Updates</span></a>
 		<a href="/instances" title="Instances" class="{{if eq .Active "instances"}}active{{end}}">{{template "icon-server"}}<span class="nav-copy">Instances</span></a>
+		{{end}}
 	</nav>
 	<div class="sidebar-foot">
 		<div class="conn-line"><span id="bird-conn" class="conn-dot"></span><span id="bird-conn-label">checking BIRD&hellip;</span></div>
@@ -129,7 +131,7 @@
 		<div class="router-context" id="router-context"><span class="router-context-dot"></span><span><strong id="router-context-name">This Birdy</strong><small id="router-context-state">local router</small></span></div>
 		<label class="instance-picker" title="Router target"><span class="sr-only">Router target</span><select id="instance-selector" aria-label="Router target"><option value="0">This Birdy</option></select></label>
 		<button id="compact-toggle" class="icon-btn" type="button" title="Use compact layout" aria-label="Use compact layout" aria-pressed="false">{{template "icon-list"}}</button>
-		<button id="theme-toggle" class="icon-btn" title="Switch color theme" type="button" aria-label="Switch color theme" aria-pressed="false">{{template "icon-sun"}}</button>
+		{{if not (remoteView .)}}<button id="theme-toggle" class="icon-btn" title="Switch color theme" type="button" aria-label="Switch color theme" aria-pressed="false">{{template "icon-sun"}}</button>{{end}}
 		<a href="/timeline" class="icon-btn" title="Recent alerts">
 			{{template "icon-bell"}}
 			<span id="notif-pill" class="notif-pill" style="display:none">0</span>
@@ -139,13 +141,13 @@
 				<span class="avatar" data-avatar>{{template "icon-user"}}</span>
 			</summary>
 			<div class="profile-panel">
-				<a href="/profile">Profile</a>
+				{{if not (remoteView .)}}<a href="/profile">Profile</a>{{end}}
 				<form method="post" action="/logout"><button type="submit">Log out</button></form>
 			</div>
 		</details>
 	</div>
 </div>
-<div id="target-banner" class="target-banner" hidden><span id="target-banner-text"></span><a href="/instances/select?id=0">Return to this Birdy</a></div>
+<div id="target-banner" class="target-banner" {{if not (remoteView .)}}hidden{{end}}><span id="target-banner-text">{{if remoteView .}}Read-only view{{end}}</span><a href="/instances/select?id=0">Return to this Birdy</a></div>
 <div id="command-palette" class="command-palette" hidden>
 	<div class="command-panel" role="dialog" aria-modal="true" aria-label="Command palette">
 		<div class="command-search"><input type="search" placeholder="Find a page or action..." aria-label="Search commands" autocomplete="off"><span class="kbd-hint">Esc</span></div>
@@ -153,12 +155,15 @@
 			<div class="command-group">Navigate</div>
 			<a href="/" data-command>Dashboard <span>G</span></a>
 			<a href="/peers" data-command>Peers and BGP sessions <span>P</span></a>
+			{{if not (remoteView .)}}
 			<a href="/peers/templates" data-command>Peer templates</a>
 			<a href="/policies" data-command>Import and export policies <span>O</span></a>
 			<a href="/library/prefix-sets" data-command>Routing library <span>R</span></a>
 			<a href="/lg" data-command>Looking Glass and diagnostics <span>L</span></a>
 			<a href="/changes" data-command>Validate and apply changes <span>C</span></a>
+			{{end}}
 			<a href="/timeline" data-command>Activity timeline <span>T</span></a>
+			{{if not (remoteView .)}}
 			<a href="/instances" data-command>Birdy instances <span>I</span></a>
 			<a href="/settings" data-command>Settings <span>S</span></a>
 			<div class="command-group">Create</div>
@@ -167,8 +172,9 @@
 			<a href="/policies/new" data-command>Add a routing policy <span>New</span></a>
 			<a href="/library/prefix-sets/new" data-command>Add a prefix set <span>New</span></a>
 			<a href="/library/communities/new" data-command>Add a community <span>New</span></a>
+			{{end}}
 		</nav>
 	</div>
 </div>
-<script src="/static/topbar.js?v=dev-ui12"></script>
+<script src="/static/topbar.js?v=remote1"></script>
 {{end}}

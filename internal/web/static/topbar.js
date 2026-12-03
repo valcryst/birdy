@@ -42,7 +42,7 @@
 					if (context) context.className = "router-context status-" + (selected.status || "unknown");
 					if (targetBanner) {
 						targetBanner.hidden = selected.status === "local";
-						if (targetBannerText && selected.status !== "local") targetBannerText.textContent = "Viewing remote instance " + selected.name + ". Management changes remain on the local Birdy.";
+						if (targetBannerText && selected.status !== "local") targetBannerText.textContent = "Read-only view of " + selected.name;
 					}
 				}
 			})
@@ -150,8 +150,8 @@
 	function getSeen() { return Number(localStorage.getItem(SEEN_KEY) || 0); }
 	function setSeen(id) { try { localStorage.setItem(SEEN_KEY, String(id)); } catch (e) { /* private mode */ } }
 	function poll() {
-		if (selector && selector.value !== "0") {
-			setConn("ok", "remote dashboard");
+		if (document.body.getAttribute("data-remote") === "true") {
+			setConn("", "remote view");
 			return;
 		}
 		var hadMarker = localStorage.getItem(SEEN_KEY) !== null;

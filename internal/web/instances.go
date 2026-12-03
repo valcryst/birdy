@@ -609,7 +609,7 @@ func (s *Server) handleSettingsInstanceToken(w http.ResponseWriter, r *http.Requ
 		http.Error(w, "invalid token expiry", http.StatusBadRequest)
 		return
 	}
-	if _, err := s.store.CreateInstanceToken("Dashboard observer", store.HashInstanceAPIToken(token), "dashboard timeline", expiresAt); err != nil {
+	if _, err := s.store.CreateInstanceToken("Dashboard observer", store.HashInstanceAPIToken(token), "dashboard timeline peers", expiresAt); err != nil {
 		s.serverError(w, "save instance API token", err)
 		return
 	}

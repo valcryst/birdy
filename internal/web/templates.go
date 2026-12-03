@@ -24,6 +24,18 @@ var templateFS embed.FS
 var staticFS embed.FS
 
 var funcs = template.FuncMap{
+	"remoteView": func(v any) bool {
+		switch v := v.(type) {
+		case DashboardView:
+			return v.InstanceRemote
+		case TimelineView:
+			return v.InstanceRemote
+		case SessionDetailView:
+			return v.InstanceRemote
+		default:
+			return false
+		}
+	},
 	"since": func(t time.Time) string {
 		if t.IsZero() {
 			return "-"

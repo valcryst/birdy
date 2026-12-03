@@ -1,7 +1,9 @@
 package web
 
 import (
+	"context"
 	"net/http"
+	"time"
 
 	"github.com/floreabogdan/birdy/internal/store"
 )
@@ -16,7 +18,10 @@ type TimelineView struct {
 	// Pager numbers the pages. The timeline used to walk backwards with a
 	// "before this id" cursor, which can only ever go one page at a time — no way
 	// to jump to what happened last Tuesday without clicking Next twenty times.
-	Pager Pager `json:"-"`
+	Pager          Pager  `json:"-"`
+	InstanceRemote bool   `json:"-"`
+	InstanceName   string `json:"-"`
+	RemoteError    string `json:"-"`
 }
 
 // tokenEventsLimit is the most events one instance-token read returns. The
@@ -52,8 +57,33 @@ func (s *Server) timelinePage(r *http.Request, offset, limit int) TimelineView {
 	return v
 }
 
+func (s *Server) selectedTimelineView(r *http.Request) TimelineView {
+	id := selectedInstanceID(r)
+	if id == 0 {
+		return s.buildTimelineView(r)
+	}
+	v := TimelineView{Active: "timeline", ReadOnly: true, InstanceRemote: true}
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil || !ok {
+		v.RemoteError = "The selected Birdy instance is unavailable."
+		return v
+	}
+	v.InstanceName = instance.Name
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	events, err := s.remote(instance.BaseURL, instance.Token).FetchEvents(ctx, tokenEventsLimit)
+	if err != nil {
+		v.RemoteError = err.Error()
+		return v
+	}
+	for _, e := range events {
+		v.Events = append(v.Events, store.Event{ID: e.ID, Ts: e.Ts, Kind: e.Kind, Protocol: e.Protocol, Message: e.Message})
+	}
+	return v
+}
+
 func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
-	render(w, s.log, "timeline.html", s.buildTimelineView(r))
+	render(w, s.log, "timeline.html", s.selectedTimelineView(r))
 }
 
 // apiEvents serves the timeline as JSON, to the browser and to other birdy
@@ -64,7 +94,12 @@ func (s *Server) handleTimeline(w http.ResponseWriter, r *http.Request) {
 // tell its holder which operator accounts exist and who changed what.
 func (s *Server) apiEvents(w http.ResponseWriter, r *http.Request) {
 	if !viaToken(r) {
-		writeJSON(w, s.buildTimelineView(r))
+		v := s.selectedTimelineView(r)
+		if v.RemoteError != "" {
+			writeJSONError(w, http.StatusBadGateway, v.RemoteError)
+			return
+		}
+		writeJSON(w, v)
 		return
 	}
 	_, limit := parsePageParams(r)

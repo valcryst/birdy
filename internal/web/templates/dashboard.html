@@ -51,7 +51,7 @@
 						<span class="stat-value"><span id="stat-up">{{.SessionUp}}</span><span class="stat-total"> / <span id="stat-up-total">{{len .Sessions}}</span></span></span>
 					</div>
 					<div class="stat-rule"><span class="stat-rule-fill" id="bar-up" style="width:{{printf "%.0f" (ratio .SessionUp (len .Sessions))}}%"></span></div>
-					<a class="stat-link" href="/lg"><span class="arr" aria-hidden="true">&#8599;</span>Looking glass</a>
+					{{if not .InstanceRemote}}<a class="stat-link" href="/lg"><span class="arr" aria-hidden="true">&#8599;</span>Looking glass</a>{{end}}
 				</div>
 				<div class="stat tint-danger">
 					<div class="stat-label">Down</div>
@@ -78,10 +78,10 @@
 						<span class="stat-value"><span id="stat-managed">{{.SessionManaged}}</span><span class="stat-total"> / <span id="stat-model-total">{{len .Sessions}}</span></span></span>
 					</div>
 					<div class="stat-rule"><span class="stat-rule-fill" id="bar-managed" style="width:{{printf "%.0f" (ratio .SessionManaged (len .Sessions))}}%"></span></div>
-					{{if .SessionUnmanaged}}
+					{{if and .SessionUnmanaged (not .InstanceRemote)}}
 					<a class="stat-link" href="/peers/seed"><span class="arr" aria-hidden="true">&#8599;</span><span id="model-note">{{.SessionUnmanaged}} unmanaged</span></a>
 					{{else}}
-					<span class="stat-note" id="model-note">all live sessions represented</span>
+					<span class="stat-note" id="model-note">{{if .SessionUnmanaged}}{{.SessionUnmanaged}} unmanaged{{else}}all live sessions represented{{end}}</span>
 					{{end}}
 				</div>
 			</div>
@@ -122,7 +122,7 @@
 							<td data-col="model">{{if .Configured}}<span class="badge badge-success">configured</span>{{else}}<span class="badge badge-warning">unmanaged</span>{{end}}</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="10"><div class="empty-state"><span class="empty-state-icon">{{template "icon-peers"}}</span><strong>No BGP sessions are running</strong><p>Add a peer directly, or import sessions already present in BIRD.</p><div><a class="btn btn-primary" href="/peers/new">{{template "icon-plus"}}Add peer</a><a class="btn" href="/peers/seed">Import from BIRD</a></div></div></td></tr>
+						<tr><td colspan="10"><div class="empty-state"><span class="empty-state-icon">{{template "icon-peers"}}</span><strong>No BGP sessions are running</strong>{{if not $.InstanceRemote}}<p>Add a peer directly, or import sessions already present in BIRD.</p><div><a class="btn btn-primary" href="/peers/new">{{template "icon-plus"}}Add peer</a><a class="btn" href="/peers/seed">Import from BIRD</a></div>{{end}}</div></td></tr>
 						{{end}}
 					</tbody>
 				</table>
@@ -179,7 +179,7 @@
 
 			<div class="section-head">
 				<h2 class="section-title">{{template "icon-clock"}}Recent activity</h2>
-				{{if not .InstanceRemote}}<a href="/timeline" class="section-link"><span class="arr" aria-hidden="true">&#8599;</span>View all</a>{{end}}
+				<a href="/timeline" class="section-link"><span class="arr" aria-hidden="true">&#8599;</span>{{if .InstanceRemote}}Recent remote events{{else}}View all{{end}}</a>
 			</div>
 			<div class="card">
 				<div id="recent-events" data-search-target>
@@ -196,7 +196,7 @@
 		</div>
 	</div>
 </div>
-<script src="/static/dashboard.js?v=dev-ui12"></script>
+<script src="/static/dashboard.js?v=remote1"></script>
 <script src="/static/spark-hover.js?v=dev-ui7"></script>
 </body>
 </html>

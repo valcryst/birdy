@@ -265,7 +265,7 @@ func (s *Server) selectedDashboardView(r *http.Request) DashboardView {
 	}
 	var v DashboardView
 	if err := json.Unmarshal(body, &v); err != nil {
-		v.PollErr = "The remote Birdy returned invalid dashboard data."
+		v = DashboardView{PollErr: "The remote Birdy returned invalid dashboard data."}
 	}
 	v.Active, v.InstanceName, v.InstanceRemote = "dashboard", instance.Name, true
 	if v.PollErr != "" {

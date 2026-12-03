@@ -1,7 +1,10 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
+	"time"
 
 	"github.com/floreabogdan/birdy/internal/birdc"
 )
@@ -35,6 +38,10 @@ func (s *Server) apiPeerRoutes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, v)
 		return
 	}
+	if id := selectedInstanceID(r); id != 0 {
+		writeJSON(w, s.remotePeerRoutes(r, id, v))
+		return
+	}
 
 	var page birdc.RoutePage
 	var err error
@@ -54,4 +61,28 @@ func (s *Server) apiPeerRoutes(w http.ResponseWriter, r *http.Request) {
 	v.Tables = page.Tables
 	v.HasMore = page.HasMore
 	writeJSON(w, v)
+}
+
+// remotePeerRoutes reads one page of a session's routes from the selected
+// instance. The page is decoded into the same view and re-encoded, so only the
+// known fields reach the browser, and a failure is an error, never local data.
+func (s *Server) remotePeerRoutes(r *http.Request, id int64, v PeerRoutesView) PeerRoutesView {
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil || !ok {
+		v.Err = "The selected Birdy instance is unavailable."
+		return v
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	body, err := s.remote(instance.BaseURL, instance.Token).FetchPeerRoutes(ctx, v.Name, v.Dir, v.Offset, v.Limit)
+	if err != nil {
+		v.Err = "Could not read the remote routes: " + err.Error()
+		return v
+	}
+	var remote PeerRoutesView
+	if err := json.Unmarshal(body, &remote); err != nil || remote.Name != v.Name || remote.Dir != v.Dir {
+		v.Err = "The remote Birdy returned invalid route data."
+		return v
+	}
+	return remote
 }

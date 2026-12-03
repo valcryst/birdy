@@ -151,12 +151,13 @@
 			if (sessionFilters.sort === "state") return String(b.info || b.state).localeCompare(String(a.info || a.state));
 			return String(a.name).localeCompare(String(b.name));
 		});
+		var remote = document.body.getAttribute("data-remote") === "true";
 		if (sessions.length === 0) {
-			body.innerHTML = '<tr><td colspan="10"><div class="empty-state"><strong>No BGP sessions are running</strong><p>Add a peer directly, or import sessions already present in BIRD.</p><div><a class="btn btn-primary" href="/peers/new">Add peer</a><a class="btn" href="/peers/seed">Import from BIRD</a></div></div></td></tr>';
+			var actions = remote ? "" : '<p>Add a peer directly, or import sessions already present in BIRD.</p><div><a class="btn btn-primary" href="/peers/new">Add peer</a><a class="btn" href="/peers/seed">Import from BIRD</a></div>';
+			body.innerHTML = '<tr><td colspan="10"><div class="empty-state"><strong>No BGP sessions are running</strong>' + actions + '</div></td></tr>';
 			return;
 		}
 		var hist = history || {};
-		var remote = document.body.getAttribute("data-remote") === "true";
 		body.innerHTML = sessions.map(function (p) {
 			var badgeClass = p.up ? "badge-success" : "badge-danger";
 			// BIRD's own vocabulary: Established, Active, Connect, Idle.

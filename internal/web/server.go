@@ -534,6 +534,10 @@ func (s *Server) routes() {
 		s.mux.Handle("GET /api/irr/asns", s.requireAuth(s.handleIRRASNs))
 	}
 	s.mux.Handle("GET /peers/{name}", s.requireAuth(s.handlePeerDetail))
+	// A session that BIRD reports but birdy does not model may be named like one
+	// of the literal routes above ("new", "seed", "templates"); the remote peers
+	// list links those through the singular path.
+	s.mux.Handle("GET /peer/{name}", s.requireAuth(s.handlePeerDetail))
 	s.mux.Handle("GET /peers/{name}/edit", s.requireAuth(s.handlePeerEdit))
 	s.mux.Handle("POST /peers/{name}/edit", s.requireAuth(s.handlePeerSave))
 	s.mux.Handle("POST /peers/{name}/delete", s.requireAuth(s.handlePeerDelete))
@@ -663,8 +667,10 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/instances/refresh", s.requireAuth(s.apiInstancesRefresh))
 	s.mux.Handle("POST /api/instances/test", s.requireAuth(s.apiInstanceTest))
 	s.mux.Handle("GET /api/instances/activity", s.requireAuth(s.apiInstanceActivity))
-	s.mux.Handle("GET /api/peers/{name}", s.requireAuth(s.apiPeerDetail))
-	s.mux.Handle("GET /api/peers/{name}/routes", s.requireAuth(s.apiPeerRoutes))
+	// The live detail and route pages of one session are the only session reads
+	// an instance token reaches, so a central Birdy can show them for this one.
+	s.mux.Handle("GET /api/peers/{name}", s.requireDashboardAuth(s.apiPeerDetail))
+	s.mux.Handle("GET /api/peers/{name}/routes", s.requireDashboardAuth(s.apiPeerRoutes))
 	s.mux.Handle("GET /api/events", s.requireDashboardAuth(s.apiEvents))
 	s.mux.Handle("GET /api/lg", s.requireAuth(s.apiLookingGlass))
 	s.mux.Handle("GET /api/snapshot/download", s.requireAuth(s.apiSnapshotDownload))

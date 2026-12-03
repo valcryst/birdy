@@ -4,7 +4,7 @@
 	<title>birdy — peer {{.Name}}</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if .InstanceRemote}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -18,18 +18,21 @@
 				<div>
 					<h1 class="mono">{{.Name}}</h1>
 					<div class="page-sub">
-						{{if .Err}}Configured in birdy. BIRD is not running it.
+						{{if .InstanceRemote}}{{if .Err}}Remote session on {{.InstanceName}}, not available.
+						{{else}}Live state, read from BIRD on {{.InstanceName}}. {{.Detail.Summary.Proto}} &middot; {{.Detail.Summary.State}}{{end}}
+						{{else if .Err}}Configured in birdy. BIRD is not running it.
 						{{else}}Live state, read from BIRD. {{.Detail.Summary.Proto}} &middot; {{.Detail.Summary.State}}{{end}}
 					</div>
 				</div>
 				<div class="page-header-actions">
-					{{if .Configured}}<a class="btn" href="/peers/{{.Name}}/edit">{{template "icon-edit"}}Edit configuration</a>
+					{{if .InstanceRemote}}<span class="badge">remote, read-only</span>
+					{{else if .Configured}}<a class="btn" href="/peers/{{.Name}}/edit">{{template "icon-edit"}}Edit configuration</a>
 					{{else}}<span class="badge badge-warning">not managed by birdy</span>{{end}}
 				</div>
 			</div>
 
 			{{if .Err}}
-			{{if .Configured}}
+			{{if and .Configured (not .InstanceRemote)}}
 			<div class="card panel-warning">
 				<div class="panel-head">{{template "icon-alert"}}Not applied</div>
 				<div class="card-body">

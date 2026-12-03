@@ -103,9 +103,10 @@ func (s *Store) VerifyScopedInstanceToken(raw string) (bool, error) {
 }
 
 // scopeGrantsDashboard reports whether a token scope authorizes the read-only
-// dashboard and timeline API. Tokens are minted with scope "dashboard timeline";
-// requiring the capability here means a scope added later does not silently gain
-// access to these endpoints.
+// observation API (dashboard, timeline, one protocol's detail and routes).
+// Tokens are minted with scope "dashboard timeline peers"; the capability this
+// check looks for is the "dashboard" word, so tokens minted before the peer
+// reads existed keep working.
 func scopeGrantsDashboard(scope string) bool {
 	for _, f := range strings.Fields(scope) {
 		if f == "dashboard" {

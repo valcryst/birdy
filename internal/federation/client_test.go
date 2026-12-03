@@ -228,6 +228,71 @@ func TestFetchEventsDecodesCapturedBird2AndBird3Timelines(t *testing.T) {
 	}
 }
 
+// The target's host check exempts these endpoints from the name allow-list
+// only for a bearer-token request that is not a browser. The client therefore
+// has to look like a machine client: Authorization, Accept and a birdy
+// User-Agent, with no cookie and no Fetch Metadata. Sending either one would
+// make a target reached by DNS name answer 403, which the panel would show as
+// an unreachable instance.
+func TestFederationReadsKeepTheHostCheckExemptRequestShape(t *testing.T) {
+	type observed struct {
+		method, path, authorization, accept, userAgent, cookie, fetchSite, fetchMode string
+	}
+	seen := make(chan observed, 5)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen <- observed{
+			method:        r.Method,
+			path:          r.URL.RequestURI(),
+			authorization: r.Header.Get("Authorization"),
+			accept:        r.Header.Get("Accept"),
+			userAgent:     r.Header.Get("User-Agent"),
+			cookie:        r.Header.Get("Cookie"),
+			fetchSite:     r.Header.Get("Sec-Fetch-Site"),
+			fetchMode:     r.Header.Get("Sec-Fetch-Mode"),
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"statusOK":true,"events":[]}`))
+	}))
+	defer srv.Close()
+	client := Client{BaseURL: srv.URL, Token: "secret", HTTP: loopbackClient}
+	if _, err := client.FetchDashboard(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.FetchEvents(context.Background(), 8); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.FetchPeerDetail(context.Background(), "edge_v4"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.FetchPeerRoutes(context.Background(), "edge_v4", "export", 0, 25); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/dashboard", "/api/dashboard", "/api/events?limit=8", "/api/peers/edge_v4", "/api/peers/edge_v4/routes?dir=export&limit=25&offset=0"} {
+		got := <-seen
+		if got.method != http.MethodGet || got.path != path {
+			t.Errorf("request = %s %s, want GET %s", got.method, got.path, path)
+		}
+		if got.authorization != "Bearer secret" {
+			t.Errorf("%s: Authorization = %q", got.path, got.authorization)
+		}
+		if got.accept != "application/json" {
+			t.Errorf("%s: Accept = %q", got.path, got.accept)
+		}
+		if got.cookie != "" {
+			t.Errorf("%s: sent Cookie %q", got.path, got.cookie)
+		}
+		if got.fetchSite != "" || got.fetchMode != "" {
+			t.Errorf("%s: sent Fetch Metadata site=%q mode=%q", got.path, got.fetchSite, got.fetchMode)
+		}
+		if got.path == "/api/events?limit=8" && got.userAgent != "birdy-federation" {
+			t.Errorf("events User-Agent = %q", got.userAgent)
+		}
+	}
+}
+
 // readFederationFixture reads one captured v0.7.1 response by its exact
 // package-relative path. The failure names the path so a moved or renamed
 // capture is not reported as a decoding bug.

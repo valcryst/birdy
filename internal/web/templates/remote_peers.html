@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy: remote peers</title>
+	{{template "head" .}}
+</head>
+<body data-remote="true">
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-header"><div><h1>Peers: {{.InstanceName}}</h1><p class="page-sub">Live sessions on the selected instance. Open a session for its details and routes, read-only.</p></div></div>
+			{{if .PollErr}}
+			<div class="card card-danger"><div class="card-body error-text">Could not read the remote sessions: {{.PollErr}}</div></div>
+			{{else}}
+			<div class="card table-scroll"><table>
+				<thead><tr><th>Session</th><th>State</th><th>Table</th><th>Imported</th><th>Exported</th></tr></thead>
+				<tbody data-search-target>
+					{{range .Sessions}}<tr><td class="mono"><a href="/peer/{{.Name}}">{{.Name}}</a></td><td>{{sessionBadge .Up .BGPState}}</td><td class="mono">{{.Table}}</td>{{if .HasCounts}}<td>{{comma .Imported}}</td><td>{{comma .Exported}}</td>{{else}}<td>&mdash;</td><td>&mdash;</td>{{end}}</tr>
+					{{else}}<tr><td colspan="5">No BGP sessions reported.</td></tr>{{end}}
+				</tbody>
+			</table></div>
+			{{end}}
+		</div>
+	</div>
+</div>
+</body>
+</html>

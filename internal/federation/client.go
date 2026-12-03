@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -201,4 +203,83 @@ func (c Client) FetchEvents(ctx context.Context, limit int) ([]Event, error) {
 		return nil, fmt.Errorf("decode remote events: %w", err)
 	}
 	return payload.Events, nil
+}
+
+// Remote peer reads stay as small as the dashboard: one session's live detail
+// and one page of its routes (the target caps a page at 500 summary routes).
+const (
+	maxPeerDetailBytes = 1 << 20
+	maxPeerRoutesBytes = 2 << 20
+)
+
+// ErrNotOffered means the target answered, but not with the requested read:
+// an older Birdy keeps these paths behind its own login and redirects, or does
+// not know them at all. The caller says so instead of showing anything else.
+var ErrNotOffered = errors.New("the remote Birdy does not offer this read-only view (it may run an older Birdy)")
+
+// FetchPeerDetail reads GET /api/peers/{name} from the target: the live BIRD
+// state of one session, as the target's own peer page shows it.
+func (c Client) FetchPeerDetail(ctx context.Context, name string) ([]byte, error) {
+	if name == "" {
+		return nil, fmt.Errorf("missing peer name")
+	}
+	return c.getJSON(ctx, "/api/peers/"+url.PathEscape(name), maxPeerDetailBytes, "peer detail")
+}
+
+// FetchPeerRoutes reads one page of GET /api/peers/{name}/routes. dir is
+// protocol (imports), export or noexport; the target validates all parameters
+// again and clamps the page size.
+func (c Client) FetchPeerRoutes(ctx context.Context, name, dir string, offset, limit int) ([]byte, error) {
+	if name == "" {
+		return nil, fmt.Errorf("missing peer name")
+	}
+	q := url.Values{}
+	q.Set("dir", dir)
+	q.Set("offset", strconv.Itoa(offset))
+	q.Set("limit", strconv.Itoa(limit))
+	return c.getJSON(ctx, "/api/peers/"+url.PathEscape(name)+"/routes?"+q.Encode(), maxPeerRoutesBytes, "peer routes")
+}
+
+// getJSON performs one bounded, token-authenticated GET and returns the body
+// of a 200 JSON answer. Errors never quote the target URL: they reach the UI.
+func (c Client) getJSON(ctx context.Context, pathAndQuery string, maxBytes int64, what string) ([]byte, error) {
+	base := strings.TrimRight(c.BaseURL, "/")
+	if base == "" || c.Token == "" {
+		return nil, fmt.Errorf("remote Birdy target is missing its URL or token")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+pathAndQuery, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build remote %s request: %w", what, err)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "birdy-federation")
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			err = uerr.Err
+		}
+		return nil, fmt.Errorf("remote %s request: %w", what, err)
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		return nil, fmt.Errorf("the remote Birdy rejected the instance token (HTTP 401)")
+	case resp.StatusCode == http.StatusNotFound, resp.StatusCode >= 300 && resp.StatusCode < 400:
+		return nil, ErrNotOffered
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("remote Birdy returned HTTP %d", resp.StatusCode)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		return nil, ErrNotOffered
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read remote %s: %w", what, err)
+	}
+	if int64(len(body)) > maxBytes {
+		return nil, fmt.Errorf("remote %s exceeds %d KiB", what, maxBytes>>10)
+	}
+	return body, nil
 }

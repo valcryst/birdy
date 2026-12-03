@@ -81,6 +81,10 @@ func (s *Server) loadPeerChains(p *store.Peer) error {
 }
 
 func (s *Server) handlePeersList(w http.ResponseWriter, r *http.Request) {
+	if selectedInstanceID(r) != 0 {
+		s.handleRemotePeers(w, r)
+		return
+	}
 	peers, err := s.store.ListPeers()
 	if err != nil {
 		s.serverError(w, "list peers", err)

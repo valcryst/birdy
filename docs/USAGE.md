@@ -829,16 +829,17 @@ button.
   direct link to the applicable release or commit.
 - **Remote dashboard access** — Settings → General can generate a token that
   grants read-only observation only: the dashboard, the recent timeline, and
-  the live detail and routes of one session (`GET /api/peers/{name}` and
-  `GET /api/peers/{name}/routes`). On a central Birdy panel, open System →
+  the live detail and routes of one BIRD protocol per request
+  (`GET /api/peers/{name}` and `GET /api/peers/{name}/routes`). On a central
+  Birdy panel, open System →
   Instances and add the remote URL and token. The top-bar selector changes the
   target of the dashboard, the timeline and the peers list with its session
-  detail and route tabs; remote targets are view-only and all peer, policy,
-  settings, apply and backup actions remain tied to This Birdy. A target running
-  an older Birdy that does not offer the session reads is reported as such.
-  Use HTTPS and include the central panel's address in the remote instance's
-  access whitelist. Rotating a remote token invalidates existing connections
-  immediately.
+  detail and route tabs; remote targets are view-only, so switch back to This
+  Birdy to manage peers, policies, settings, applies and backups. A target
+  running an older Birdy that does not offer the session reads is reported as
+  such. Use HTTPS and include the central panel's address in the remote
+  instance's access whitelist. Revoking a token cuts off the next request
+  that still uses it.
 
 ### Navigating and editing safely
 

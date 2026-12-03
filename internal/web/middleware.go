@@ -45,7 +45,7 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.Handler {
 			return
 		}
 		ctx := context.WithValue(r.Context(), ctxUserID, sess.UserID)
-		next(w, r.WithContext(ctx))
+		s.handleRemoteSelection(w, r.WithContext(ctx), next)
 	})
 }
 
