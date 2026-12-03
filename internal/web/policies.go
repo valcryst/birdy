@@ -2,6 +2,7 @@ package web
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -11,18 +12,20 @@ import (
 )
 
 type policiesView struct {
-	Active   string
-	ReadOnly bool
-	Imports  []store.Policy
-	Exports  []store.Policy
+	remoteState
+
+	Active   string         `json:"-"`
+	ReadOnly bool           `json:"-"`
+	Imports  []store.Policy `json:"imports"`
+	Exports  []store.Policy `json:"exports"`
 	// Two tables on one page, so they cannot share the plain "offset" parameter —
 	// paging the imports must not drag the exports along with it.
-	ImportPager Pager
-	ExportPager Pager
-	InUse       map[int64]int // policy id -> peers attached
-	TemplateUse map[int64]int // policy id -> peer templates chaining it
-	SetNames    map[int64]string
-	Flash       string
+	ImportPager Pager            `json:"-"`
+	ExportPager Pager            `json:"-"`
+	InUse       map[int64]int    `json:"inUse"`       // policy id -> peers attached
+	TemplateUse map[int64]int    `json:"templateUse"` // policy id -> peer templates chaining it
+	SetNames    map[int64]string `json:"setNames"`
+	Flash       string           `json:"-"`
 }
 
 type policyFormView struct {
@@ -42,62 +45,99 @@ type policyFormView struct {
 	StoredName string
 }
 
-func (s *Server) handlePoliciesList(w http.ResponseWriter, r *http.Request) {
+func (s *Server) buildPoliciesView() (policiesView, error) {
 	policies, err := s.store.ListPolicies()
 	if err != nil {
-		s.serverError(w, "list policies", err)
-		return
+		return policiesView{}, fmt.Errorf("list policies: %w", err)
 	}
-	peers, err := s.store.ListPeers()
+	inUse, templateUse, err := s.policyHolders()
 	if err != nil {
-		s.serverError(w, "list peers", err)
-		return
-	}
-	inUse := map[int64]int{}
-	for _, p := range peers {
-		imports, exports, err := s.store.PeerPolicies(p.ID)
-		if err != nil {
-			s.serverError(w, "peer policies", err)
-			return
-		}
-		for _, pol := range append(imports, exports...) {
-			inUse[pol.ID]++
-		}
-	}
-	// A template's chain holds the policy too: delete refuses it, so the list
-	// must not call it unused.
-	templateUse, err := s.store.TemplatePolicyUsage()
-	if err != nil {
-		s.serverError(w, "template policy usage", err)
-		return
+		return policiesView{}, err
 	}
 	sets, err := s.store.ListPrefixSets()
 	if err != nil {
-		s.serverError(w, "list prefix sets", err)
-		return
+		return policiesView{}, fmt.Errorf("list prefix sets: %w", err)
 	}
 	names := map[int64]string{}
 	for _, ps := range sets {
 		names[ps.ID] = ps.Name
 	}
 
-	v := policiesView{Active: "policies", ReadOnly: s.readOnly, InUse: inUse, TemplateUse: templateUse, SetNames: names,
-		Flash: s.flashMsg(w, r)}
-	var imports, exports []store.Policy
+	v := policiesView{Active: "policies", ReadOnly: s.readOnly, InUse: inUse, TemplateUse: templateUse, SetNames: names}
 	for _, p := range policies {
 		if p.IsImport() {
-			imports = append(imports, p)
+			v.Imports = append(v.Imports, p)
 		} else {
-			exports = append(exports, p)
+			v.Exports = append(v.Exports, p)
 		}
 	}
-	iOff, limit := parsePageParamsNamed(r, "offset")
-	eOff, _ := parsePageParamsNamed(r, "eoffset")
-	v.Imports = pageSlice(imports, iOff, limit)
-	v.Exports = pageSlice(exports, eOff, limit)
-	v.ImportPager = pagerForNamed(r, "offset", iOff, limit, len(v.Imports), len(imports))
-	v.ExportPager = pagerForNamed(r, "eoffset", eOff, limit, len(v.Exports), len(exports))
+	return v, nil
+}
+
+// Both count as used, because delete refuses a policy held either way and the
+// list must not call it unused.
+func (s *Server) policyHolders() (inUse, templateUse map[int64]int, err error) {
+	peers, err := s.store.ListPeers()
+	if err != nil {
+		return nil, nil, fmt.Errorf("list peers: %w", err)
+	}
+	inUse = map[int64]int{}
+	for _, p := range peers {
+		imports, exports, err := s.store.PeerPolicies(p.ID)
+		if err != nil {
+			return nil, nil, fmt.Errorf("peer policies: %w", err)
+		}
+		for _, pol := range append(imports, exports...) {
+			inUse[pol.ID]++
+		}
+	}
+	templateUse, err = s.store.TemplatePolicyUsage()
+	if err != nil {
+		return nil, nil, fmt.Errorf("template policy usage: %w", err)
+	}
+	return inUse, templateUse, nil
+}
+
+// Only a local read returns an error; a remote failure travels in RemoteErr, so
+// the page shows nothing from this instance.
+func (s *Server) selectedPoliciesView(r *http.Request) (policiesView, error) {
+	if selectedInstanceID(r) == 0 {
+		return s.buildPoliciesView()
+	}
+	v := policiesView{Active: "policies", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteModelView(r, "policies", &v); err != nil {
+		v.RemoteErr = "Could not read the remote policies: " + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) handlePoliciesList(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedPoliciesView(r)
+	if err != nil {
+		s.serverError(w, "read the policy page", err)
+		return
+	}
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	v.Imports = pageModelRowsNamed(r, "offset", v.Imports, &v.ImportPager)
+	v.Exports = pageModelRowsNamed(r, "eoffset", v.Exports, &v.ExportPager)
 	render(w, s.log, "policies.html", v)
+}
+
+// A browser with a router selected gets that router's policies; a token read has
+// no selection and gets this instance's own.
+func (s *Server) apiModelPolicies(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedPoliciesView(r)
+	if err != nil {
+		s.serverError(w, "read the policy model", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {

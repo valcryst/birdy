@@ -106,6 +106,21 @@ func pageSlice[T any](items []T, offset, limit int) []T {
 	return items[offset:end]
 }
 
+// pageModelRows pages a model list here rather than at the target, so a remote
+// list pages exactly like a local one.
+func pageModelRows[T any](r *http.Request, rows []T, pager *Pager) []T {
+	return pageModelRowsNamed(r, "offset", rows, pager)
+}
+
+// pageModelRowsNamed pages one table of a page that has several, each owning its
+// own offset parameter.
+func pageModelRowsNamed[T any](r *http.Request, param string, rows []T, pager *Pager) []T {
+	offset, limit := parsePageParamsNamed(r, param)
+	page := pageSlice(rows, offset, limit)
+	*pager = pagerForNamed(r, param, offset, limit, len(page), len(rows))
+	return page
+}
+
 // Show reports whether the pager is worth drawing at all. A table that fits on one
 // page gets no controls — pagination you cannot use is furniture.
 func (p Pager) Show() bool {

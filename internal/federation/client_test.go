@@ -3,6 +3,7 @@ package federation
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -312,3 +313,79 @@ func readFederationFixture(t *testing.T, path string) []byte {
 var loopbackClient = newHTTPClient(func(addr netip.Addr) bool {
 	return !addr.Unmap().IsLoopback() && BlockedAddr(addr)
 })
+
+// brokenTrailerServer answers with a JSON body and a trailer line net/http cannot
+// parse; the parser quotes that line, so a marker in it stands for target bytes.
+func brokenTrailerServer(t *testing.T, trailer string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack the stand-in target: %v", err)
+			return
+		}
+		defer conn.Close()
+		fmt.Fprint(buf, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n")
+		fmt.Fprint(buf, "2\r\n{}\r\n0\r\n")
+		fmt.Fprintf(buf, "%s: v\r\n\r\n", trailer)
+		if err := buf.Flush(); err != nil {
+			t.Errorf("write the stand-in answer: %v", err)
+		}
+	}))
+	return srv
+}
+
+func TestFetchModelKeepsAnUnbuildableURLOffItsError(t *testing.T) {
+	const marker = "birdy-private"
+	c := Client{BaseURL: "http://edge." + marker + ".invalid:bad-port/hidden", Token: "secret"}
+
+	_, err := c.FetchModel(context.Background(), "policies")
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if !strings.Contains(err.Error(), "the URL saved for the target cannot be used for a request") {
+		t.Errorf("err = %v, want the classified request failure", err)
+	}
+	for _, detail := range []string{marker, "bad-port", "hidden", "http://"} {
+		if strings.Contains(err.Error(), detail) {
+			t.Errorf("err quotes the saved URL (%q): %v", detail, err)
+		}
+	}
+}
+
+func TestCheckKeepsABodyReadFailureOutOfItsError(t *testing.T) {
+	const marker = "/opt/birdy-private/edge7"
+	srv := brokenTrailerServer(t, marker+"@trailer")
+	defer srv.Close()
+
+	_, err := (Client{BaseURL: srv.URL, Token: "secret", HTTP: loopbackClient}).Check(context.Background())
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if !strings.Contains(err.Error(), "the target's answer could not be read to the end") {
+		t.Errorf("err = %v, want the classified read failure", err)
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Errorf("err quotes the target's answer: %v", err)
+	}
+}
+
+func TestFetchEventsKeepsTheDecodersTextOutOfItsError(t *testing.T) {
+	const marker = "/opt/birdy-private/edge7"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprintf(w, `{"events":[{"id":7,"ts":%q}]}`, marker)
+	}))
+	defer srv.Close()
+
+	_, err := (Client{BaseURL: srv.URL, Token: "secret", HTTP: loopbackClient}).FetchEvents(context.Background(), 8)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	if !strings.Contains(err.Error(), "the target's timeline is not readable JSON") {
+		t.Errorf("err = %v, want the classified decode failure", err)
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Errorf("err quotes the payload: %v", err)
+	}
+}

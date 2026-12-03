@@ -25,8 +25,12 @@ type ASSet struct {
 	// LastRefreshed / RefreshError are the refresh loop's bookkeeping: the most
 	// recent successful sync, and why the last attempt failed.
 	LastRefreshed string
-	RefreshError  string
-	Entries       []ASNRange
+	// RefreshError is local diagnostics, not model: it quotes the bgpq4 binary path
+	// and the command line that failed, which describes this router's filesystem.
+	// It therefore stays out of every JSON encoding, so the copy a central Birdy
+	// renders for this instance cannot carry it. The local pages still show it.
+	RefreshError string `json:"-"`
+	Entries      []ASNRange
 }
 
 // ASNRange is one AS number, or a contiguous block of them.

@@ -4,6 +4,7 @@ package federation
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -112,59 +113,77 @@ type Event struct {
 	Message  string    `json:"message"`
 }
 
+// Read errors reach a rendered page, the relayed JSON and an instance's stored
+// health, so none may quote the URL, address or answer bytes the raw error carries.
+var (
+	errRemoteTargetUnusable   = errors.New("remote Birdy target is missing its URL or token")
+	errRemoteRequestUnusable  = errors.New("the URL saved for the target cannot be used for a request")
+	errRemoteAnswerUnreadable = errors.New("the target's answer could not be read to the end")
+	errRemoteEventsUnreadable = errors.New("the target's timeline is not readable JSON")
+)
+
+// remoteGet is the one request shape the target's host check exempts; a cookie or
+// Fetch Metadata header would lose that exemption and be refused there.
+func (c Client) remoteGet(ctx context.Context, pathAndQuery, userAgent string) (*http.Response, error) {
+	base := strings.TrimRight(c.BaseURL, "/")
+	if base == "" || c.Token == "" {
+		return nil, errRemoteTargetUnusable
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+pathAndQuery, nil)
+	if err != nil {
+		return nil, errRemoteRequestUnusable
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return nil, describeTransportError(err)
+	}
+	return resp, nil
+}
+
+func readRemoteAnswer(body io.Reader, maxBytes int64) (data []byte, overLimit bool, err error) {
+	data, err = io.ReadAll(io.LimitReader(body, maxBytes+1))
+	if err != nil {
+		return nil, false, errRemoteAnswerUnreadable
+	}
+	return data, int64(len(data)) > maxBytes, nil
+}
+
 // Check performs the same bounded read as FetchDashboard but reports latency
 // separately, which lets the fleet UI distinguish a slow target from a down
 // target without parsing dashboard details twice.
 func (c Client) Check(ctx context.Context) (time.Duration, error) {
 	started := time.Now()
-	base := strings.TrimRight(c.BaseURL, "/")
-	if base == "" || c.Token == "" {
-		return time.Since(started), fmt.Errorf("remote Birdy target is missing its URL or token")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/dashboard", nil)
+	resp, err := c.remoteGet(ctx, "/api/dashboard", "birdy-federation-health")
 	if err != nil {
 		return time.Since(started), err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "birdy-federation-health")
-	resp, err := c.httpClient().Do(req)
-	if err != nil {
-		return time.Since(started), fmt.Errorf("remote health request: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return time.Since(started), fmt.Errorf("remote Birdy returned HTTP %d", resp.StatusCode)
 	}
-	_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10))
-	return time.Since(started), err
+	if _, err := io.Copy(io.Discard, io.LimitReader(resp.Body, 8<<10)); err != nil {
+		return time.Since(started), errRemoteAnswerUnreadable
+	}
+	return time.Since(started), nil
 }
 
 func (c Client) FetchDashboard(ctx context.Context) ([]byte, error) {
-	base := strings.TrimRight(c.BaseURL, "/")
-	if base == "" || c.Token == "" {
-		return nil, fmt.Errorf("remote Birdy target is missing its URL or token")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/api/dashboard", nil)
+	resp, err := c.remoteGet(ctx, "/api/dashboard", "birdy-federation")
 	if err != nil {
-		return nil, fmt.Errorf("build remote dashboard request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "birdy-federation")
-	resp, err := c.httpClient().Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("remote dashboard request: %w", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("remote Birdy returned HTTP %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxDashboardBytes+1))
+	body, overLimit, err := readRemoteAnswer(resp.Body, maxDashboardBytes)
 	if err != nil {
-		return nil, fmt.Errorf("read remote dashboard: %w", err)
+		return nil, err
 	}
-	if len(body) > maxDashboardBytes {
+	if overLimit {
 		return nil, fmt.Errorf("remote dashboard exceeds 1 MiB")
 	}
 	return body, nil
@@ -173,23 +192,12 @@ func (c Client) FetchDashboard(ctx context.Context) ([]byte, error) {
 // FetchEvents reads only the small, read-only timeline projection used by the
 // fleet activity view. The server remains responsible for the result limit.
 func (c Client) FetchEvents(ctx context.Context, limit int) ([]Event, error) {
-	base := strings.TrimRight(c.BaseURL, "/")
-	if base == "" || c.Token == "" {
-		return nil, fmt.Errorf("remote Birdy target is missing its URL or token")
-	}
 	if limit < 1 || limit > 50 {
 		return nil, fmt.Errorf("remote event limit must be between 1 and 50")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("%s/api/events?limit=%d", base, limit), nil)
+	resp, err := c.remoteGet(ctx, fmt.Sprintf("/api/events?limit=%d", limit), "birdy-federation")
 	if err != nil {
-		return nil, fmt.Errorf("build remote events request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "birdy-federation")
-	resp, err := c.httpClient().Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("remote events request: %w", err)
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -200,7 +208,7 @@ func (c Client) FetchEvents(ctx context.Context, limit int) ([]Event, error) {
 	}
 	decoder := json.NewDecoder(io.LimitReader(resp.Body, 256<<10))
 	if err := decoder.Decode(&payload); err != nil {
-		return nil, fmt.Errorf("decode remote events: %w", err)
+		return nil, errRemoteEventsUnreadable
 	}
 	return payload.Events, nil
 }
@@ -240,27 +248,57 @@ func (c Client) FetchPeerRoutes(ctx context.Context, name, dir string, offset, l
 	return c.getJSON(ctx, "/api/peers/"+url.PathEscape(name)+"/routes?"+q.Encode(), maxPeerRoutesBytes, "peer routes")
 }
 
-// getJSON performs one bounded, token-authenticated GET and returns the body
-// of a 200 JSON answer. Errors never quote the target URL: they reach the UI.
-func (c Client) getJSON(ctx context.Context, pathAndQuery string, maxBytes int64, what string) ([]byte, error) {
-	base := strings.TrimRight(c.BaseURL, "/")
-	if base == "" || c.Token == "" {
-		return nil, fmt.Errorf("remote Birdy target is missing its URL or token")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+pathAndQuery, nil)
-	if err != nil {
-		return nil, fmt.Errorf("build remote %s request: %w", what, err)
-	}
-	req.Header.Set("Authorization", "Bearer "+c.Token)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "birdy-federation")
-	resp, err := c.httpClient().Do(req)
-	if err != nil {
-		var uerr *url.Error
-		if errors.As(err, &uerr) {
-			err = uerr.Err
+// maxModelBytes is 4 MiB because nothing caps a prefix or AS set: an IRR cone
+// comes back in full, and 60,000 IPv6 entries encode to about 2.5 MB.
+const maxModelBytes = 4 << 20
+
+type ModelCollection struct {
+	Name string
+	Path string
+}
+
+// ModelCollections is the whitelist a model read resolves through: a caller names
+// a collection, never a path, so no read can widen into another endpoint.
+var ModelCollections = [...]ModelCollection{
+	{Name: "policies", Path: "/api/model/policies"},
+	{Name: "prefix-sets", Path: "/api/model/prefix-sets"},
+	{Name: "as-sets", Path: "/api/model/as-sets"},
+	{Name: "communities", Path: "/api/model/communities"},
+	{Name: "static-routes", Path: "/api/model/static-routes"},
+}
+
+// ModelCollectionPath returns the wire path of one collection, and false for a
+// name the contract does not serve. It is the lookup behind FetchModel's refusal
+// of an unknown name and behind every path the web layer derives from the list.
+func ModelCollectionPath(collection string) (string, bool) {
+	for _, c := range ModelCollections {
+		if c.Name == collection {
+			return c.Path, true
 		}
-		return nil, fmt.Errorf("remote %s request: %w", what, err)
+	}
+	return "", false
+}
+
+// FetchModel reads one model collection from the target: the policies, prefix
+// sets, AS sets, communities or static routes its own library pages show, as the
+// JSON its /api/model/<collection> route writes. Any other collection name is
+// refused before a request is made. A target that does not know the path (an
+// older Birdy redirects to its login) returns ErrNotOffered.
+func (c Client) FetchModel(ctx context.Context, collection string) ([]byte, error) {
+	path, ok := ModelCollectionPath(collection)
+	if !ok {
+		return nil, fmt.Errorf("remote Birdy does not serve the model collection %q", collection)
+	}
+	return c.getJSON(ctx, path, maxModelBytes, "model "+collection)
+}
+
+// getJSON performs one bounded, token-authenticated GET and returns the body
+// of a 200 JSON answer. Errors never quote the target URL or the answer's own
+// bytes: they reach a page and the relayed JSON.
+func (c Client) getJSON(ctx context.Context, pathAndQuery string, maxBytes int64, what string) ([]byte, error) {
+	resp, err := c.remoteGet(ctx, pathAndQuery, "birdy-federation")
+	if err != nil {
+		return nil, err
 	}
 	defer resp.Body.Close()
 	switch {
@@ -274,12 +312,43 @@ func (c Client) getJSON(ctx context.Context, pathAndQuery string, maxBytes int64
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
 		return nil, ErrNotOffered
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+	body, overLimit, err := readRemoteAnswer(resp.Body, maxBytes)
 	if err != nil {
-		return nil, fmt.Errorf("read remote %s: %w", what, err)
+		return nil, err
 	}
-	if int64(len(body)) > maxBytes {
+	if overLimit {
 		return nil, fmt.Errorf("remote %s exceeds %d KiB", what, maxBytes>>10)
 	}
 	return body, nil
+}
+
+// describeTransportError classifies instead of wrapping, because the raw error
+// quotes the target URL, the dialled address or a redirect's Location.
+func describeTransportError(err error) error {
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		err = uerr.Err
+	}
+	var dnsErr *net.DNSError
+	var netErr net.Error
+	var recordErr tls.RecordHeaderError
+	var alertErr tls.AlertError
+	var certErr *tls.CertificateVerificationError
+	switch {
+	case errors.Is(err, errBlockedAddr):
+		// The dialer's refusal wraps the refused address, which a page may not see.
+		return errBlockedAddr
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &netErr) && netErr.Timeout():
+		return errors.New("the target did not answer in time")
+	case errors.Is(err, syscall.ECONNREFUSED):
+		return errors.New("the target refused the connection")
+	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+		return errors.New("the target is unreachable")
+	case errors.As(err, &dnsErr):
+		return errors.New("the target's host name did not resolve")
+	case errors.As(err, &recordErr), errors.As(err, &alertErr), errors.As(err, &certErr):
+		return errors.New("the TLS handshake with the target failed")
+	default:
+		return errors.New("the connection to the target failed")
+	}
 }

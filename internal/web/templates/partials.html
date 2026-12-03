@@ -67,11 +67,12 @@
 {{end}}
 
 {{define "library-nav"}}
+{{$view := .View}}
 <div class="subnav">
-	<a href="/library/prefix-sets" class="{{if eq . "prefix-sets"}}active{{end}}">Prefix sets</a>
-	<a href="/library/as-sets" class="{{if eq . "as-sets"}}active{{end}}">AS sets</a>
-	<a href="/library/communities" class="{{if eq . "communities"}}active{{end}}">Communities</a>
-	<a href="/library/static-routes" class="{{if eq . "static-routes"}}active{{end}}">Static routes</a>
+	{{if remoteLink $view "/library/prefix-sets"}}<a href="/library/prefix-sets" class="{{if eq .Tab "prefix-sets"}}active{{end}}">Prefix sets</a>{{end}}
+	{{if remoteLink $view "/library/as-sets"}}<a href="/library/as-sets" class="{{if eq .Tab "as-sets"}}active{{end}}">AS sets</a>{{end}}
+	{{if remoteLink $view "/library/communities"}}<a href="/library/communities" class="{{if eq .Tab "communities"}}active{{end}}">Communities</a>{{end}}
+	{{if remoteLink $view "/library/static-routes"}}<a href="/library/static-routes" class="{{if eq .Tab "static-routes"}}active{{end}}">Static routes</a>{{end}}
 </div>
 {{end}}
 
@@ -83,30 +84,29 @@
 	</div>
 	<nav class="sidebar-nav">
 		<div class="nav-label">Observe</div>
-		{{if remoteNav . "dashboard"}}<a href="/" title="Dashboard" class="{{if eq .Active "dashboard"}}active{{end}}">{{template "icon-dashboard"}}<span class="nav-copy">Dashboard</span></a>{{end}}
-		{{if remoteNav . "lg"}}<a href="/lg" title="Looking Glass" class="{{if eq .Active "lg"}}active{{end}}">{{template "icon-search"}}<span class="nav-copy">Looking Glass</span></a>{{end}}
-		{{if remoteNav . "timeline"}}<a href="/timeline" title="Timeline" class="{{if eq .Active "timeline"}}active{{end}}">{{template "icon-clock"}}<span class="nav-copy">Timeline</span></a>{{end}}
+		{{if remoteLink . "/"}}<a href="/" title="Dashboard" class="{{if eq .Active "dashboard"}}active{{end}}">{{template "icon-dashboard"}}<span class="nav-copy">Dashboard</span></a>{{end}}
+		{{if remoteLink . "/lg"}}<a href="/lg" title="Looking Glass" class="{{if eq .Active "lg"}}active{{end}}">{{template "icon-search"}}<span class="nav-copy">Looking Glass</span></a>{{end}}
+		{{if remoteLink . "/timeline"}}<a href="/timeline" title="Timeline" class="{{if eq .Active "timeline"}}active{{end}}">{{template "icon-clock"}}<span class="nav-copy">Timeline</span></a>{{end}}
 
 		<div class="nav-label">Manage</div>
-		{{if remoteNav . "peers"}}<a href="/peers" title="Peers" class="{{if eq .Active "peers"}}active{{end}}">{{template "icon-peers"}}<span class="nav-copy">Peers</span></a>{{end}}
+		{{if remoteLink . "/peers"}}<a href="/peers" title="Peers" class="{{if eq .Active "peers"}}active{{end}}">{{template "icon-peers"}}<span class="nav-copy">Peers</span></a>{{end}}
 		{{if and (eq .Active "peers") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/peers">All peers</a><a href="/peers/templates">Templates</a><a href="/peers/new">Add peer</a><a href="/changes">Validate changes</a></div>{{end}}
-		{{if remoteNav . "policies"}}
+		{{if remoteLink . "/policies"}}
 		<a href="/policies" title="Policies" class="{{if eq .Active "policies"}}active{{end}}">{{template "icon-filter"}}<span class="nav-copy">Policies</span></a>
 		{{if and (eq .Active "policies") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/policies">All policies</a><a href="/policies/new">Add policy</a></div>{{end}}{{end}}
-		{{if remoteNav . "library"}}<a href="/library/prefix-sets" title="Library" class="{{if eq .Active "library"}}active{{end}}">{{template "icon-library"}}<span class="nav-copy">Library</span></a>
+		{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" title="Library" class="{{if eq .Active "library"}}active{{end}}">{{template "icon-library"}}<span class="nav-copy">Library</span></a>
 		{{if and (eq .Active "library") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/library/prefix-sets">Prefix sets</a><a href="/library/as-sets">AS sets</a><a href="/library/communities">Communities</a><a href="/library/static-routes">Static routes</a></div>{{end}}{{end}}
-		{{if remoteNav . "changes"}}<a href="/changes" title="Changes" class="{{if eq .Active "changes"}}active{{end}}">{{template "icon-changes"}}<span class="nav-copy">Changes</span><span id="changes-nav-indicator" class="nav-status-dot" hidden aria-label=""></span></a>
+		{{if remoteLink . "/changes"}}<a href="/changes" title="Changes" class="{{if eq .Active "changes"}}active{{end}}">{{template "icon-changes"}}<span class="nav-copy">Changes</span><span id="changes-nav-indicator" class="nav-status-dot" hidden aria-label=""></span></a>
 		{{if and (eq .Active "changes") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/changes">Candidate</a><a href="/changes/history">Apply history</a></div>{{end}}{{end}}
 
-		{{if or (remoteNav . "rpki") (remoteNav . "bmp")}}<div class="nav-label">Protect</div>{{end}}
-		{{if remoteNav . "rpki"}}<a href="/rpki" title="RPKI" class="{{if eq .Active "rpki"}}active{{end}}">{{template "icon-shield"}}<span class="nav-copy">RPKI</span></a>{{end}}
-		{{if remoteNav . "bmp"}}<a href="/bmp" title="BMP" class="{{if eq .Active "bmp"}}active{{end}}">{{template "icon-activity"}}<span class="nav-copy">BMP</span></a>{{end}}
+		{{if or (remoteLink . "/rpki") (remoteLink . "/bmp")}}<div class="nav-label">Protect</div>{{end}}
+		{{if remoteLink . "/rpki"}}<a href="/rpki" title="RPKI" class="{{if eq .Active "rpki"}}active{{end}}">{{template "icon-shield"}}<span class="nav-copy">RPKI</span></a>{{end}}
+		{{if remoteLink . "/bmp"}}<a href="/bmp" title="BMP" class="{{if eq .Active "bmp"}}active{{end}}">{{template "icon-activity"}}<span class="nav-copy">BMP</span></a>{{end}}
 
-		{{if not (remoteView .)}}<div class="nav-label">System</div>
-		<a href="/settings" title="Settings" class="{{if eq .Active "settings"}}active{{end}}">{{template "icon-settings"}}<span class="nav-copy">Settings</span></a>
-		<a href="/updates" title="Updates" class="{{if eq .Active "updates"}}active{{end}}">{{template "icon-refresh"}}<span class="nav-copy">Updates</span></a>
-		<a href="/instances" title="Instances" class="{{if eq .Active "instances"}}active{{end}}">{{template "icon-server"}}<span class="nav-copy">Instances</span></a>
-		{{end}}
+		{{if or (remoteLink . "/settings") (remoteLink . "/updates") (remoteLink . "/instances")}}<div class="nav-label">System</div>{{end}}
+		{{if remoteLink . "/settings"}}<a href="/settings" title="Settings" class="{{if eq .Active "settings"}}active{{end}}">{{template "icon-settings"}}<span class="nav-copy">Settings</span></a>{{end}}
+		{{if remoteLink . "/updates"}}<a href="/updates" title="Updates" class="{{if eq .Active "updates"}}active{{end}}">{{template "icon-refresh"}}<span class="nav-copy">Updates</span></a>{{end}}
+		{{if remoteLink . "/instances"}}<a href="/instances" title="Instances" class="{{if eq .Active "instances"}}active{{end}}">{{template "icon-server"}}<span class="nav-copy">Instances</span></a>{{end}}
 	</nav>
 	<div class="sidebar-foot">
 		<div class="conn-line"><span id="bird-conn" class="conn-dot"></span><span id="bird-conn-label">checking BIRD&hellip;</span></div>
@@ -153,17 +153,17 @@
 		<div class="command-search"><input type="search" placeholder="Find a page or action..." aria-label="Search commands" autocomplete="off"><span class="kbd-hint">Esc</span></div>
 		<nav class="command-list">
 			<div class="command-group">Navigate</div>
-			{{if remoteNav . "dashboard"}}<a href="/" data-command>Dashboard <span>G</span></a>{{end}}
-			{{if remoteNav . "peers"}}<a href="/peers" data-command>Peers and BGP sessions <span>P</span></a>{{end}}
-			{{if remoteNav . "templates"}}<a href="/peers/templates" data-command>Peer templates</a>{{end}}
-			{{if remoteNav . "policies"}}<a href="/policies" data-command>Import and export policies <span>O</span></a>{{end}}
-			{{if remoteNav . "library"}}<a href="/library/prefix-sets" data-command>Routing library <span>R</span></a>{{end}}
-			{{if remoteNav . "lg"}}<a href="/lg" data-command>Looking Glass and diagnostics <span>L</span></a>{{end}}
-			{{if remoteNav . "changes"}}<a href="/changes" data-command>Validate and apply changes <span>C</span></a>{{end}}
-			{{if remoteNav . "timeline"}}<a href="/timeline" data-command>Activity timeline <span>T</span></a>{{end}}
+			{{if remoteLink . "/"}}<a href="/" data-command>Dashboard <span>G</span></a>{{end}}
+			{{if remoteLink . "/peers"}}<a href="/peers" data-command>Peers and BGP sessions <span>P</span></a>{{end}}
+			{{if remoteLink . "/peers/templates"}}<a href="/peers/templates" data-command>Peer templates</a>{{end}}
+			{{if remoteLink . "/policies"}}<a href="/policies" data-command>Import and export policies <span>O</span></a>{{end}}
+			{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" data-command>Routing library <span>R</span></a>{{end}}
+			{{if remoteLink . "/lg"}}<a href="/lg" data-command>Looking Glass and diagnostics <span>L</span></a>{{end}}
+			{{if remoteLink . "/changes"}}<a href="/changes" data-command>Validate and apply changes <span>C</span></a>{{end}}
+			{{if remoteLink . "/timeline"}}<a href="/timeline" data-command>Activity timeline <span>T</span></a>{{end}}
+			{{if remoteLink . "/instances"}}<a href="/instances" data-command>Birdy instances <span>I</span></a>{{end}}
+			{{if remoteLink . "/settings"}}<a href="/settings" data-command>Settings <span>S</span></a>{{end}}
 			{{if not (remoteView .)}}
-			<a href="/instances" data-command>Birdy instances <span>I</span></a>
-			<a href="/settings" data-command>Settings <span>S</span></a>
 			<div class="command-group">Create</div>
 			<a href="/peers/new" data-command>Add a BGP peer <span>New</span></a>
 			<a href="/peers/templates/new" data-command>Add a peer template <span>New</span></a>

@@ -69,8 +69,12 @@ type PrefixSet struct {
 	// RefreshError holds the message from the most recent failed attempt. Both are
 	// managed by the refresh loop, not the edit form.
 	LastRefreshed string
-	RefreshError  string
-	Entries       []PrefixEntry
+	// RefreshError is local diagnostics, not model: it quotes the bgpq4 binary path
+	// and the command line that failed, which describes this router's filesystem.
+	// It therefore stays out of every JSON encoding, so the copy a central Birdy
+	// renders for this instance cannot carry it. The local pages still show it.
+	RefreshError string `json:"-"`
+	Entries      []PrefixEntry
 }
 
 type PrefixEntry struct {

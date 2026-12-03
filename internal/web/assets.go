@@ -11,13 +11,15 @@ import (
 )
 
 type asSetsView struct {
-	Active   string
-	ReadOnly bool
-	Bgpq4    bool // whether IRR expansion is enabled
-	Sets     []store.ASSet
-	Pager    Pager
-	InUse    map[int64]int // set id -> policies filtering through it
-	Flash    string
+	remoteState
+
+	Active   string        `json:"-"`
+	ReadOnly bool          `json:"-"`
+	Bgpq4    bool          `json:"bgpq4"` // whether the instance that built this view expands from the IRR
+	Sets     []store.ASSet `json:"sets"`
+	Pager    Pager         `json:"-"`
+	InUse    map[int64]int `json:"inUse"` // set id -> policies filtering through it
+	Flash    string        `json:"-"`
 }
 
 type asSetFormView struct {
@@ -35,28 +37,57 @@ type asSetFormView struct {
 	StoredName string
 }
 
-func (s *Server) handleASSetsList(w http.ResponseWriter, r *http.Request) {
+func (s *Server) buildASSetsView() (asSetsView, error) {
 	sets, err := s.store.ListASSets()
 	if err != nil {
-		s.serverError(w, "list AS sets", err)
-		return
+		return asSetsView{}, fmt.Errorf("list AS sets: %w", err)
 	}
 	inUse := map[int64]int{}
 	for _, as := range sets {
 		n, err := s.store.ASSetUsage(as.ID)
 		if err != nil {
-			s.serverError(w, "AS set usage", err)
-			return
+			return asSetsView{}, fmt.Errorf("AS set usage: %w", err)
 		}
 		inUse[as.ID] = n
 	}
-	offset, limit := parsePageParams(r)
-	page := pageSlice(sets, offset, limit)
-	render(w, s.log, "as_sets.html", asSetsView{
-		Active: "library", ReadOnly: s.readOnly, Bgpq4: s.bgpq4Bin != "", Sets: page, InUse: inUse,
-		Pager: pagerFor(r, offset, limit, len(page), len(sets)),
-		Flash: s.flashMsg(w, r),
-	})
+	return asSetsView{Active: "library", ReadOnly: s.readOnly, Bgpq4: s.bgpq4Bin != "", Sets: sets, InUse: inUse}, nil
+}
+
+func (s *Server) selectedASSetsView(r *http.Request) (asSetsView, error) {
+	if selectedInstanceID(r) == 0 {
+		return s.buildASSetsView()
+	}
+	v := asSetsView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteModelView(r, "as-sets", &v); err != nil {
+		v.RemoteErr = "Could not read the remote AS sets: " + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) handleASSetsList(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedASSetsView(r)
+	if err != nil {
+		s.serverError(w, "read the AS set page", err)
+		return
+	}
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	v.Sets = pageModelRows(r, v.Sets, &v.Pager)
+	render(w, s.log, "as_sets.html", v)
+}
+
+func (s *Server) apiModelASSets(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedASSetsView(r)
+	if err != nil {
+		s.serverError(w, "read the AS set model", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) handleASSetNew(w http.ResponseWriter, r *http.Request) {

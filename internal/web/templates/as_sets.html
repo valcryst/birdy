@@ -4,7 +4,7 @@
 	<title>birdy — AS sets</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -14,10 +14,13 @@
 				<span class="page-eyebrow">AS sets</span>
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><span class="current">Library</span></div>
 			</div>
-			{{template "library-nav" "as-sets"}}
+			{{template "library-nav" (libraryNav . "as-sets")}}
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 			<div class="card panel-info">
 				<div class="panel-head">{{template "icon-info"}}What an AS set is for</div>
 				<div class="card-body" style="font-size:0.8125rem">
@@ -35,7 +38,7 @@
 					<p style="margin-bottom:0">
 						Give a set its AS-SET name and birdy runs the expansion for you: <strong>Expand from IRR</strong> on the form fills the
 						members in, and <strong>auto-refresh</strong> keeps them current on a schedule. Refreshes only update the model — they
-						show up under <a href="/changes">Changes</a> for you to review and apply.
+						show up under {{if remoteView .}}Changes{{else}}<a href="/changes">Changes</a>{{end}} for you to review and apply.
 					</p>
 					{{else}}
 					<p class="text-muted" style="margin-bottom:0">
@@ -49,16 +52,16 @@
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-library"}}AS sets</span>
-					<a class="btn btn-success" href="/library/as-sets/new">{{template "icon-plus"}}Add AS set</a>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/as-sets/new">{{template "icon-plus"}}Add AS set</a>{{end}}
 				</div>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>IRR AS-SET</th><th class="num">Members</th><th>Used by</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>IRR AS-SET</th><th class="num">Members</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Sets}}
 						<tr>
 							<td class="mono">
-								<a href="/library/as-sets/{{.Name}}/edit">{{.Name}}</a>
+								{{if remoteView $}}{{.Name}}{{else}}<a href="/library/as-sets/{{.Name}}/edit">{{.Name}}</a>{{end}}
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
 							<td>
@@ -69,7 +72,7 @@
 							</td>
 							<td class="num mono">{{len .Entries}}</td>
 							<td>{{$n := index $.InUse .ID}}{{if $n}}<span class="badge badge-warning">{{$n}} polic{{if ne $n 1}}ies{{else}}y{{end}}</span>{{else}}<span class="text-muted">nothing</span>{{end}}</td>
-							<td class="row-actions">
+							{{if not (remoteView $)}}<td class="row-actions">
 								{{if and $.Bgpq4 .Source}}
 								<form method="post" action="/library/as-sets/{{.Name}}/refresh">
 									<button type="submit" class="icon-action a-primary" title="Re-expand {{.Name}} from {{.Source}} now" aria-label="Refresh {{.Name}} from IRR">{{template "icon-refresh"}}</button>
@@ -79,16 +82,17 @@
 								<form method="post" action="/library/as-sets/{{.Name}}/delete" data-confirm="Delete AS set {{.Name}}?">
 									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
 								</form>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="5" class="empty">No AS sets. <a href="/library/as-sets/new">Add one</a> to filter a customer&rsquo;s origins.</td></tr>
+						<tr><td colspan="{{if remoteView .}}4{{else}}5{{end}}" class="empty">No AS sets.{{if not (remoteView .)}} <a href="/library/as-sets/new">Add one</a> to filter a customer&rsquo;s origins.{{end}}</td></tr>
 						{{end}}
 					</tbody>
 				</table>
 				</div>
 				{{template "pager" .Pager}}
 			</div>
+			{{end}}
 		</div>
 	</div>
 </div>

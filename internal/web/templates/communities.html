@@ -4,7 +4,7 @@
 	<title>birdy — communities</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -15,14 +15,17 @@
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><span class="current">Library</span></div>
 			</div>
 
-			{{template "library-nav" "communities"}}
+			{{template "library-nav" (libraryNav . "communities")}}
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-library"}}Named communities</span>
-					<a class="btn btn-success" href="/library/communities/new">{{template "icon-plus"}}Add community</a>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/communities/new">{{template "icon-plus"}}Add community</a>{{end}}
 				</div>
 				<p class="card-intro">
 					Define a BGP community once, give it a name, and reuse it. Each renders to a BIRD
@@ -31,32 +34,33 @@
 				</p>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Value</th><th>Kind</th><th>Description</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Value</th><th>Kind</th><th>Description</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Defs}}
 						<tr>
 							<td class="mono">
-								<a href="/library/communities/{{.Name}}/edit">{{.Name}}</a>
+								{{if remoteView $}}{{.Name}}{{else}}<a href="/library/communities/{{.Name}}/edit">{{.Name}}</a>{{end}}
 								{{if .Builtin}}<span class="badge">built-in</span>{{end}}
 							</td>
 							<td class="mono">{{.Pattern}}</td>
 							<td>{{if .Large}}<span class="chip chip-primary">large</span>{{else}}<span class="chip">standard</span>{{end}}</td>
 							<td class="text-muted" style="font-size:0.8125rem">{{.Description}}</td>
-							<td class="row-actions">
+							{{if not (remoteView $)}}<td class="row-actions">
 								<a class="icon-action a-primary" href="/library/communities/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
 								<form method="post" action="/library/communities/{{.Name}}/delete" data-confirm="Delete community {{.Name}}?">
 									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
 								</form>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="5" class="empty">No communities yet. <a href="/library/communities/new">Add one</a>.</td></tr>
+						<tr><td colspan="{{if remoteView .}}4{{else}}5{{end}}" class="empty">No communities yet.{{if not (remoteView .)}} <a href="/library/communities/new">Add one</a>.{{end}}</td></tr>
 						{{end}}
 					</tbody>
 				</table>
 				</div>
 				{{template "pager" .Pager}}
 			</div>
+			{{end}}
 		</div>
 	</div>
 </div>

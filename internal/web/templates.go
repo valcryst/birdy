@@ -25,11 +25,15 @@ var staticFS embed.FS
 
 var funcs = template.FuncMap{
 	"remoteView": isRemoteView,
-	// remoteNav gates one sidebar or command-palette entry. A local page keeps
-	// every entry; a remote one offers only what remotePages backs, so an entry
-	// cannot outlive the page it points at.
-	"remoteNav": func(v any, key string) bool {
-		return !isRemoteView(v) || remoteNavOffered(key)
+	// remoteLink asks per destination, so a shared menu group cannot keep offering
+	// a link the remote guard would refuse.
+	"remoteLink": func(v any, path string) bool {
+		return !isRemoteView(v) || remoteLinkServed(path)
+	},
+	// libraryNav bundles the tab and the page's view: a template invocation takes
+	// one argument, and every tab has to be gated by the view it renders.
+	"libraryNav": func(v any, tab string) libraryNavView {
+		return libraryNavView{View: v, Tab: tab}
 	},
 	"since": func(t time.Time) string {
 		if t.IsZero() {
@@ -168,12 +172,17 @@ var funcs = template.FuncMap{
 	},
 }
 
-// isRemoteView reports whether a template's data is the view of the selected
-// remote instance. The marker drives the banner, the badges and data-remote;
-// which entries a menu offers is asked per entry through remoteNav. Only the
-// view types below can be remote today; a page that gains a remote form adds
-// its type here.
+type libraryNavView struct {
+	View any
+	Tab  string
+}
+
+// A page that renders a remote view embeds remoteState and answers IsRemote; the
+// Dashboard, timeline and session views predate that and carry InstanceRemote.
 func isRemoteView(v any) bool {
+	if remote, ok := v.(interface{ IsRemote() bool }); ok {
+		return remote.IsRemote()
+	}
 	switch v := v.(type) {
 	case DashboardView:
 		return v.InstanceRemote

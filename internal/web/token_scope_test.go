@@ -83,9 +83,7 @@ func TestTokenReadOfEventsIsLimited(t *testing.T) {
 	}
 }
 
-// Go's HTTP client wraps every failure in a *url.Error whose message quotes
-// the whole request URL. The instance_down event is on the timeline, and the
-// timeline is what token holders read.
+// The event lands on the timeline, which token holders read, so its message must not quote the target's URL.
 func TestInstanceDownEventOmitsTheURL(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

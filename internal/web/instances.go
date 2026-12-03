@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -150,10 +149,10 @@ func (s *Server) refreshInstanceHealth(ctx context.Context) {
 			}
 			if oldStatus != "unknown" && oldStatus != newStatus {
 				if newStatus == "offline" {
-					// Not lastError: Go's HTTP client quotes the whole request URL
-					// in its error, and this message goes onto the timeline (which
-					// instance tokens can read) and out to alert destinations.
-					s.emitEvent(store.EventInstanceDown, instance.Name, "Remote Birdy instance "+instance.Name+" is unreachable: "+withoutURL(checkErr).Error())
+					// The federation client's sentence names no URL and quotes no byte of the
+					// answer, so this text may go onto the timeline (which instance tokens
+					// read) and out to alert destinations.
+					s.emitEvent(store.EventInstanceDown, instance.Name, "Remote Birdy instance "+instance.Name+" is unreachable: "+checkErr.Error())
 				} else if oldStatus == "offline" {
 					s.emitEvent(store.EventInstanceUp, instance.Name, "Remote Birdy instance "+instance.Name+" is reachable again")
 				}
@@ -208,19 +207,6 @@ func (s *Server) localInstanceName() string {
 		return settings.RouterLabel
 	}
 	return "This Birdy"
-}
-
-// withoutURL peels off the *url.Error the HTTP client wraps every failure in;
-// its message quotes the full request URL. What is left (a dial, TLS or timeout
-// error) names at most the host and port. Same idea as notify.withoutURL, for
-// the same reason: the text ends up where more people read it than should see
-// a URL. An error that never was a *url.Error comes back unchanged.
-func withoutURL(err error) error {
-	var ue *url.Error
-	for errors.As(err, &ue) {
-		err = ue.Err
-	}
-	return err
 }
 
 // remote is the client for one remote Birdy. Every read of another instance

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,11 +11,13 @@ import (
 )
 
 type staticRoutesView struct {
-	Active   string
-	ReadOnly bool
-	Routes   []store.StaticRoute
-	Pager    Pager
-	Flash    string
+	remoteState
+
+	Active   string              `json:"-"`
+	ReadOnly bool                `json:"-"`
+	Routes   []store.StaticRoute `json:"routes"`
+	Pager    Pager               `json:"-"`
+	Flash    string              `json:"-"`
 }
 
 type staticRouteFormView struct {
@@ -27,19 +30,49 @@ type staticRouteFormView struct {
 	PreviewErr string
 }
 
-func (s *Server) handleStaticRoutesList(w http.ResponseWriter, r *http.Request) {
+func (s *Server) buildStaticRoutesView() (staticRoutesView, error) {
 	routes, err := s.store.ListStaticRoutes()
 	if err != nil {
-		s.serverError(w, "list static routes", err)
+		return staticRoutesView{}, fmt.Errorf("list static routes: %w", err)
+	}
+	return staticRoutesView{Active: "library", ReadOnly: s.readOnly, Routes: routes}, nil
+}
+
+func (s *Server) selectedStaticRoutesView(r *http.Request) (staticRoutesView, error) {
+	if selectedInstanceID(r) == 0 {
+		return s.buildStaticRoutesView()
+	}
+	v := staticRoutesView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteModelView(r, "static-routes", &v); err != nil {
+		v.RemoteErr = "Could not read the remote static routes: " + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) handleStaticRoutesList(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedStaticRoutesView(r)
+	if err != nil {
+		s.serverError(w, "read the static routes page", err)
 		return
 	}
-	offset, limit := parsePageParams(r)
-	page := pageSlice(routes, offset, limit)
-	render(w, s.log, "static_routes.html", staticRoutesView{
-		Active: "library", ReadOnly: s.readOnly, Routes: page,
-		Pager: pagerFor(r, offset, limit, len(page), len(routes)),
-		Flash: s.flashMsg(w, r),
-	})
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	v.Routes = pageModelRows(r, v.Routes, &v.Pager)
+	render(w, s.log, "static_routes.html", v)
+}
+
+func (s *Server) apiModelStaticRoutes(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedStaticRoutesView(r)
+	if err != nil {
+		s.serverError(w, "read the static route model", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) handleStaticRouteNew(w http.ResponseWriter, r *http.Request) {

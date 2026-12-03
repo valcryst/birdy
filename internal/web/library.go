@@ -10,12 +10,14 @@ import (
 )
 
 type prefixSetsView struct {
-	Active   string
-	ReadOnly bool
-	Sets     []store.PrefixSet
-	InUse    map[int64]int // set id -> number of peers announcing it
-	Pager    Pager
-	Flash    string
+	remoteState
+
+	Active   string            `json:"-"`
+	ReadOnly bool              `json:"-"`
+	Sets     []store.PrefixSet `json:"sets"`
+	InUse    map[int64]int     `json:"inUse"` // set id -> number of peers announcing it
+	Pager    Pager             `json:"-"`
+	Flash    string            `json:"-"`
 }
 
 type prefixSetFormView struct {
@@ -32,29 +34,58 @@ type prefixSetFormView struct {
 	StoredName string
 }
 
-func (s *Server) handlePrefixSetsList(w http.ResponseWriter, r *http.Request) {
-	// The bogon lists are router settings, not library objects.
+// The bogon lists stay out: they are router settings, not library objects.
+func (s *Server) buildPrefixSetsView() (prefixSetsView, error) {
 	sets, err := s.store.ListSelectablePrefixSets()
 	if err != nil {
-		s.serverError(w, "list prefix sets", err)
-		return
+		return prefixSetsView{}, fmt.Errorf("list prefix sets: %w", err)
 	}
 	inUse := map[int64]int{}
 	for _, ps := range sets {
 		n, err := s.store.PrefixSetUsage(ps.ID)
 		if err != nil {
-			s.serverError(w, "prefix set usage", err)
-			return
+			return prefixSetsView{}, fmt.Errorf("prefix set usage: %w", err)
 		}
 		inUse[ps.ID] = n
 	}
-	offset, limit := parsePageParams(r)
-	page := pageSlice(sets, offset, limit)
-	render(w, s.log, "prefix_sets.html", prefixSetsView{
-		Active: "library", ReadOnly: s.readOnly, Sets: page, InUse: inUse,
-		Pager: pagerFor(r, offset, limit, len(page), len(sets)),
-		Flash: s.flashMsg(w, r),
-	})
+	return prefixSetsView{Active: "library", ReadOnly: s.readOnly, Sets: sets, InUse: inUse}, nil
+}
+
+func (s *Server) selectedPrefixSetsView(r *http.Request) (prefixSetsView, error) {
+	if selectedInstanceID(r) == 0 {
+		return s.buildPrefixSetsView()
+	}
+	v := prefixSetsView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteModelView(r, "prefix-sets", &v); err != nil {
+		v.RemoteErr = "Could not read the remote prefix sets: " + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) handlePrefixSetsList(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedPrefixSetsView(r)
+	if err != nil {
+		s.serverError(w, "read the prefix set page", err)
+		return
+	}
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	v.Sets = pageModelRows(r, v.Sets, &v.Pager)
+	render(w, s.log, "prefix_sets.html", v)
+}
+
+func (s *Server) apiModelPrefixSets(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedPrefixSetsView(r)
+	if err != nil {
+		s.serverError(w, "read the prefix set model", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) handlePrefixSetNew(w http.ResponseWriter, r *http.Request) {

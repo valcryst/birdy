@@ -181,6 +181,61 @@ func TestHostCheckLetsTokenReadsThrough(t *testing.T) {
 	}
 }
 
+func TestHostCheckLetsModelTokenReadsThrough(t *testing.T) {
+	env := newTestEnv(t, false)
+	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "birdy-sr3:8080"
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if fetchSite != "" {
+			req.Header.Set("Sec-Fetch-Site", fetchSite)
+		}
+		if withCookie {
+			req.AddCookie(env.cookie)
+		}
+		rec := httptest.NewRecorder()
+		env.srv.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// All five model reads by a name the operator never listed, spelled out rather
+	// than derived from the table: this is the list a central Birdy calls, and a
+	// row that loses its exemption has to fail here by name.
+	for _, route := range []struct{ path, envelope string }{
+		{"/api/model/policies", `"imports"`},
+		{"/api/model/prefix-sets", `"sets"`},
+		{"/api/model/as-sets", `"bgpq4"`},
+		{"/api/model/communities", `"defs"`},
+		{"/api/model/static-routes", `"routes"`},
+	} {
+		rec := get(route.path, "remote-secret", "", false)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), route.envelope) {
+			t.Errorf("%s by an unlisted name: %d %s", route.path, rec.Code, rec.Body)
+		}
+	}
+
+	const modelPath = "/api/model/policies"
+	if rec := get(modelPath, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
+		t.Errorf("a browser token read by an unlisted name: %d, want 403", rec.Code)
+	}
+	if rec := get(modelPath, "", "", true); rec.Code != http.StatusForbidden {
+		t.Errorf("a session read by an unlisted name: %d, want 403", rec.Code)
+	}
+	if rec := get(modelPath, "guess", "", true); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a wrong token by name: %d, want 401", rec.Code)
+	}
+	for _, path := range []string{"/api/model/policies/extra", "/api/snapshot/download"} {
+		if rec := get(path, "remote-secret", "", false); rec.Code != http.StatusForbidden {
+			t.Errorf("%s by an unlisted name: %d, want 403", path, rec.Code)
+		}
+	}
+}
+
 // Prometheus scrapes by name and sends no Fetch Metadata; a browser always sends
 // it, and page script cannot strip it. So /metrics keeps working for scrapers by
 // any name while a rebound page cannot read it.

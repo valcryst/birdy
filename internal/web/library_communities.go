@@ -10,11 +10,13 @@ import (
 )
 
 type communitiesView struct {
-	Active   string
-	ReadOnly bool
-	Defs     []store.CommunityDef
-	Pager    Pager
-	Flash    string
+	remoteState
+
+	Active   string               `json:"-"`
+	ReadOnly bool                 `json:"-"`
+	Defs     []store.CommunityDef `json:"defs"`
+	Pager    Pager                `json:"-"`
+	Flash    string               `json:"-"`
 }
 
 type communityFormView struct {
@@ -31,19 +33,49 @@ type communityFormView struct {
 	StoredName string
 }
 
-func (s *Server) handleCommunitiesList(w http.ResponseWriter, r *http.Request) {
+func (s *Server) buildCommunitiesView() (communitiesView, error) {
 	defs, err := s.store.ListCommunityDefs()
 	if err != nil {
-		s.serverError(w, "list communities", err)
+		return communitiesView{}, fmt.Errorf("list communities: %w", err)
+	}
+	return communitiesView{Active: "library", ReadOnly: s.readOnly, Defs: defs}, nil
+}
+
+func (s *Server) selectedCommunitiesView(r *http.Request) (communitiesView, error) {
+	if selectedInstanceID(r) == 0 {
+		return s.buildCommunitiesView()
+	}
+	v := communitiesView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteModelView(r, "communities", &v); err != nil {
+		v.RemoteErr = "Could not read the remote communities: " + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) handleCommunitiesList(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedCommunitiesView(r)
+	if err != nil {
+		s.serverError(w, "read the community page", err)
 		return
 	}
-	offset, limit := parsePageParams(r)
-	page := pageSlice(defs, offset, limit)
-	render(w, s.log, "communities.html", communitiesView{
-		Active: "library", ReadOnly: s.readOnly, Defs: page,
-		Pager: pagerFor(r, offset, limit, len(page), len(defs)),
-		Flash: s.flashMsg(w, r),
-	})
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	v.Defs = pageModelRows(r, v.Defs, &v.Pager)
+	render(w, s.log, "communities.html", v)
+}
+
+func (s *Server) apiModelCommunities(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedCommunitiesView(r)
+	if err != nil {
+		s.serverError(w, "read the community model", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) handleCommunityNew(w http.ResponseWriter, r *http.Request) {

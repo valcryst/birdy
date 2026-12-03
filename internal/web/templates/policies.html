@@ -4,7 +4,7 @@
 	<title>birdy — policies</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -27,20 +27,23 @@
 				</div>
 			</div>
 
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-filter"}}Import policies</span>
-					<a class="btn btn-success" href="/policies/new?direction=import">{{template "icon-plus"}}Add import policy</a>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=import">{{template "icon-plus"}}Add import policy</a>{{end}}
 				</div>
 				<p class="card-intro">What this router will accept from a peer. Applied top to bottom; the first rejection wins.</p>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Default route</th><th>Prefix guards</th><th>AS path</th><th>Used by</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Default route</th><th>Prefix guards</th><th>AS path</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Imports}}
 						<tr>
 							<td class="mono">
-								<a href="/policies/{{.Name}}/edit">{{.Name}}</a>
+								{{if remoteView $}}{{.Name}}{{else}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{end}}
 								{{if .Builtin}}<span class="badge">built-in</span>{{end}}
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
@@ -62,15 +65,15 @@
 								{{else if eq .BogonASNs "except_private"}}<span class="chip chip-info">private ASNs ok</span>{{end}}
 							</td>
 							<td>{{$n := index $.InUse .ID}}{{$tn := index $.TemplateUse .ID}}{{if $n}}<span class="badge badge-warning">{{$n}} peer{{if ne $n 1}}s{{end}}</span>{{end}}{{if $tn}}{{if $n}} {{end}}<span class="badge badge-warning">{{$tn}} template{{if ne $tn 1}}s{{end}}</span>{{end}}{{if not (or $n $tn)}}<span class="text-muted">nothing</span>{{end}}</td>
-							<td class="row-actions">
+							{{if not (remoteView $)}}<td class="row-actions">
 								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
 								<form method="post" action="/policies/{{.Name}}/delete" data-confirm="Delete policy {{.Name}}?">
 									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
 								</form>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="6" class="empty">No import policies.</td></tr>
+						<tr><td colspan="{{if remoteView .}}5{{else}}6{{end}}" class="empty">No import policies.</td></tr>
 						{{end}}
 					</tbody>
 				</table>
@@ -81,17 +84,17 @@
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-filter"}}Export policies</span>
-					<a class="btn btn-success" href="/policies/new?direction=export">{{template "icon-plus"}}Add export policy</a>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=export">{{template "icon-plus"}}Add export policy</a>{{end}}
 				</div>
 				<p class="card-intro">What this router will announce to a peer. A route is announced if any policy in the chain permits it; otherwise it is dropped.</p>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Announces</th><th>Used by</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Announces</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Exports}}
 						<tr>
 							<td class="mono">
-								<a href="/policies/{{.Name}}/edit">{{.Name}}</a>
+								{{if remoteView $}}{{.Name}}{{else}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{end}}
 								{{if .Builtin}}<span class="badge">built-in</span>{{end}}
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
@@ -106,21 +109,22 @@
 								{{end}}
 							</td>
 							<td>{{$n := index $.InUse .ID}}{{$tn := index $.TemplateUse .ID}}{{if $n}}<span class="badge badge-warning">{{$n}} peer{{if ne $n 1}}s{{end}}</span>{{end}}{{if $tn}}{{if $n}} {{end}}<span class="badge badge-warning">{{$tn}} template{{if ne $tn 1}}s{{end}}</span>{{end}}{{if not (or $n $tn)}}<span class="text-muted">nothing</span>{{end}}</td>
-							<td class="row-actions">
+							{{if not (remoteView $)}}<td class="row-actions">
 								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
 								<form method="post" action="/policies/{{.Name}}/delete" data-confirm="Delete policy {{.Name}}?">
 									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
 								</form>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="4" class="empty">No export policies.</td></tr>
+						<tr><td colspan="{{if remoteView .}}3{{else}}4{{end}}" class="empty">No export policies.</td></tr>
 						{{end}}
 					</tbody>
 				</table>
 				</div>
 				{{template "pager" .ExportPager}}
 			</div>
+			{{end}}
 		</div>
 	</div>
 </div>

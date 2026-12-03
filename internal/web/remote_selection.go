@@ -10,48 +10,52 @@ import (
 // router can serve (see the sidebar and command palette).
 const remoteUnavailable = "Not available for a remote instance."
 
-// remotePage is one request the selected remote instance can answer.
-type remotePage struct {
-	pattern string // exact http.ServeMux pattern, e.g. "GET /lg"
-	nav     string // sidebar and command-palette key; "" when the page has no entry
-	href    string // link target of that entry; "" when there is none
+// remotePages is the single source of truth for what a remote instance serves, as
+// exact mux patterns. Menu and guard read it together, or they drift into 403s.
+var remotePages = remotePagePatterns()
+
+// remotePagePatterns adds one browser page and one JSON read per collection row,
+// so neither is added to one side only.
+func remotePagePatterns() []string {
+	patterns := []string{
+		"GET /{$}",
+		"GET /timeline",
+		"GET /peers",
+		"GET /peers/{name}",
+		"GET /peer/{name}",
+		"GET /sessions/{name}",
+		"GET /api/dashboard",
+		"GET /api/events",
+		"GET /api/peers/{name}",
+		"GET /api/peers/{name}/routes",
+		"GET /export/sessions",
+		"GET /export/events",
+		"GET /api/instances",
+		"GET /instances/select",
+		"GET /api/me",
+		"POST /logout",
+	}
+	for _, c := range modelCollections {
+		patterns = append(patterns, "GET "+c.page)
+		if api, ok := c.apiPattern(); ok {
+			patterns = append(patterns, api)
+		}
+	}
+	return patterns
 }
 
-// remotePages is the single source of truth for what a remote instance can
-// serve: the guard admits exactly these patterns, and the sidebar and command
-// palette offer exactly the rows carrying a nav key. Curating the menu and the
-// guard separately is what produced entries that led to a 403.
-var remotePages = []remotePage{
-	{pattern: "GET /{$}", nav: "dashboard", href: "/"},
-	{pattern: "GET /timeline", nav: "timeline", href: "/timeline"},
-	{pattern: "GET /peers", nav: "peers", href: "/peers"},
-	{pattern: "GET /peers/{name}"},
-	{pattern: "GET /peer/{name}"},
-	{pattern: "GET /sessions/{name}"},
-	{pattern: "GET /api/dashboard"},
-	{pattern: "GET /api/events"},
-	{pattern: "GET /api/peers/{name}"},
-	{pattern: "GET /api/peers/{name}/routes"},
-	{pattern: "GET /export/sessions"},
-	{pattern: "GET /export/events"},
-	{pattern: "GET /api/instances"},
-	{pattern: "GET /instances/select"},
-	{pattern: "GET /api/me"},
-	{pattern: "POST /logout"},
-}
-
-// remotePageServed reports whether the page table backs one mux pattern. The
-// match is exact: r.Pattern is the mux's own pick of the winning route, so a
+// Exact match only: r.Pattern is the mux's own pick of the winning route, and a
 // prefix or method test could admit a route that only resembles a table row.
 func remotePageServed(pattern string) bool {
-	return slices.ContainsFunc(remotePages, func(p remotePage) bool { return p.pattern == pattern })
+	return slices.Contains(remotePages, pattern)
 }
 
-// remoteNavOffered reports whether the page table backs a sidebar or
-// command-palette entry with that key. The templates ask per entry, so a remote
-// view offers an entry exactly when its page would pass the guard.
-func remoteNavOffered(key string) bool {
-	return slices.ContainsFunc(remotePages, func(p remotePage) bool { return p.nav == key && p.href != "" })
+func remoteLinkServed(path string) bool {
+	if path == "/" {
+		// "GET /" would be a subtree match; the dashboard is "GET /{$}".
+		return remotePageServed("GET /{$}")
+	}
+	return remotePageServed("GET " + path)
 }
 
 // handleRemoteSelection keeps the router switcher from silently mixing a remote
