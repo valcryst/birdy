@@ -4,7 +4,7 @@
 	<title>birdy — peer templates</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -23,28 +23,33 @@
 					A template is a peer without an identity: the <strong>role, policy chains, import limit, transport safeguards and export
 					transforms</strong> a kind of session should have, kept once. Link peers to it and they take that shape; <strong>save the
 					template and every linked peer is rewritten</strong> &mdash; thirty IX peers change in one edit. Each peer keeps its own name,
-					neighbor, AS, password and enabled/drain switches. Nothing reaches the router until you review the result under
-					<a href="/changes">Changes</a> and apply.
+					neighbor, AS, password and enabled/drain switches. {{if remoteLink . "/changes"}}Nothing reaches the router until you review the
+					result under <a href="/changes">Changes</a> and apply.{{end}}
 				</div>
 			</div>
 
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-peers"}}Templates</span>
-					<a class="btn btn-success" href="/peers/templates/new">{{template "icon-plus"}}Add template</a>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/peers/templates/new">{{template "icon-plus"}}Add template</a>{{end}}
 				</div>
+				{{if not (remoteView .)}}
 				<p class="card-intro">
 					To capture the shape of a peer you already have, open that peer and choose <strong>Save as template</strong>.
 					To add a session of a template's kind, use <strong>Add peer</strong> on its row &mdash; only the identity is left to type.
 				</p>
+				{{end}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Role</th><th>Import chain</th><th>Export chain</th><th>Limit</th><th>Safeguards</th><th>Used by</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Role</th><th>Import chain</th><th>Export chain</th><th>Limit</th><th>Safeguards</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Templates}}
 						<tr>
 							<td class="mono">
-								<a href="/peers/templates/{{.Name}}/edit">{{.Name}}</a>
+								{{if remoteView $}}{{.Name}}{{else}}<a href="/peers/templates/{{.Name}}/edit">{{.Name}}</a>{{end}}
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
 							<td>
@@ -71,24 +76,25 @@
 								{{if .Passive}}<span class="chip chip-secondary">passive</span>{{end}}
 								{{if .Multihop}}<span class="chip chip-secondary">multihop {{.Multihop}}</span>{{end}}
 							</td>
-							<td>{{$n := index $.Usage .ID}}{{if $n}}<a href="/peers?template={{.Name}}"><span class="badge badge-warning">{{$n}} peer{{if ne $n 1}}s{{end}}</span></a>{{else}}<span class="text-muted">nothing</span>{{end}}</td>
-							<td class="row-actions">
+							<td>{{$n := index $.Usage .ID}}{{if $n}}{{if remoteView $}}<span class="badge badge-warning">{{$n}} peer{{if ne $n 1}}s{{end}}</span>{{else}}<a href="/peers?template={{.Name}}"><span class="badge badge-warning">{{$n}} peer{{if ne $n 1}}s{{end}}</span></a>{{end}}{{else}}<span class="text-muted">nothing</span>{{end}}</td>
+							{{if not (remoteView $)}}<td class="row-actions">
 								<a class="icon-action a-success" href="/peers/new?template={{.Name}}" title="Add a peer from {{.Name}}" aria-label="Add a peer from {{.Name}}">{{template "icon-plus"}}</a>
 								<a class="icon-action a-primary" href="/peers/templates/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
 								<form method="post" action="/peers/templates/{{.Name}}/delete" data-confirm="Delete template {{.Name}}? Linked peers keep their current settings but must be detached first.">
 									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
 								</form>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="8" class="empty">
-							No templates yet. <a href="/peers/templates/new">Add one</a>, or open a peer whose shape you want to reuse and choose <strong>Save as template</strong>.
+						<tr><td colspan="{{if remoteView .}}7{{else}}8{{end}}" class="empty">
+							No templates yet.{{if not (remoteView .)}} <a href="/peers/templates/new">Add one</a>, or open a peer whose shape you want to reuse and choose <strong>Save as template</strong>.{{end}}
 						</td></tr>
 						{{end}}
 					</tbody>
 				</table>
 				</div>
 			</div>
+			{{end}}
 		</div>
 	</div>
 </div>

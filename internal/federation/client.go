@@ -265,11 +265,9 @@ var ModelCollections = [...]ModelCollection{
 	{Name: "as-sets", Path: "/api/model/as-sets"},
 	{Name: "communities", Path: "/api/model/communities"},
 	{Name: "static-routes", Path: "/api/model/static-routes"},
+	{Name: "peer-templates", Path: "/api/model/peer-templates"},
 }
 
-// ModelCollectionPath returns the wire path of one collection, and false for a
-// name the contract does not serve. It is the lookup behind FetchModel's refusal
-// of an unknown name and behind every path the web layer derives from the list.
 func ModelCollectionPath(collection string) (string, bool) {
 	for _, c := range ModelCollections {
 		if c.Name == collection {
@@ -279,11 +277,8 @@ func ModelCollectionPath(collection string) (string, bool) {
 	return "", false
 }
 
-// FetchModel reads one model collection from the target: the policies, prefix
-// sets, AS sets, communities or static routes its own library pages show, as the
-// JSON its /api/model/<collection> route writes. Any other collection name is
-// refused before a request is made. A target that does not know the path (an
-// older Birdy redirects to its login) returns ErrNotOffered.
+// FetchModel returns ErrNotOffered for a target that does not know the route,
+// such as an older Birdy that redirects to its login.
 func (c Client) FetchModel(ctx context.Context, collection string) ([]byte, error) {
 	path, ok := ModelCollectionPath(collection)
 	if !ok {

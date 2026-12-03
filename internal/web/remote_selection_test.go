@@ -40,12 +40,9 @@ const (
 	localOnlyASSet     = "AS_LOCAL_ONLY"
 	localOnlyCommunity = "local_only_community"
 	localOnlyRoute     = "198.18.0.0/15"
+	localOnlyTemplate  = "local_only_template"
 )
 
-// newRemoteFederationTarget stands in for the target of the federation contract.
-// Its answers name the target ("remote_v4", "remote event"), so a page that
-// renders them proves where its data came from; any other path, and any request
-// without the instance token, fails the test.
 func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 	t.Helper()
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +76,9 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 			fmt.Fprint(w, `{"defs":[{"ID":41,"Name":"remote_community","Large":false,"A":65535,"B":666,"Builtin":true}]}`)
 		case "/api/model/static-routes":
 			fmt.Fprint(w, `{"routes":[{"ID":51,"Prefix":"203.0.113.0/24","Action":"via","NextHop":"192.0.2.1","Enabled":true}]}`)
+		case "/api/model/peer-templates":
+			fmt.Fprint(w, `{"templates":[{"ID":61,"Name":"remote_template","Role":"ix_peer","ImportLimit":2000,`+
+				`"ImportLimitAction":"restart","EnforceFirstAS":true,"GTSM":true}],"usage":{"61":1}}`)
 		default:
 			t.Errorf("unexpected remote path: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -132,6 +132,11 @@ func newRemoteSelectionEnv(t *testing.T, target *httptest.Server, opts ...func(*
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := env.store.CreatePeerTemplate(store.PeerTemplate{
+		Name: localOnlyTemplate, Role: store.RoleIXPeer, ImportLimit: 5000,
+	}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
 	return &remoteSelectionEnv{env: env, instance: instance}
 }
 
@@ -169,7 +174,7 @@ func (e *remoteSelectionEnv) send(t *testing.T, method, path string, instance in
 // so a gate that silently stops working fails here.
 var localOnlyMarkers = []string{
 	localOnlyEvent, localOnlyPeer,
-	localOnlyPolicy, localOnlyPrefixSet, localOnlyASSet, localOnlyCommunity, localOnlyRoute,
+	localOnlyPolicy, localOnlyPrefixSet, localOnlyASSet, localOnlyCommunity, localOnlyRoute, localOnlyTemplate,
 	`href="/lg"`, `href="/changes"`, `href="/settings"`, `href="/instances"`, `href="/updates"`,
 	`href="/rpki"`, `href="/bmp"`, `href="/profile"`,
 	`href="/peers/new"`, `href="/peers/seed"`,
@@ -196,32 +201,34 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 		menu bool
 	}
 	cases := map[string]pageCase{
-		"GET /{$}":                     {path: "/", status: http.StatusOK, contains: []string{"remote_v4"}, menu: true},
-		"GET /timeline":                {path: "/timeline", status: http.StatusOK, contains: []string{"remote event"}, menu: true},
-		"GET /peers":                   {path: "/peers", status: http.StatusOK, contains: []string{"remote_v4", "<td>&mdash;</td><td>&mdash;</td>", "<td>0</td><td>0</td>"}, menu: true},
-		"GET /peers/{name}":            {path: "/peers/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}, menu: true},
-		"GET /peer/{name}":             {path: "/peer/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}, menu: true},
-		"GET /sessions/{name}":         {path: "/sessions/remote_v4", status: http.StatusMovedPermanently, location: "/peers/remote_v4"},
-		"GET /api/dashboard":           {path: "/api/dashboard", status: http.StatusOK, contains: []string{`"remote_v4"`}},
-		"GET /api/events":              {path: "/api/events", status: http.StatusOK, contains: []string{"remote event"}},
-		"GET /api/peers/{name}":        {path: "/api/peers/remote_v4", status: http.StatusOK, contains: []string{`"BGPState":"Established"`}},
-		"GET /api/peers/{name}/routes": {path: "/api/peers/remote_v4/routes", status: http.StatusOK, contains: []string{`"192.0.2.0/24"`}},
-		"GET /policies":                {path: "/policies", status: http.StatusOK, contains: []string{"remote_in", "remote_out", "only REMOTE_POLICY_SET"}, menu: true},
-		"GET /library/prefix-sets":     {path: "/library/prefix-sets", status: http.StatusOK, contains: []string{"REMOTE_PREFIXES", "2 policies"}, menu: true},
-		"GET /library/as-sets":         {path: "/library/as-sets", status: http.StatusOK, contains: []string{"AS_REMOTE", "AS-REMOTE"}, menu: true},
-		"GET /library/communities":     {path: "/library/communities", status: http.StatusOK, contains: []string{"remote_community", "(65535, 666)"}, menu: true},
-		"GET /library/static-routes":   {path: "/library/static-routes", status: http.StatusOK, contains: []string{"203.0.113.0/24", "192.0.2.1"}, menu: true},
-		"GET /api/model/policies":      {path: "/api/model/policies", status: http.StatusOK, contains: []string{`"remote_in"`, `"inUse":{"11":1}`}},
-		"GET /api/model/prefix-sets":   {path: "/api/model/prefix-sets", status: http.StatusOK, contains: []string{`"REMOTE_PREFIXES"`, `"100.64.0.0/10"`}},
-		"GET /api/model/as-sets":       {path: "/api/model/as-sets", status: http.StatusOK, contains: []string{`"AS_REMOTE"`, `"bgpq4":true`}},
-		"GET /api/model/communities":   {path: "/api/model/communities", status: http.StatusOK, contains: []string{`"remote_community"`}},
-		"GET /api/model/static-routes": {path: "/api/model/static-routes", status: http.StatusOK, contains: []string{`"203.0.113.0/24"`}},
-		"GET /export/sessions":         {path: "/export/sessions", status: http.StatusOK, contains: []string{"remote_v4"}},
-		"GET /export/events":           {path: "/export/events", status: http.StatusOK, contains: []string{"remote event"}},
-		"GET /api/instances":           {path: "/api/instances", status: http.StatusOK, contains: []string{"Remote edge"}},
-		"GET /instances/select":        {path: "/instances/select?id=0", status: http.StatusSeeOther, location: "/"},
-		"GET /api/me":                  {path: "/api/me", status: http.StatusOK, contains: []string{`"username":"admin"`}},
-		"POST /logout":                 {path: "/logout", status: http.StatusSeeOther, location: "/login"},
+		"GET /{$}":                      {path: "/", status: http.StatusOK, contains: []string{"remote_v4"}, menu: true},
+		"GET /timeline":                 {path: "/timeline", status: http.StatusOK, contains: []string{"remote event"}, menu: true},
+		"GET /peers":                    {path: "/peers", status: http.StatusOK, contains: []string{"remote_v4", "<td>&mdash;</td><td>&mdash;</td>", "<td>0</td><td>0</td>"}, menu: true},
+		"GET /peers/{name}":             {path: "/peers/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}, menu: true},
+		"GET /peer/{name}":              {path: "/peer/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}, menu: true},
+		"GET /sessions/{name}":          {path: "/sessions/remote_v4", status: http.StatusMovedPermanently, location: "/peers/remote_v4"},
+		"GET /api/dashboard":            {path: "/api/dashboard", status: http.StatusOK, contains: []string{`"remote_v4"`}},
+		"GET /api/events":               {path: "/api/events", status: http.StatusOK, contains: []string{"remote event"}},
+		"GET /api/peers/{name}":         {path: "/api/peers/remote_v4", status: http.StatusOK, contains: []string{`"BGPState":"Established"`}},
+		"GET /api/peers/{name}/routes":  {path: "/api/peers/remote_v4/routes", status: http.StatusOK, contains: []string{`"192.0.2.0/24"`}},
+		"GET /policies":                 {path: "/policies", status: http.StatusOK, contains: []string{"remote_in", "remote_out", "only REMOTE_POLICY_SET"}, menu: true},
+		"GET /library/prefix-sets":      {path: "/library/prefix-sets", status: http.StatusOK, contains: []string{"REMOTE_PREFIXES", "2 policies"}, menu: true},
+		"GET /library/as-sets":          {path: "/library/as-sets", status: http.StatusOK, contains: []string{"AS_REMOTE", "AS-REMOTE"}, menu: true},
+		"GET /library/communities":      {path: "/library/communities", status: http.StatusOK, contains: []string{"remote_community", "(65535, 666)"}, menu: true},
+		"GET /library/static-routes":    {path: "/library/static-routes", status: http.StatusOK, contains: []string{"203.0.113.0/24", "192.0.2.1"}, menu: true},
+		"GET /peers/templates":          {path: "/peers/templates", status: http.StatusOK, contains: []string{"remote_template", "IX peer", "1 peer"}, menu: true},
+		"GET /api/model/policies":       {path: "/api/model/policies", status: http.StatusOK, contains: []string{`"remote_in"`, `"inUse":{"11":1}`}},
+		"GET /api/model/prefix-sets":    {path: "/api/model/prefix-sets", status: http.StatusOK, contains: []string{`"REMOTE_PREFIXES"`, `"100.64.0.0/10"`}},
+		"GET /api/model/as-sets":        {path: "/api/model/as-sets", status: http.StatusOK, contains: []string{`"AS_REMOTE"`, `"bgpq4":true`}},
+		"GET /api/model/communities":    {path: "/api/model/communities", status: http.StatusOK, contains: []string{`"remote_community"`}},
+		"GET /api/model/static-routes":  {path: "/api/model/static-routes", status: http.StatusOK, contains: []string{`"203.0.113.0/24"`}},
+		"GET /api/model/peer-templates": {path: "/api/model/peer-templates", status: http.StatusOK, contains: []string{`"remote_template"`, `"usage":{"61":1}`}},
+		"GET /export/sessions":          {path: "/export/sessions", status: http.StatusOK, contains: []string{"remote_v4"}},
+		"GET /export/events":            {path: "/export/events", status: http.StatusOK, contains: []string{"remote event"}},
+		"GET /api/instances":            {path: "/api/instances", status: http.StatusOK, contains: []string{"Remote edge"}},
+		"GET /instances/select":         {path: "/instances/select?id=0", status: http.StatusSeeOther, location: "/"},
+		"GET /api/me":                   {path: "/api/me", status: http.StatusOK, contains: []string{`"username":"admin"`}},
+		"POST /logout":                  {path: "/logout", status: http.StatusSeeOther, location: "/login"},
 	}
 
 	tried := make(map[string]bool, len(cases))
@@ -253,9 +260,7 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 				}
 			}
 			if c.menu {
-				for _, href := range remoteMenuHrefs {
-					assertRemoteNavOffered(t, body, href)
-				}
+				assertRemoteNavOffered(t, body)
 			}
 		})
 	}
@@ -266,19 +271,14 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 	}
 }
 
-// assertRemoteNavOffered proves a page offers its menu entry exactly once in the
-// sidebar and once in the command palette. The counts are per section because
-// the topbar's bell and the target banner link to /timeline and
-// /instances/select from outside both.
-func assertRemoteNavOffered(t *testing.T, body, href string) {
+func assertRemoteNavOffered(t *testing.T, body string) {
 	t.Helper()
-	link := `href="` + href + `"`
-	for _, section := range []struct{ name, open string }{
-		{"sidebar", `<nav class="sidebar-nav">`},
-		{"command palette", `<nav class="command-list">`},
-	} {
-		if got := strings.Count(navSection(t, body, section.open), link); got != 1 {
-			t.Errorf("the %s links to %s %d times, want exactly 1", section.name, href, got)
+	for _, section := range remoteNavSections() {
+		nav := navSection(t, body, section.open)
+		for _, href := range section.hrefs {
+			if got := strings.Count(nav, `href="`+href+`"`); got != 1 {
+				t.Errorf("the %s links to %s %d times, want exactly 1", section.name, href, got)
+			}
 		}
 	}
 }
@@ -467,7 +467,8 @@ func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
 		served[pattern] = true
 	}
 	for _, path := range []string{"/", "/timeline", "/peers", "/peers/remote_v4",
-		"/policies", "/library/prefix-sets", "/library/as-sets", "/library/communities", "/library/static-routes"} {
+		"/policies", "/library/prefix-sets", "/library/as-sets", "/library/communities", "/library/static-routes",
+		"/peers/templates"} {
 		body := env.do(t, http.MethodGet, path).Body.String()
 		links := anchorLinks(body)
 		if len(links) == 0 {
@@ -491,15 +492,33 @@ func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
 	}
 }
 
-// remoteMenuHrefs is the entire remote navigation, spelled out by hand. Deriving
-// it from remotePages would let a row that loses its nav key shrink the
-// expectation and the menu together, and the two would still agree.
-var remoteMenuHrefs = []string{"/", "/library/prefix-sets", "/peers", "/policies", "/timeline"}
+// remoteSidebarHrefs and remotePaletteHrefs are the entire remote navigation,
+// spelled out by hand. Deriving them from remotePages would let a row that loses
+// its nav key shrink the expectation and the menu together, and the two would
+// still agree. The two lists differ on purpose: the peer template page sits in
+// the peers sidebar subnav, which is local write area, while the palette offers
+// it by its own link, so a remote view reaches the target's templates from the
+// palette only.
+var (
+	remoteSidebarHrefs = []string{"/", "/library/prefix-sets", "/peers", "/policies", "/timeline"}
+	remotePaletteHrefs = []string{"/", "/library/prefix-sets", "/peers", "/peers/templates", "/policies", "/timeline"}
+)
 
-// TestRemoteSelectionPinsRemoteNavigation checks the remote menu on every page
-// type that renders it. A table row that loses its nav key or href fails here
-// even though remotePages and the templates would still be consistent with each
-// other.
+// navSectionUnderTest is one navigation area of a page together with the entries
+// a remote view offers in it.
+type navSectionUnderTest struct {
+	name  string
+	open  string
+	hrefs []string
+}
+
+func remoteNavSections() []navSectionUnderTest {
+	return []navSectionUnderTest{
+		{name: "sidebar", open: `<nav class="sidebar-nav">`, hrefs: remoteSidebarHrefs},
+		{name: "command palette", open: `<nav class="command-list">`, hrefs: remotePaletteHrefs},
+	}
+}
+
 func TestRemoteSelectionPinsRemoteNavigation(t *testing.T) {
 	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
 
@@ -508,17 +527,15 @@ func TestRemoteSelectionPinsRemoteNavigation(t *testing.T) {
 		{"timeline", "/timeline"},
 		{"peers list", "/peers"},
 		{"peer detail", "/peers/remote_v4"},
+		{"peer templates", "/peers/templates"},
 	} {
 		t.Run(page.name, func(t *testing.T) {
 			body := env.do(t, http.MethodGet, page.path).Body.String()
-			for _, section := range []struct{ name, open string }{
-				{"sidebar", `<nav class="sidebar-nav">`},
-				{"command palette", `<nav class="command-list">`},
-			} {
+			for _, section := range remoteNavSections() {
 				got := anchorLinks(navSection(t, body, section.open))
 				slices.Sort(got)
-				if !slices.Equal(got, remoteMenuHrefs) {
-					t.Errorf("the %s offers %v, want exactly %v", section.name, got, remoteMenuHrefs)
+				if !slices.Equal(got, section.hrefs) {
+					t.Errorf("the %s offers %v, want exactly %v", section.name, got, section.hrefs)
 				}
 			}
 			if got := strings.Count(body, `href="/instances/select?id=0"`); got != 1 {

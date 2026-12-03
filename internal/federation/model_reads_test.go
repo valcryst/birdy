@@ -9,12 +9,9 @@ import (
 	"testing"
 )
 
-// FetchModel names a collection, never a path: each name has to reach its own
-// route with the same machine-readable request shape the other federation reads
-// use, and the target's answer has to come back byte for byte.
 func TestFetchModelReadsTheWhitelistedCollections(t *testing.T) {
 	type seen struct{ path, auth, accept, cookie, fetchSite string }
-	requests := make(chan seen, 5)
+	requests := make(chan seen, 6)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests <- seen{r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("Accept"),
 			r.Header.Get("Cookie"), r.Header.Get("Sec-Fetch-Site")}
@@ -30,6 +27,7 @@ func TestFetchModelReadsTheWhitelistedCollections(t *testing.T) {
 		{"as-sets", "/api/model/as-sets"},
 		{"communities", "/api/model/communities"},
 		{"static-routes", "/api/model/static-routes"},
+		{"peer-templates", "/api/model/peer-templates"},
 	} {
 		body, err := c.FetchModel(context.Background(), tc.collection)
 		if err != nil || !strings.Contains(string(body), tc.collection) {

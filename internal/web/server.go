@@ -672,16 +672,14 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/peers/{name}", s.requireDashboardAuth(s.apiPeerDetail))
 	s.mux.Handle("GET /api/peers/{name}/routes", s.requireDashboardAuth(s.apiPeerRoutes))
 	s.mux.Handle("GET /api/events", s.requireDashboardAuth(s.apiEvents))
-	// The model a central Birdy renders for the selected router. These are token
-	// reads like the dashboard: they read SQLite, never BIRD, and the observation
-	// token that already reads sessions is what may call them. Five literal routes,
-	// one handler: it resolves the collection from the pattern the mux matched, so
-	// the collection table in remote_model.go stays the only inventory.
+	// Model reads for a central Birdy: token reads that touch SQLite, never BIRD,
+	// and one handler so the collection table stays the only inventory.
 	s.mux.Handle("GET /api/model/policies", s.requireDashboardAuth(s.handleModelAPI))
 	s.mux.Handle("GET /api/model/prefix-sets", s.requireDashboardAuth(s.handleModelAPI))
 	s.mux.Handle("GET /api/model/as-sets", s.requireDashboardAuth(s.handleModelAPI))
 	s.mux.Handle("GET /api/model/communities", s.requireDashboardAuth(s.handleModelAPI))
 	s.mux.Handle("GET /api/model/static-routes", s.requireDashboardAuth(s.handleModelAPI))
+	s.mux.Handle("GET /api/model/peer-templates", s.requireDashboardAuth(s.handleModelAPI))
 	s.mux.Handle("GET /api/lg", s.requireAuth(s.apiLookingGlass))
 	s.mux.Handle("GET /api/snapshot/download", s.requireAuth(s.apiSnapshotDownload))
 	s.mux.Handle("GET /api/backup/download", s.requireAuth(s.handleBackupDownload))

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -203,19 +204,30 @@ func TestHostCheckLetsModelTokenReadsThrough(t *testing.T) {
 		return rec
 	}
 
-	// All five model reads by a name the operator never listed, spelled out rather
-	// than derived from the table: this is the list a central Birdy calls, and a
-	// row that loses its exemption has to fail here by name.
-	for _, route := range []struct{ path, envelope string }{
+	// Spelled out rather than read off modelCollections, so a collection that loses its exemption fails here by name.
+	type modelRead struct{ path, envelope string }
+	reads := []modelRead{
 		{"/api/model/policies", `"imports"`},
 		{"/api/model/prefix-sets", `"sets"`},
 		{"/api/model/as-sets", `"bgpq4"`},
 		{"/api/model/communities", `"defs"`},
 		{"/api/model/static-routes", `"routes"`},
-	} {
+		{"/api/model/peer-templates", `"templates"`},
+	}
+	for _, route := range reads {
 		rec := get(route.path, "remote-secret", "", false)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), route.envelope) {
 			t.Errorf("%s by an unlisted name: %d %s", route.path, rec.Code, rec.Body)
+		}
+	}
+	for _, c := range modelCollections {
+		path, ok := c.apiPath()
+		if !ok {
+			t.Errorf("the collection table row %q has no wire path", c.name)
+			continue
+		}
+		if !slices.ContainsFunc(reads, func(r modelRead) bool { return r.path == path }) {
+			t.Errorf("the table serves %q at %s, which this test does not read by name", c.name, path)
 		}
 	}
 

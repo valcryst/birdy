@@ -18,12 +18,14 @@ import (
 // in for the identity it does not have.
 
 type peerTemplatesView struct {
-	Active    string
-	ReadOnly  bool
-	Templates []store.PeerTemplate
+	remoteState
+
+	Active    string               `json:"-"`
+	ReadOnly  bool                 `json:"-"`
+	Templates []store.PeerTemplate `json:"templates"`
 	// Usage counts the peers linked to each template, by template id.
-	Usage map[int64]int
-	Flash string
+	Usage map[int64]int `json:"usage"`
+	Flash string        `json:"-"`
 }
 
 // templateFormData is what the peer form's script fills governed controls
@@ -96,20 +98,52 @@ func templateFromForm(r *http.Request) store.PeerTemplate {
 	return t
 }
 
-func (s *Server) handlePeerTemplatesList(w http.ResponseWriter, r *http.Request) {
+func (s *Server) buildPeerTemplatesView() (peerTemplatesView, error) {
 	templates, err := s.store.ListPeerTemplates()
 	if err != nil {
-		s.serverError(w, "list peer templates", err)
-		return
+		return peerTemplatesView{}, fmt.Errorf("list peer templates: %w", err)
 	}
 	usage, err := s.store.TemplateUsage()
 	if err != nil {
-		s.serverError(w, "template usage", err)
+		return peerTemplatesView{}, fmt.Errorf("template usage: %w", err)
+	}
+	return peerTemplatesView{Active: "peers", ReadOnly: s.readOnly, Templates: templates, Usage: usage}, nil
+}
+
+func (s *Server) selectedPeerTemplatesView(r *http.Request) (peerTemplatesView, error) {
+	if selectedInstanceID(r) == 0 {
+		return s.buildPeerTemplatesView()
+	}
+	v := peerTemplatesView{Active: "peers", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteModelView(r, "peer-templates", &v); err != nil {
+		v.RemoteErr = "Could not read the remote peer templates: " + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) handlePeerTemplatesList(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedPeerTemplatesView(r)
+	if err != nil {
+		s.serverError(w, "read the peer templates page", err)
 		return
 	}
-	render(w, s.log, "peer_templates.html", peerTemplatesView{
-		Active: "peers", ReadOnly: s.readOnly, Templates: templates, Usage: usage, Flash: s.flashMsg(w, r),
-	})
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	render(w, s.log, "peer_templates.html", v)
+}
+
+func (s *Server) apiModelPeerTemplates(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedPeerTemplatesView(r)
+	if err != nil {
+		s.serverError(w, "read the peer template model", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 // handlePeerTemplateNew starts a blank template, or — with ?from=<peer> —

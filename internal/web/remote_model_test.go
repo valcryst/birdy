@@ -13,33 +13,31 @@ import (
 	"github.com/floreabogdan/birdy/internal/store"
 )
 
-// remoteModelToken is the token a target in these tests insists on. It also
-// proves the central read carried the instance token the operator saved.
 const remoteModelToken = "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm"
 
-// modelFixture is one library-side object per collection, named so a rendered
-// page can only show the objects of the instance that produced it.
+// Named so a rendered page can only show objects from the instance that produced it.
 type modelFixture struct {
-	prefixSet, asSet, asSetSource, community, policy, route, nextHop string
+	prefixSet, asSet, asSetSource, community, policy, route, nextHop, template string
+	templateImport, templateExport, templatePeer                               string
 }
 
 var (
 	targetModel = modelFixture{
 		prefixSet: "TARGET_PREFIXES", asSet: "TARGET_AS_SET", asSetSource: "AS-TARGET",
 		community: "target_community", policy: "target_policy",
-		route: "203.0.113.0/24", nextHop: "192.0.2.1",
+		route: "203.0.113.0/24", nextHop: "192.0.2.1", template: "TARGET_TEMPLATE",
+		templateImport: "TARGET_TEMPLATE_IN", templateExport: "TARGET_TEMPLATE_OUT",
+		templatePeer: "TARGET_TEMPLATE_PEER",
 	}
 	centralModel = modelFixture{
 		prefixSet: "CENTRAL_PREFIXES", asSet: "AS_CENTRAL", asSetSource: "AS-CENTRAL",
 		community: "central_community", policy: "central_policy",
-		route: "198.18.0.0/15", nextHop: "198.19.0.1",
+		route: "198.18.0.0/15", nextHop: "198.19.0.1", template: "CENTRAL_TEMPLATE",
+		templateImport: "CENTRAL_TEMPLATE_IN", templateExport: "CENTRAL_TEMPLATE_OUT",
+		templatePeer: "CENTRAL_TEMPLATE_PEER",
 	}
 )
 
-// seedModelFixture writes the fixture into one instance's database. The policy
-// points at the prefix set and the AS set, so the two usage counts the list
-// pages render are non-zero and the policy's set-name chip has something to
-// resolve: both travel through int64-keyed maps in the JSON payload.
 func seedModelFixture(t *testing.T, env *testEnv, f modelFixture) {
 	t.Helper()
 	setID, err := env.store.CreatePrefixSet(store.PrefixSet{
@@ -71,10 +69,35 @@ func seedModelFixture(t *testing.T, env *testEnv, f modelFixture) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	templateImportID, err := env.store.CreatePolicy(store.Policy{
+		Name: f.templateImport, Direction: store.DirImport, DefaultRoute: store.DefaultReject,
+		BogonASNs: store.BogonASNsAll, ROV: store.ROVOff,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	templateExportID, err := env.store.CreatePolicy(store.Policy{
+		Name: f.templateExport, Direction: store.DirExport, AnnounceFromCustomer: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	templateID, err := env.store.CreatePeerTemplate(store.PeerTemplate{
+		Name: f.template, Role: store.RoleIXPeer, ImportLimit: 2000, ImportLimitAction: "restart",
+		EnforceFirstAS: true,
+	}, []int64{templateImportID}, []int64{templateExportID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.store.CreatePeer(store.Peer{
+		Name: f.templatePeer, Role: store.RoleIXPeer, NeighborIP: "192.0.2.2", RemoteASN: 64500,
+		Enabled: true, Password: "template-peer-secret",
+		TemplateID: sql.NullInt64{Int64: templateID, Valid: true},
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
-// remoteModelGet sends one page request with instance selected, or with none
-// when it is 0.
 func remoteModelGet(t *testing.T, env *testEnv, path string, instance int64) string {
 	t.Helper()
 	rec := remoteSelectedAPI(t, env, path, instance)
@@ -229,6 +252,53 @@ func TestRemoteModelPagesRenderTheTargetsLibraryWithoutWrites(t *testing.T) {
 			targetForms: []string{`action="/library/static-routes/`},
 			local:       []string{"198.18.0.0/15"},
 		},
+		{
+			path:        "/peers/templates",
+			shows:       []string{targetModel.template, "IX peer", "2,000", "first AS"},
+			writes:      []string{`href="/peers/templates/new"`, `class="row-actions"`},
+			targetForms: []string{`href="/peers/templates/` + targetModel.template + `/edit"`, `action="/peers/templates/` + targetModel.template + `/delete"`},
+			local:       []string{centralModel.template, centralModel.templateImport, centralModel.templateExport},
+			also: func(t *testing.T, remote, local string) {
+				for _, chain := range []string{targetModel.templateImport, targetModel.templateExport} {
+					if !strings.Contains(remote, chain) {
+						t.Errorf("the remote page does not show the template's chain %q", chain)
+					}
+				}
+				usage, err := target.store.TemplateUsage()
+				if err != nil {
+					t.Fatal(err)
+				}
+				linked, err := target.store.GetPeerTemplateByName(targetModel.template)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := usage[linked.ID]; got != 1 {
+					t.Fatalf("fixture: the target counts %d peers for %s, want 1", got, targetModel.template)
+				}
+				const badge = `<span class="badge badge-warning">1 peer</span>`
+				if got := strings.Count(remote, badge); got != 1 {
+					t.Errorf("the remote page shows the usage badge %q %d times, want exactly 1", badge, got)
+				}
+				if strings.Contains(remote, `href="/peers?template=`) {
+					t.Error("the remote page links the usage badge to this instance's peer filter")
+				}
+				want := `<a href="/peers?template=` + centralModel.template + `">` + badge + `</a>`
+				if !strings.Contains(local, want) {
+					t.Errorf("the local page does not link its usage count to the peer filter: want %s", want)
+				}
+				if strings.Contains(remote, "template-peer-secret") {
+					t.Error("the remote page carries the linked peer's session password")
+				}
+				for _, instruction := range []string{"Save as template", "<strong>Add peer</strong>"} {
+					if strings.Contains(remote, instruction) {
+						t.Errorf("the remote page still carries the local instruction %q", instruction)
+					}
+					if !strings.Contains(local, instruction) {
+						t.Errorf("the local page lost the instruction %q", instruction)
+					}
+				}
+			},
+		},
 	}
 	for _, page := range pages {
 		t.Run(page.path, func(t *testing.T) {
@@ -347,6 +417,9 @@ func TestRemoteModelRefusesAnIncompleteEnvelope(t *testing.T) {
 		{name: "AS sets with a null bgpq4", page: "/library/as-sets", api: "/api/model/as-sets", body: `{"sets":[],"inUse":{},"bgpq4":null}`, local: "AS_CENTRAL"},
 		{name: "communities without defs", page: "/library/communities", api: "/api/model/communities", body: `{}`, local: "central_community"},
 		{name: "static routes without routes", page: "/library/static-routes", api: "/api/model/static-routes", body: `{"count":0}`, local: "198.18.0.0/15"},
+		{name: "peer templates without usage", page: "/peers/templates", api: "/api/model/peer-templates", body: `{"templates":[]}`, local: "CENTRAL_TEMPLATE"},
+		{name: "peer templates without templates", page: "/peers/templates", api: "/api/model/peer-templates", body: `{"usage":{}}`, local: "CENTRAL_TEMPLATE"},
+		{name: "peer templates with a null row", page: "/peers/templates", api: "/api/model/peer-templates", body: `{"templates":[null],"usage":{}}`, local: "CENTRAL_TEMPLATE"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -389,18 +462,14 @@ func TestRemoteModelRefusesAnIncompleteEnvelope(t *testing.T) {
 	}
 }
 
-// TestRemoteModelEmptyCollections pins what an empty collection is: data, not a
-// failure. A required key that is present with [] or null renders the page's
-// normal empty state, and that row spans the columns the mode actually draws:
-// the Actions column is local-only, so the local colspan would leave a hole on a
-// remote page.
 func TestRemoteModelEmptyCollections(t *testing.T) {
 	empty := map[string]string{
-		"/api/model/policies":      `{"imports":[],"exports":null,"inUse":{},"setNames":null,"templateUse":{}}`,
-		"/api/model/prefix-sets":   `{"sets":[],"inUse":null}`,
-		"/api/model/as-sets":       `{"sets":null,"inUse":{},"bgpq4":false}`,
-		"/api/model/communities":   `{"defs":[]}`,
-		"/api/model/static-routes": `{"routes":[]}`,
+		"/api/model/policies":       `{"imports":[],"exports":null,"inUse":{},"setNames":null,"templateUse":{}}`,
+		"/api/model/prefix-sets":    `{"sets":[],"inUse":null}`,
+		"/api/model/as-sets":        `{"sets":null,"inUse":{},"bgpq4":false}`,
+		"/api/model/communities":    `{"defs":[]}`,
+		"/api/model/static-routes":  `{"routes":[]}`,
+		"/api/model/peer-templates": `{"templates":[],"usage":null}`,
 	}
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, ok := empty[r.URL.Path]
@@ -431,6 +500,7 @@ func TestRemoteModelEmptyCollections(t *testing.T) {
 		{page: "/library/as-sets", row: "No AS sets.", remote: 4, local: 5},
 		{page: "/library/communities", row: "No communities yet.", remote: 4, local: 5},
 		{page: "/library/static-routes", row: "No static routes, which is the normal state.", remote: 5, local: 6},
+		{page: "/peers/templates", row: "No templates yet.", remote: 7, local: 8},
 	} {
 		t.Run(tc.row, func(t *testing.T) {
 			remote := remoteModelGet(t, central, tc.page, id)
@@ -467,6 +537,7 @@ func TestRemoteModelPagesReportReadFailuresWithoutFallback(t *testing.T) {
 		{path: "/library/as-sets", api: "/api/model/as-sets", want: "Could not read the remote AS sets:", local: "AS_CENTRAL", absent: "--bgpq4 bgpq4"},
 		{path: "/library/communities", api: "/api/model/communities", want: "Could not read the remote communities:", local: "central_community"},
 		{path: "/library/static-routes", api: "/api/model/static-routes", want: "Could not read the remote static routes:", local: "198.18.0.0/15"},
+		{path: "/peers/templates", api: "/api/model/peer-templates", want: "Could not read the remote peer templates:", local: "CENTRAL_TEMPLATE"},
 	} {
 		t.Run("offline "+page.path, func(t *testing.T) {
 			body := remoteModelGet(t, central, page.path, offlineID)
@@ -654,20 +725,33 @@ func TestModelAPIsCarryNoSecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, api := range []struct{ path, shape string }{
-		{"/api/model/policies", `"imports"`},
-		{"/api/model/prefix-sets", `"sets"`},
-		{"/api/model/as-sets", `"bgpq4"`},
-		{"/api/model/communities", `"defs"`},
-		{"/api/model/static-routes", `"routes"`},
-	} {
-		t.Run(api.path, func(t *testing.T) {
-			rec := tokenGet(t, env, api.path, "model-read", "")
+	// Spelled out per collection rather than read off the table, so a collection cannot be added without deciding what its answer carries.
+	envelope := map[string]string{
+		"policies":       `"imports"`,
+		"prefix-sets":    `"sets"`,
+		"as-sets":        `"bgpq4"`,
+		"communities":    `"defs"`,
+		"static-routes":  `"routes"`,
+		"peer-templates": `"templates"`,
+	}
+	for _, c := range modelCollections {
+		path, ok := c.apiPath()
+		if !ok {
+			t.Errorf("the collection table row %q has no wire path", c.name)
+			continue
+		}
+		shape, ok := envelope[c.name]
+		if !ok {
+			t.Errorf("the table serves %q, for which this test has no envelope", c.name)
+			continue
+		}
+		t.Run(c.name, func(t *testing.T) {
+			rec := tokenGet(t, env, path, "model-read", "")
 			if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
 				t.Fatalf("token read: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 			}
 			body := rec.Body.String()
-			if !strings.Contains(body, api.shape) {
+			if !strings.Contains(body, shape) {
 				t.Errorf("the answer is not the model view: %s", body)
 			}
 			if strings.Contains(strings.ToLower(body), "password") || strings.Contains(body, peerSecret) {

@@ -73,6 +73,7 @@ var modelCollections = [...]modelCollection{
 	{name: "as-sets", page: "/library/as-sets", keys: []string{"sets", "inUse", "bgpq4"}, strict: []string{"bgpq4"}, rows: []string{"sets"}},
 	{name: "communities", page: "/library/communities", keys: []string{"defs"}, rows: []string{"defs"}},
 	{name: "static-routes", page: "/library/static-routes", keys: []string{"routes"}, rows: []string{"routes"}},
+	{name: "peer-templates", page: "/peers/templates", keys: []string{"templates", "usage"}, rows: []string{"templates"}},
 }
 
 // modelCollectionFor returns the table row for one collection name. Everything
@@ -101,8 +102,6 @@ func (c modelCollection) apiPattern() (string, bool) {
 	return "GET " + path, true
 }
 
-// modelCollectionAt returns the collection one mux pattern serves, which is how
-// a single handler answers all five token reads.
 func modelCollectionAt(pattern string) (modelCollection, bool) {
 	for _, c := range modelCollections {
 		if api, ok := c.apiPattern(); ok && api == pattern {
@@ -187,10 +186,8 @@ func (s *Server) remoteModelView(r *http.Request, collection string, v any) erro
 	return nil
 }
 
-// handleModelAPI serves one model collection to a central Birdy, which is the
-// one writer behind all five token routes. The route the mux matched names the
-// collection, and the dispatch below is by name, so the table stays the only
-// inventory of what exists.
+// handleModelAPI dispatches on the pattern the mux matched, so the collection
+// table stays the only inventory of what is served.
 func (s *Server) handleModelAPI(w http.ResponseWriter, r *http.Request) {
 	collection, ok := modelCollectionAt(r.Pattern)
 	if !ok {
@@ -208,9 +205,11 @@ func (s *Server) handleModelAPI(w http.ResponseWriter, r *http.Request) {
 		s.apiModelCommunities(w, r)
 	case "static-routes":
 		s.apiModelStaticRoutes(w, r)
+	case "peer-templates":
+		s.apiModelPeerTemplates(w, r)
 	default:
-		// A row without a writer would answer with an empty 200, which a central
-		// Birdy would relay as an empty collection. Say so instead.
+		// A row without a writer would answer an empty 200, which a central Birdy
+		// would relay as an empty collection.
 		s.serverError(w, "serve the model collection", fmt.Errorf("no writer for the model collection %q", collection.name))
 	}
 }
