@@ -52,6 +52,7 @@ func (r Reply) IsError() bool {
 // response stream.
 type Client struct {
 	path    string
+	mode    Mode
 	timeout time.Duration
 
 	mu   sync.Mutex
@@ -59,13 +60,29 @@ type Client struct {
 	r    *bufio.Reader
 }
 
-// Dial connects to the BIRD control socket at path and reads the welcome banner.
+// Dial connects to the BIRD control socket at path, reads the welcome banner,
+// and marks the client as BIRD 2.x.
 func Dial(path string, timeout time.Duration) (*Client, error) {
-	c := &Client{path: path, timeout: timeout}
+	return DialWithMode(path, Mode2, timeout)
+}
+
+// DialWithMode connects to the control socket and marks the client with an
+// explicit dialect. Mode2, Mode3 and the unset zero value (Mode2) are accepted;
+// anything else is refused rather than treated as the legacy path.
+func DialWithMode(path string, mode Mode, timeout time.Duration) (*Client, error) {
+	if !mode.Valid() {
+		return nil, fmt.Errorf("birdc: unsupported BIRD mode %d", int(mode))
+	}
+	c := &Client{path: path, mode: mode.normalize(), timeout: timeout}
 	if err := c.connect(); err != nil {
 		return nil, err
 	}
 	return c, nil
+}
+
+// Mode returns the dialect this client parses replies in, Mode2 or Mode3.
+func (c *Client) Mode() Mode {
+	return c.mode.normalize()
 }
 
 func (c *Client) connect() error {

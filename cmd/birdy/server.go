@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -10,10 +11,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/floreabogdan/birdy/internal/birdc"
+	"github.com/floreabogdan/birdy/internal/birdversion"
 	"github.com/floreabogdan/birdy/internal/notify"
 	"github.com/floreabogdan/birdy/internal/poller"
 	"github.com/floreabogdan/birdy/internal/snapshot"
@@ -28,6 +31,7 @@ func cmdServer(args []string) error {
 	listen := fs.String("listen", "", "override listen address (defaults to the value set by \"birdy init\")")
 	tlsCert := fs.String("tls-cert", "", "PEM certificate file for native HTTPS (requires --tls-key)")
 	tlsKey := fs.String("tls-key", "", "PEM private key file for native HTTPS (requires --tls-cert)")
+	modeFlag := fs.String("bird-mode", "2", "BIRD control socket dialect: 2 (default) or 3 (BIRD 3.3.x)")
 	readOnly := fs.Bool("read-only", false, "run as a pure viewer: never write bird.conf, never issue write commands to BIRD")
 	birdConf := fs.String("bird-conf", defaultConfigDir+"/bird.conf", "path to the running BIRD config birdy reads and (unless --read-only) writes")
 	birdBackupDir := fs.String("bird-backup-dir", defaultBirdBackupDir, "where a copy of bird.conf is kept before each apply overwrites it")
@@ -50,6 +54,10 @@ func cmdServer(args []string) error {
 	eventRetain := fs.Duration("event-retain", 90*24*time.Hour, "how long to keep timeline events such as session changes and alerts; operator actions (the audit trail) are always kept (0 keeps everything)")
 	irrRefreshInterval := fs.Duration("irr-refresh-interval", 24*time.Hour, "how often to re-expand auto-refresh prefix sets and AS sets from IRR via bgpq4 (0 disables; requires --bgpq4)")
 	fs.Parse(args)
+	mode, err := parseBirdMode(*modeFlag)
+	if err != nil {
+		return err
+	}
 	if (*tlsCert == "") != (*tlsKey == "") {
 		return fmt.Errorf("--tls-cert and --tls-key must be provided together")
 	}
@@ -106,11 +114,26 @@ Fix it with:
 	feat := detectFeatures(*bgpq4, *netdiag, *peeringDB, *metrics, log)
 
 	log.Info("connecting to BIRD", "socket", effSocket)
-	client, err := dialWithRetry(effSocket, *connectTimeout, log)
+	client, err := dialWithRetry(effSocket, mode, *connectTimeout, log)
 	if err != nil {
 		return err
 	}
 	defer client.Close()
+
+	if mode == birdc.Mode3 {
+		if err := checkBIRD3(context.Background(), client, *birdBinary); err != nil {
+			if !*readOnly {
+				return fmt.Errorf("cannot start BIRD 3 in write mode (use --read-only to observe): %w", err)
+			}
+			log.Warn("BIRD 3 version check failed in read-only mode", "error", err)
+		}
+	} else if !*readOnly {
+		// No extra startup prerequisite for BIRD 2; only a positively
+		// identified BIRD 3 must not use the legacy write path.
+		if status, err := client.Status(context.Background()); err == nil && strings.HasPrefix(status.Version, "3.") {
+			return fmt.Errorf("BIRD %s requires --bird-mode=3 for local writes", status.Version)
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -201,10 +224,31 @@ func firstNonEmpty(vals ...string) string {
 	return ""
 }
 
-func dialWithRetry(socketPath string, maxWait time.Duration, log *slog.Logger) (*birdc.Client, error) {
+func parseBirdMode(value string) (birdc.Mode, error) {
+	switch value {
+	case "2":
+		return birdc.Mode2, nil
+	case "3":
+		return birdc.Mode3, nil
+	default:
+		return 0, fmt.Errorf("invalid --bird-mode %q: expected 2 or 3", value)
+	}
+}
+
+func checkBIRD3(ctx context.Context, client *birdc.Client, binary string) error {
+	status, daemonErr := client.Status(ctx)
+	if daemonErr != nil {
+		daemonErr = fmt.Errorf("BIRD control socket: cannot verify show status: %w", daemonErr)
+	} else {
+		daemonErr = birdversion.CheckDaemon(status.Version)
+	}
+	return errors.Join(daemonErr, birdversion.CheckBinary(ctx, binary))
+}
+
+func dialWithRetry(socketPath string, mode birdc.Mode, maxWait time.Duration, log *slog.Logger) (*birdc.Client, error) {
 	deadline := time.Now().Add(maxWait)
 	for {
-		c, err := birdc.Dial(socketPath, 3*time.Second)
+		c, err := birdc.DialWithMode(socketPath, mode, 3*time.Second)
 		if err == nil {
 			return c, nil
 		}

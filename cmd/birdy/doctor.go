@@ -9,6 +9,7 @@ import (
 
 func cmdDoctor(args []string) error {
 	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
+	modeFlag := fs.String("bird-mode", "2", "BIRD control socket dialect: 2 (default) or 3 (BIRD 3.3.x)")
 	socketPath := fs.String("socket", defaultSocketPath, "BIRD control socket path")
 	configDir := fs.String("config-dir", defaultConfigDir, "BIRD config directory")
 	birdConf := fs.String("bird-conf", defaultConfigDir+"/bird.conf", "the bird.conf birdy reads and (unless read-only) writes")
@@ -16,8 +17,13 @@ func cmdDoctor(args []string) error {
 	systemdUnit := fs.String("systemd-unit", defaultSystemdUnit, "systemd unit name BIRD runs under")
 	dbPath := fs.String("db", defaultDBPath, "path to birdy's SQLite database")
 	fs.Parse(args)
+	mode, err := parseBirdMode(*modeFlag)
+	if err != nil {
+		return err
+	}
 
 	results := doctor.Run(doctor.Config{
+		BirdMode:     mode,
 		SocketPath:   *socketPath,
 		ConfigDir:    *configDir,
 		BirdConfPath: *birdConf,

@@ -1,0 +1,62 @@
+{
+  "readOnly": true,
+  "events": [
+    {
+      "id": 17,
+      "ts": "2026-12-03T01:26:46.877906732Z",
+      "kind": "flap",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) flapped (down for 5s)"
+    },
+    {
+      "id": 16,
+      "ts": "2026-12-03T01:26:41.877284871Z",
+      "kind": "session_down",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) went down"
+    },
+    {
+      "id": 15,
+      "ts": "2026-12-03T01:26:36.878605642Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 14,
+      "ts": "2026-12-03T01:25:51.718416268Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 13,
+      "ts": "2026-12-03T01:25:43.031126276Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 12,
+      "ts": "2026-12-03T01:25:34.355857145Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 11,
+      "ts": "2026-12-03T01:25:25.687505135Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 10,
+      "ts": "2026-12-03T01:24:41.068507432Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    }
+  ],
+  "hasMore": false
+}

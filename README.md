@@ -2,7 +2,7 @@
 
 # birdy
 
-**A web UI for [BIRD 2.x](https://bird.network.cz/) that runs _on_ your router.**
+**A web UI for [BIRD](https://bird.network.cz/) 2.x, with opt-in BIRD 3.3.x, that runs _on_ your router.**
 
 eBGP/iBGP sessions, import/export policy, RPKI, RTBH, BFD — modelled in a database,
 rendered to `bird.conf`, and applied with an armed auto-revert. Plus live visibility

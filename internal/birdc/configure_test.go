@@ -102,6 +102,96 @@ func TestReloadReportsFailedProtocols(t *testing.T) {
 	}
 }
 
+// The reload command itself is the one write command whose spelling differs
+// between the BIRD lines: 3.x dropped the bare `reload` form, so `reload all`
+// there answers "9001 syntax error, unexpected ALL, expecting FILTERS or BGP"
+// (raw capture from 3.3.4). The reply shape is unchanged, which is why only the
+// command is branched: an accepted reload still ends 0000 and still lists the
+// protocols it could not reload inside it.
+func TestReloadUsesTheModeDialect(t *testing.T) {
+	// Raw 3.3.4 capture, device/direct/kernel/static/rpki/bmp/bgp running: the
+	// kernel, static and device protocols reload, the RPKI/BMP/BGP protocols are
+	// reported as not UP, and only the direct protocol fails.
+	const replyBird3 = "0015-kernel4: reloading\n" +
+		" static_v4: reloading\n" +
+		"0008-rpki1: is not UP\n" +
+		" bmp1: is not UP\n" +
+		" edge1: is not UP\n" +
+		"0015-device1: reloading\n" +
+		"8006-direct1: reload failed\n" +
+		"0000 \n"
+	cases := []struct {
+		name       string
+		mode       Mode
+		reply      string
+		wantCmd    string
+		wantFailed []string
+	}{
+		{
+			name: "bird 2 reloads every protocol", mode: Mode2,
+			reply:   "0015-device1: reloading\n8006-direct1: reload failed\n0000 \n",
+			wantCmd: "reload all", wantFailed: []string{"direct1"},
+		},
+		{
+			name: "bird 3 reloads filters of every protocol", mode: Mode3,
+			reply:   replyBird3,
+			wantCmd: "reload filters all", wantFailed: []string{"direct1"},
+		},
+		{
+			// The unset mode is the legacy path: a Client built without a mode
+			// (every 2.x install) must still send the command BIRD 2 knows.
+			name:    "unset mode keeps the legacy reload",
+			reply:   "0015-device1: reloading\n8006-direct1: reload failed\n0000 \n",
+			wantCmd: "reload all", wantFailed: []string{"direct1"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			path, received := scriptedBird(t, map[string]string{"show status": fixtureBird3ShowStatus, tc.wantCmd: tc.reply})
+			c := &Client{path: path, mode: tc.mode}
+
+			res, err := c.Reload(context.Background())
+			if err != nil {
+				t.Fatalf("reload: %v", err)
+			}
+			if tc.mode == Mode3 && <-received != "show status" {
+				t.Fatal("BIRD 3 reload omitted daemon verification")
+			}
+			if got := <-received; got != tc.wantCmd {
+				t.Fatalf("commands sent = %q, want %q", got, tc.wantCmd)
+			}
+			if !res.OK {
+				t.Errorf("BIRD accepted the reload; OK should be true, message %q", res.Message)
+			}
+			if got := strings.Join(res.Failed, ","); got != strings.Join(tc.wantFailed, ",") {
+				t.Fatalf("Failed = %v, want %v", res.Failed, tc.wantFailed)
+			}
+		})
+	}
+}
+
+func TestBird3WriteChecksDaemonOnTheCommandSocket(t *testing.T) {
+	for _, version := range []string{"2.17.1", "3.4.0", ""} {
+		t.Run(version, func(t *testing.T) {
+			path, sent := scriptedBird(t, map[string]string{
+				"show status": "1000-BIRD " + version + "\n0013 Daemon is up and running\n",
+			})
+			c := &Client{path: path, mode: Mode3}
+			if _, err := c.Reload(context.Background()); err == nil {
+				t.Fatal("reload accepted an unverified daemon")
+			}
+			if got := <-sent; got != "show status" {
+				t.Fatalf("sent %q before verifying the daemon", got)
+			}
+			select {
+			case got := <-sent:
+				t.Fatalf("sent %q to an unverified daemon", got)
+			default:
+			}
+		})
+	}
+}
+
 // silentAfterCommand serves the banner, reads one command and hangs up without
 // answering: BIRD got the command but its reply never reached birdy.
 func silentAfterCommand(t *testing.T) string {

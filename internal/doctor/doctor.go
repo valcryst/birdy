@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/floreabogdan/birdy/internal/birdc"
+	"github.com/floreabogdan/birdy/internal/birdversion"
 )
 
 type Status int
@@ -42,6 +43,7 @@ type Result struct {
 }
 
 type Config struct {
+	BirdMode     birdc.Mode
 	SocketPath   string // BIRD control socket, e.g. /run/bird/bird.ctl
 	ConfigDir    string // e.g. /etc/bird — only needs to be writable from M2 onward
 	BirdConfPath string // the bird.conf birdy reads and (unless read-only) writes
@@ -85,6 +87,12 @@ func checkBirdBinary(cfg Config) Result {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
+	if cfg.BirdMode == birdc.Mode3 {
+		if err := birdversion.CheckBinary(ctx, path); err != nil {
+			return Result{"bird binary", Fail, err.Error()}
+		}
+		return Result{"bird binary", OK, fmt.Sprintf("%s (BIRD version %s)", path, birdversion.Supported3)}
+	}
 	out, err := exec.CommandContext(ctx, path, "--version").CombinedOutput()
 	if err != nil {
 		return Result{"bird binary", Warn, fmt.Sprintf("found at %s but --version failed: %v", path, err)}
@@ -93,7 +101,7 @@ func checkBirdBinary(cfg Config) Result {
 }
 
 func checkSocket(cfg Config) Result {
-	c, err := birdc.Dial(cfg.SocketPath, 3*time.Second)
+	c, err := birdc.DialWithMode(cfg.SocketPath, cfg.BirdMode, 3*time.Second)
 	if err != nil {
 		return Result{"control socket", Fail, fmt.Sprintf("%s: %v", cfg.SocketPath, err)}
 	}
@@ -101,6 +109,11 @@ func checkSocket(cfg Config) Result {
 	st, err := c.Status(context.Background())
 	if err != nil {
 		return Result{"control socket", Fail, fmt.Sprintf("connected but \"show status\" failed: %v", err)}
+	}
+	if cfg.BirdMode == birdc.Mode3 {
+		if err := birdversion.CheckDaemon(st.Version); err != nil {
+			return Result{"control socket", Fail, err.Error()}
+		}
 	}
 	return Result{"control socket", OK, fmt.Sprintf("BIRD %s, router id %s", st.Version, st.RouterID)}
 }
@@ -137,7 +150,7 @@ func checkApplyReady(cfg Config) Result {
 	dir := filepath.Dir(path)
 	writable := probeWritable(dir) == nil
 
-	c, err := birdc.Dial(cfg.SocketPath, 3*time.Second)
+	c, err := birdc.DialWithMode(cfg.SocketPath, cfg.BirdMode, 3*time.Second)
 	if err != nil {
 		if !writable {
 			return Result{"apply readiness", Warn, fmt.Sprintf("%s is not writable and BIRD is unreachable; apply needs both (fine in read-only mode)", path)}

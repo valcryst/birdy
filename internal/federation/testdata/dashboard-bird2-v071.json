@@ -1,0 +1,145 @@
+{
+  "readOnly": true,
+  "status": {
+    "Version": "2.17.1",
+    "RouterID": "10.98.30.12",
+    "Hostname": "dbe57d459696",
+    "CurrentTime": "2026-12-03 01:27:36.877",
+    "LastReboot": "2026-12-03 01:26:31.808",
+    "LastReconfig": "2026-12-03 01:26:31.808",
+    "Message": "Daemon is up and running"
+  },
+  "localASN": "65012",
+  "protocols": [
+    {
+      "name": "device1",
+      "proto": "Device",
+      "table": "---",
+      "state": "up",
+      "since": "01:26:31.808",
+      "info": "",
+      "up": true,
+      "hasCounts": false,
+      "imported": 0,
+      "filtered": 0,
+      "exported": 0,
+      "limitPct": -1,
+      "limitText": "",
+      "configured": false,
+      "disabled": false
+    },
+    {
+      "name": "STATIC4",
+      "proto": "Static",
+      "table": "master4",
+      "state": "up",
+      "since": "01:26:31.808",
+      "info": "",
+      "up": true,
+      "hasCounts": false,
+      "imported": 0,
+      "filtered": 0,
+      "exported": 0,
+      "limitPct": -1,
+      "limitText": "",
+      "configured": false,
+      "disabled": false
+    },
+    {
+      "name": "PEER_V4",
+      "proto": "BGP",
+      "table": "---",
+      "state": "up",
+      "since": "01:26:42.537",
+      "info": "Established",
+      "up": true,
+      "hasCounts": true,
+      "imported": 1,
+      "filtered": 0,
+      "exported": 1,
+      "limitPct": -1,
+      "limitText": "",
+      "configured": false,
+      "disabled": false
+    }
+  ],
+  "upCount": 3,
+  "downCount": 0,
+  "sessionUp": 1,
+  "sessionDown": 0,
+  "sessionDisabled": 0,
+  "sessionManaged": 0,
+  "sessionUnmanaged": 1,
+  "totalRoutes": 2,
+  "updatedAt": "2026-12-03T01:27:41.877565399Z",
+  "recentEvents": [
+    {
+      "id": 17,
+      "ts": "2026-12-03T01:26:46.877906732Z",
+      "kind": "flap",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) flapped (down for 5s)"
+    },
+    {
+      "id": 16,
+      "ts": "2026-12-03T01:26:41.877284871Z",
+      "kind": "session_down",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) went down"
+    },
+    {
+      "id": 15,
+      "ts": "2026-12-03T01:26:36.878605642Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 14,
+      "ts": "2026-12-03T01:25:51.718416268Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 13,
+      "ts": "2026-12-03T01:25:43.031126276Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 12,
+      "ts": "2026-12-03T01:25:34.355857145Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 11,
+      "ts": "2026-12-03T01:25:25.687505135Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    },
+    {
+      "id": 10,
+      "ts": "2026-12-03T01:24:41.068507432Z",
+      "kind": "session_up",
+      "protocol": "PEER_V4",
+      "message": "PEER_V4 (BGP) established"
+    }
+  ],
+  "statusText": "All 1 session up",
+  "statusOK": true,
+  "history": {
+    "PEER_V4": [
+      {
+        "t": 1796261251878,
+        "v": 1
+      }
+    ]
+  },
+  "instanceName": "tgt2",
+  "instanceRemote": false
+}

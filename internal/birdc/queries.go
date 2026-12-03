@@ -98,7 +98,11 @@ func (c *Client) RestartProtocol(ctx context.Context, name string) error {
 	if err := validIdent(name); err != nil {
 		return err
 	}
-	r, err := c.Command(ctx, "restart "+name)
+	send := c.Command
+	if c.Mode() == Mode3 {
+		send = c.oneShot
+	}
+	r, err := send(ctx, "restart "+name)
 	if err != nil {
 		return err
 	}
@@ -176,7 +180,7 @@ func (c *Client) runRouteQuery(ctx context.Context, cmd string) ([]RouteTable, e
 	if r.IsError() {
 		return nil, fmt.Errorf("birdc: %s", r.Terminal.Lines[0])
 	}
-	return ParseRoutes(r)
+	return ParseRoutesWithMode(r, c.mode)
 }
 
 // The Page variants below back paginated UI (peer route listings, looking
@@ -194,7 +198,7 @@ func (c *Client) RoutesForPage(ctx context.Context, prefixOrIP string, all bool,
 	if all {
 		cmd += " all"
 	}
-	return paginate(ctx, c.path, pageQueryTimeout, cmd, offset, limit)
+	return c.paginate(ctx, cmd, offset, limit)
 }
 
 // RoutesByProtocolPage is the paginated form of RoutesByProtocol. With all=true
@@ -204,7 +208,7 @@ func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, all bool
 	if err := validIdent(name); err != nil {
 		return RoutePage{}, err
 	}
-	return paginate(ctx, c.path, pageQueryTimeout, routeCmd("show route protocol %s", name, all), offset, limit)
+	return c.paginate(ctx, routeCmd("show route protocol %s", name, all), offset, limit)
 }
 
 // RoutesExportPage is the paginated form of RoutesExport.
@@ -212,7 +216,7 @@ func (c *Client) RoutesExportPage(ctx context.Context, name string, all bool, of
 	if err := validIdent(name); err != nil {
 		return RoutePage{}, err
 	}
-	return paginate(ctx, c.path, pageQueryTimeout, routeCmd("show route export %s", name, all), offset, limit)
+	return c.paginate(ctx, routeCmd("show route export %s", name, all), offset, limit)
 }
 
 // RoutesRPKIInvalidPage pages the routes carrying the RPKI_INVALID large
@@ -224,7 +228,7 @@ func (c *Client) RoutesRPKIInvalidPage(ctx context.Context, localASN int64, offs
 		return RoutePage{}, fmt.Errorf("birdc: invalid local ASN %d", localASN)
 	}
 	cmd := fmt.Sprintf("show route where (%d, 2, 1) ~ bgp_large_community", localASN)
-	return paginate(ctx, c.path, pageQueryTimeout, cmd, offset, limit)
+	return c.paginate(ctx, cmd, offset, limit)
 }
 
 // RoutesRPKIInvalidCount asks BIRD how many routes carry the RPKI_INVALID tag —
@@ -253,7 +257,7 @@ func (c *Client) RoutesNoExportPage(ctx context.Context, name string, all bool, 
 	if err := validIdent(name); err != nil {
 		return RoutePage{}, err
 	}
-	return paginate(ctx, c.path, pageQueryTimeout, routeCmd("show route noexport %s", name, all), offset, limit)
+	return c.paginate(ctx, routeCmd("show route noexport %s", name, all), offset, limit)
 }
 
 // routeCmd formats a "show route ..." command, appending " all" to request the

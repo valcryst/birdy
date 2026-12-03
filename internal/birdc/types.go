@@ -120,11 +120,14 @@ type RouteEntry struct {
 
 	// The fields below are only populated by "show route ... all", which emits
 	// per-route BGP attribute detail lines. They are zero for a summary query.
-	Origin      string      // BGP.origin, e.g. "IGP" / "Incomplete"
-	LocalPref   string      // BGP.local_pref, kept as text (absent on eBGP-learned)
-	MED         string      // BGP.med
-	Communities []Community // BGP.community + BGP.large_community, in wire order
+	// BIRD 2 and BIRD 3 spell these attributes differently on the wire; the
+	// parser normalises both spellings, see ParseRoutesWithMode.
+	Origin      string      // BGP.origin / bgp_origin, e.g. "IGP" / "Incomplete"
+	LocalPref   string      // BGP.local_pref / bgp_local_pref, kept as text (absent on eBGP-learned)
+	MED         string      // BGP.med / bgp_med
+	Communities []Community // BGP.community + BGP.large_community / bgp_community + bgp_large_community, in wire order
 
+	// Attrs holds every detail line no structured field above consumed, verbatim.
 	Attrs []string
 }
 

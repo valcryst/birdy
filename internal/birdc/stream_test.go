@@ -13,10 +13,14 @@ import (
 // fakeBirdServer serves a single canned reply (after the banner) over a unix
 // socket, mimicking BIRD's wire protocol. It accepts any number of
 // connections (streamRoutes always dials fresh) but only serves the first
-// command sent on each.
+// command sent on each, and reports that command on cmds so a test can pin the
+// exact query its canned reply answers.
 type fakeBirdServer struct {
 	path string
 	ln   net.Listener
+	// cmds buffers the received commands, so a client whose test never reads
+	// them cannot block the server.
+	cmds chan string
 }
 
 func startFakeBirdServer(t *testing.T, reply string) *fakeBirdServer {
@@ -26,7 +30,7 @@ func startFakeBirdServer(t *testing.T, reply string) *fakeBirdServer {
 	if err != nil {
 		t.Fatalf("listen: %v", err)
 	}
-	s := &fakeBirdServer{path: path, ln: ln}
+	s := &fakeBirdServer{path: path, ln: ln, cmds: make(chan string, 8)}
 	go func() {
 		for {
 			conn, err := ln.Accept()
@@ -37,10 +41,12 @@ func startFakeBirdServer(t *testing.T, reply string) *fakeBirdServer {
 				defer c.Close()
 				c.Write([]byte(fixtureBanner))
 				buf := make([]byte, 4096)
-				// read (and discard) the command line; a client that stops
-				// reading early may never send one before closing, which is fine.
+				// record the command line; a client that stops reading early
+				// may never send one before closing, which is fine.
 				c.SetReadDeadline(time.Now().Add(2 * time.Second))
-				c.Read(buf)
+				if n, err := c.Read(buf); err == nil {
+					s.cmds <- strings.TrimSpace(string(buf[:n]))
+				}
 				c.Write([]byte(reply))
 				// give the client time to read before we close, then exit —
 				// if the client stopped early, this write may partially fail
@@ -51,6 +57,12 @@ func startFakeBirdServer(t *testing.T, reply string) *fakeBirdServer {
 	}()
 	t.Cleanup(func() { ln.Close() })
 	return s
+}
+
+// pageClient returns a client for a fake socket that is only used for its
+// paginated route path; the dialect decides how per-route attributes parse.
+func pageClient(path string, mode Mode) *Client {
+	return &Client{path: path, mode: mode}
 }
 
 // buildRouteReply synthesizes a valid "show route protocol X" wire reply
@@ -70,7 +82,7 @@ func buildRouteReply(n int) string {
 
 func TestPaginateFirstPage(t *testing.T) {
 	srv := startFakeBirdServer(t, buildRouteReply(500))
-	page, err := paginate(context.Background(), srv.path, 5*time.Second, "show route protocol testproto", 0, 10)
+	page, err := pageClient(srv.path, Mode2).paginate(context.Background(), "show route protocol testproto", 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +108,7 @@ func TestPaginateFirstPage(t *testing.T) {
 
 func TestPaginateMiddlePage(t *testing.T) {
 	srv := startFakeBirdServer(t, buildRouteReply(500))
-	page, err := paginate(context.Background(), srv.path, 5*time.Second, "show route protocol testproto", 20, 5)
+	page, err := pageClient(srv.path, Mode2).paginate(context.Background(), "show route protocol testproto", 20, 5)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +125,7 @@ func TestPaginateMiddlePage(t *testing.T) {
 
 func TestPaginateLastPageNoMore(t *testing.T) {
 	srv := startFakeBirdServer(t, buildRouteReply(15))
-	page, err := paginate(context.Background(), srv.path, 5*time.Second, "show route protocol testproto", 10, 10)
+	page, err := pageClient(srv.path, Mode2).paginate(context.Background(), "show route protocol testproto", 10, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +139,7 @@ func TestPaginateLastPageNoMore(t *testing.T) {
 
 func TestPaginateOffsetPastEnd(t *testing.T) {
 	srv := startFakeBirdServer(t, buildRouteReply(5))
-	page, err := paginate(context.Background(), srv.path, 5*time.Second, "show route protocol testproto", 100, 10)
+	page, err := pageClient(srv.path, Mode2).paginate(context.Background(), "show route protocol testproto", 100, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +160,7 @@ func TestPaginateOffsetPastEnd(t *testing.T) {
 func TestStreamRoutesStopsEarly(t *testing.T) {
 	srv := startFakeBirdServer(t, buildRouteReply(200000))
 	start := time.Now()
-	page, err := paginate(context.Background(), srv.path, 5*time.Second, "show route protocol testproto", 0, 3)
+	page, err := pageClient(srv.path, Mode2).paginate(context.Background(), "show route protocol testproto", 0, 3)
 	elapsed := time.Since(start)
 	if err != nil {
 		t.Fatal(err)
@@ -163,11 +175,55 @@ func TestStreamRoutesStopsEarly(t *testing.T) {
 
 func TestPaginateValidation(t *testing.T) {
 	dir := t.TempDir()
-	c := &Client{path: filepath.Join(dir, "no-such.sock"), timeout: time.Second}
+	c := pageClient(filepath.Join(dir, "no-such.sock"), Mode2)
 	if _, err := c.RoutesByProtocolPage(context.Background(), "not a valid ident", false, 0, 10); err == nil {
 		t.Fatal("expected identifier validation error")
 	}
 	if _, err := c.RoutesForPage(context.Background(), "not-a-prefix", false, 0, 10); err == nil {
 		t.Fatal("expected prefix validation error")
+	}
+}
+
+// TestRoutesByProtocolPageBird3 proves the paginated path parses attributes in
+// the client's dialect. Pagination opens its own disposable connection, so this
+// fails if the mode is only threaded through the shared Client connection. The
+// stub reports the command it was sent: the reply is the real capture of
+// "show route protocol static4 all", so a query that forgot " all" would not
+// have produced the attributes it asserts on.
+func TestRoutesByProtocolPageBird3(t *testing.T) {
+	srv := startFakeBirdServer(t, fixtureBird3ShowRouteProtocolAllWrapped)
+	page, err := pageClient(srv.path, Mode3).RoutesByProtocolPage(context.Background(), "static4", true, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd, want := <-srv.cmds, "show route protocol static4 all"; cmd != want {
+		t.Errorf("sent %q, want %q", cmd, want)
+	}
+	if len(page.Tables) != 1 || page.Tables[0].Name != "master4" || len(page.Tables[0].Routes) != 4 {
+		t.Fatalf("page = %+v, want master4 with 4 routes", page.Tables)
+	}
+
+	wrapped := page.Tables[0].Routes[0]
+	if got := len(wrapped.Communities); got != 75 {
+		t.Fatalf("wrapped route communities = %d, want 75", got)
+	}
+	if got, want := wrapped.Communities[44], (Community{A: 65000, B: 45}); got != want {
+		t.Errorf("last standard community = %v, want %v from the wrapped line", got, want)
+	}
+	if got, want := wrapped.Communities[74], (Community{Large: true, A: 64496, B: 4, C: 30}); got != want {
+		t.Errorf("last large community = %v, want %v from the wrapped line", got, want)
+	}
+
+	next := page.Tables[0].Routes[1]
+	if len(next.Communities) != 0 {
+		t.Errorf("route after the wrapped one carries communities %v, want none", next.Communities)
+	}
+	for _, a := range next.Attrs {
+		if strings.HasPrefix(a, "(") {
+			t.Errorf("continuation line leaked into the following route's Attrs: %q", a)
+		}
+	}
+	if page.HasMore {
+		t.Error("HasMore = true for a page covering every route")
 	}
 }

@@ -505,6 +505,22 @@ func (s *Server) reconcilePending() error {
 	}
 	// The auto-revert reconcile is self-healing, not tied to one request, so it
 	// runs on a background context bounded by the client's own command timeout.
+	if c := s.bird3Writer(); c != nil {
+		ctx := context.Background()
+		if err := s.checkBird3Write(ctx, c); err != nil {
+			return err
+		}
+		armed, err := c.ReconfigureArmed(ctx)
+		if err != nil {
+			return err
+		}
+		if armed {
+			return fmt.Errorf("BIRD still has an armed configuration; not modifying files or reloading filters")
+		}
+		if err := s.checkPendingFiles(); err != nil {
+			return err
+		}
+	}
 	if _, err := s.recordRevert(context.Background(), pending, "auto-revert",
 		"Auto-reverted: the apply was not confirmed within the safety timeout."); err != nil {
 		return err
@@ -646,6 +662,13 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request, cfg string,
 		s.redirectChanges(w, r, "birdy has not adopted this router — bird.conf was not written by birdy. Adopt it first.")
 		return
 	}
+	strict := s.bird3Writer()
+	if strict != nil {
+		if err := s.checkBird3Write(r.Context(), strict); err != nil {
+			s.redirectChanges(w, r, "BIRD write blocked; nothing was written: "+err.Error())
+			return
+		}
+	}
 	if onDisk == newHash {
 		s.redirectChanges(w, r, "Already applied: the running config already matches this.")
 		return
@@ -653,9 +676,16 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request, cfg string,
 
 	// Pre-flight with `bird -p` before touching anything on disk. A config that
 	// fails here never becomes a backup-and-write churn.
-	if res := birdconf.Check(r.Context(), s.birdBinary, cfg); res.Skipped == "" && !res.OK {
-		s.redirectChanges(w, r, "bird -p rejected the config; nothing was written:\n"+res.Output)
-		return
+	if res := birdconf.Check(r.Context(), s.birdBinary, cfg); !res.OK {
+		if res.Skipped != "" {
+			if strict != nil {
+				s.redirectChanges(w, r, "Could not run bird -p; nothing was written: "+res.Skipped)
+				return
+			}
+		} else {
+			s.redirectChanges(w, r, "bird -p rejected the config; nothing was written:\n"+res.Output)
+			return
+		}
 	}
 
 	// Encoded before anything is touched, so it cannot fail once BIRD is armed.
@@ -847,6 +877,22 @@ func (s *Server) handleApplyConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if c := s.bird3Writer(); c != nil {
+		if err := s.checkBird3Write(r.Context(), c); err != nil {
+			s.redirectChanges(w, r, "BIRD write blocked; nothing was written: "+err.Error())
+			return
+		}
+		if err := s.checkPendingFiles(); err != nil {
+			s.redirectChanges(w, r, "Cannot confirm the pending BIRD apply: "+err.Error())
+			return
+		}
+		armed, err := c.ReconfigureArmed(r.Context())
+		if err != nil || armed && pending.Expired(time.Now()) {
+			s.redirectChanges(w, r, "Cannot verify the pending BIRD apply; no files were written and no confirm was sent.")
+			return
+		}
+	}
+
 	// Both the files to write and the backup to fall back on come from the
 	// pending row. If either is not something birdy stored, stop before the first
 	// write: BIRD is untouched and still armed, the previous config is on disk,
@@ -949,7 +995,35 @@ func (s *Server) handleApplyRollback(w http.ResponseWriter, r *http.Request) {
 	// BIRD has nothing to undo and that is fine. Detach from the request so a
 	// dropped connection cannot leave BIRD reverted while birdy records nothing.
 	applyCtx := context.WithoutCancel(r.Context())
+	strict := s.bird3Writer()
+	if strict != nil {
+		if err := s.checkBird3Write(applyCtx, strict); err != nil {
+			s.redirectChanges(w, r, "BIRD write blocked; nothing was written: "+err.Error())
+			return
+		}
+		if err := s.checkPendingFiles(); err != nil {
+			s.redirectChanges(w, r, "Cannot roll back the pending BIRD apply: "+err.Error())
+			return
+		}
+		armed, err := strict.ReconfigureArmed(applyCtx)
+		if err != nil {
+			s.redirectChanges(w, r, "Cannot verify the pending BIRD apply: "+err.Error())
+			return
+		}
+		if pending.Expired(time.Now()) || !armed {
+			if err := s.reconcilePending(); err != nil {
+				s.redirectChanges(w, r, "Cannot reconcile the pending BIRD apply: "+err.Error())
+				return
+			}
+			s.redirectChanges(w, r, "No verified rollback window; no undo was sent to BIRD.")
+			return
+		}
+	}
 	res, err := s.client.ConfigureUndo(applyCtx)
+	if strict != nil && (err != nil || !res.OK || res.Code == birdc.CodeNothingToDo) {
+		s.redirectChanges(w, r, "BIRD did not confirm the undo; the apply remains pending.")
+		return
+	}
 	msg := "Rolled back."
 	if err != nil {
 		msg = "Rolled back (BIRD undo errored, but the previous config is on disk)."

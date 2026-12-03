@@ -254,12 +254,19 @@ func ParseRouteCount(r Reply) ([]RouteCountEntry, error) {
 	return out, nil
 }
 
-// ParseRoutes parses any "show route ..." reply (plain, protocol, export,
-// noexport, for, with or without "all") into per-table route lists.
+// ParseRoutes parses any "show route ..." reply using the BIRD 2.x dialect.
 func ParseRoutes(r Reply) ([]RouteTable, error) {
+	return ParseRoutesWithMode(r, Mode2)
+}
+
+// ParseRoutesWithMode parses any "show route ..." reply (plain, protocol,
+// export, noexport, for, with or without "all") in the given dialect. The
+// dialects differ in how a per-route attribute is spelled (BIRD 2 writes
+// "BGP.origin:", BIRD 3 "bgp_origin:"); route and table lines are identical.
+func ParseRoutesWithMode(r Reply, mode Mode) ([]RouteTable, error) {
 	var tables []RouteTable
 	var cur *RouteTable
-	var lastEntry *RouteEntry
+	details := routeDetailFolder{mode: mode}
 	lastNetwork := ""
 
 	for _, raw := range r.Lines() {
@@ -271,12 +278,12 @@ func ParseRoutes(r Reply) ([]RouteTable, error) {
 			name := strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(line, "Table ")), ":")
 			tables = append(tables, RouteTable{Name: name})
 			cur = &tables[len(tables)-1]
-			lastEntry = nil
+			details.start(nil)
 			lastNetwork = ""
 			continue
 		}
 		if strings.HasPrefix(line, "\t") {
-			attachRouteDetail(lastEntry, line)
+			details.attach(line)
 			continue
 		}
 		if entry, network, ok := parseRouteLine(line, lastNetwork); ok {
@@ -285,50 +292,129 @@ func ParseRoutes(r Reply) ([]RouteTable, error) {
 				cur = &tables[len(tables)-1]
 			}
 			cur.Routes = append(cur.Routes, entry)
-			lastEntry = &cur.Routes[len(cur.Routes)-1]
+			details.start(&cur.Routes[len(cur.Routes)-1])
 			lastNetwork = network
 			continue
 		}
 		// Unrecognized line (e.g. an extra attribute row from "show route all"
 		// that doesn't start with a tab) — attach to the last route so nothing
 		// is silently dropped.
-		attachRouteDetail(lastEntry, line)
+		details.attach(line)
 	}
 	return tables, nil
 }
 
-func attachRouteDetail(e *RouteEntry, line string) {
-	if e == nil {
+// Canonical per-route attribute keys. BIRD 2 and BIRD 3 print the same
+// attributes under different names, so both spellings are mapped onto these
+// keys before the shared field and community parsers run.
+const (
+	routeAttrCommunity      = "community"
+	routeAttrLargeCommunity = "large_community"
+	routeAttrLocalPref      = "local_pref"
+	routeAttrOrigin         = "origin"
+	routeAttrMED            = "med"
+)
+
+// routeAttrNames maps each dialect's printed attribute name onto the canonical
+// key setRouteAttribute stores. Only spelling differs: BIRD 2 writes
+// "BGP.local_pref", BIRD 3 "bgp_local_pref".
+var routeAttrNames = map[Mode]map[string]string{
+	Mode2: {
+		"BGP.community":       routeAttrCommunity,
+		"BGP.large_community": routeAttrLargeCommunity,
+		"BGP.local_pref":      routeAttrLocalPref,
+		"BGP.origin":          routeAttrOrigin,
+		"BGP.med":             routeAttrMED,
+	},
+	Mode3: {
+		"bgp_community":       routeAttrCommunity,
+		"bgp_large_community": routeAttrLargeCommunity,
+		"bgp_local_pref":      routeAttrLocalPref,
+		"bgp_origin":          routeAttrOrigin,
+		"bgp_med":             routeAttrMED,
+	},
+}
+
+// routeDetailFolder folds the per-route detail lines that follow a route line
+// into that route. BIRD 3 breaks a community list that does not fit one CLI line
+// over further lines, and only the first of them carries the attribute name
+// (rt-attr.c ea_show_int_set / ea_show_lc_set print the rest as bare "\t\t"
+// lines), so the folder remembers which community list is still open. start
+// resets that, so a wrapped line can never be credited to the next route. Both
+// control-socket paths fold through here, which keeps them from drifting apart.
+type routeDetailFolder struct {
+	mode   Mode
+	entry  *RouteEntry
+	openAt string // canonical key of the community list that may continue; "" for none
+}
+
+// start points the folder at e, the route whose detail lines come next. A nil e
+// (no route seen yet, or a new table) makes attach drop the following lines.
+func (f *routeDetailFolder) start(e *RouteEntry) {
+	f.entry = e
+	f.openAt = ""
+}
+
+// attach folds one detail line into the started route: a wrapped community
+// list, the next hop, one recognised BGP attribute in the dialect's spelling,
+// or, for everything else BIRD prints, the raw Attrs list, so nothing is dropped.
+func (f *routeDetailFolder) attach(line string) {
+	if f.entry == nil {
 		return
 	}
 	trimmed := strings.TrimSpace(line)
+	if f.mode == Mode3 && f.openAt != "" && strings.HasPrefix(trimmed, "(") {
+		setRouteAttribute(f.entry, f.openAt, trimmed)
+		return
+	}
+	f.openAt = ""
 	fields := strings.Fields(trimmed)
 	switch {
 	case len(fields) >= 4 && fields[0] == "via" && fields[2] == "on":
-		e.NextHop = trimmed
+		f.entry.NextHop = trimmed
 	case len(fields) >= 2 && fields[0] == "dev":
-		e.NextHop = trimmed
-	case strings.HasPrefix(trimmed, "BGP.community:"):
-		e.Communities = append(e.Communities, parseCommunityList(afterColon(trimmed), false)...)
-	case strings.HasPrefix(trimmed, "BGP.large_community:"):
-		e.Communities = append(e.Communities, parseCommunityList(afterColon(trimmed), true)...)
-	case strings.HasPrefix(trimmed, "BGP.local_pref:"):
-		e.LocalPref = afterColon(trimmed)
-	case strings.HasPrefix(trimmed, "BGP.origin:"):
-		e.Origin = afterColon(trimmed)
-	case strings.HasPrefix(trimmed, "BGP.med:"):
-		e.MED = afterColon(trimmed)
+		f.entry.NextHop = trimmed
 	default:
-		e.Attrs = append(e.Attrs, trimmed)
+		key, value, ok := routeAttribute(trimmed, f.mode)
+		if !ok {
+			f.entry.Attrs = append(f.entry.Attrs, trimmed)
+			return
+		}
+		setRouteAttribute(f.entry, key, value)
+		if key == routeAttrCommunity || key == routeAttrLargeCommunity {
+			f.openAt = key
+		}
 	}
 }
 
-// afterColon returns the trimmed text following the first colon in s.
-func afterColon(s string) string {
-	if _, after, ok := strings.Cut(s, ":"); ok {
-		return strings.TrimSpace(after)
+// routeAttribute splits a detail line into the canonical key and value when the
+// dialect prints it under a name birdy parses into a structured field.
+func routeAttribute(line string, mode Mode) (key, value string, ok bool) {
+	name, value, found := strings.Cut(line, ":")
+	if !found {
+		return "", "", false
 	}
-	return ""
+	canonical, known := routeAttrNames[mode.normalize()][strings.TrimSpace(name)]
+	if !known {
+		return "", "", false
+	}
+	return canonical, strings.TrimSpace(value), true
+}
+
+// setRouteAttribute stores one attribute value under its canonical key.
+func setRouteAttribute(e *RouteEntry, key, value string) {
+	switch key {
+	case routeAttrCommunity:
+		e.Communities = append(e.Communities, parseCommunityList(value, false)...)
+	case routeAttrLargeCommunity:
+		e.Communities = append(e.Communities, parseCommunityList(value, true)...)
+	case routeAttrLocalPref:
+		e.LocalPref = value
+	case routeAttrOrigin:
+		e.Origin = value
+	case routeAttrMED:
+		e.MED = value
+	}
 }
 
 // parseCommunityList parses a whitespace-separated list of parenthesised

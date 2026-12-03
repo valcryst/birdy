@@ -1,10 +1,10 @@
 # birdy — usage & configuration guide
 
-birdy is a single Go binary you run **on a BIRD 2.x router**. It reads BIRD's
-control socket to show you what every BGP session is doing, and it keeps a
-database model of your intended config (peers, policies, prefix/AS sets) that it
-renders into a complete `bird.conf` and — when you let it — applies with an armed
-auto-revert.
+birdy is a single Go binary you run **on a BIRD 2.x router** (BIRD 3.3.x is
+opt-in). It reads BIRD's control socket to show you what every BGP session is
+doing, and it keeps a database model of your intended config (peers, policies,
+prefix/AS sets) that it renders into a complete `bird.conf` and applies with an
+armed auto-revert.
 
 This guide covers installing the dependencies, installing birdy, first run, every
 command-line flag, and what each knob on every screen does.
@@ -52,6 +52,10 @@ over a local Unix control socket. It is not a controller for a fleet.
 - **BIRD 2.x**, running, with its control socket reachable. Tested against
   BIRD 2.17.1. The RFC 9234 role feature and per-session BFD timers need BIRD
   2.0.8 or later; everything else works on any 2.x.
+- **BIRD 3.3.x** is opt-in. Start with `birdy server --bird-mode=3 --read-only`.
+  For local writes, omit `--read-only`; both the running daemon and the local
+  syntax checker must be stable 3.3.x releases. Use `birdy doctor --bird-mode=3`
+  to check them separately. Tests use BIRD 3.3.4.
 - The **`bird` binary** on `PATH` (or point `--bird-binary` at it). birdy shells
   out to `bird -p` to syntax-check a candidate config before it is ever applied.
   This is the same binary as the daemon — installing BIRD gives you both.
@@ -302,6 +306,7 @@ read. Run `doctor` as the user birdy will run as to make this check meaningful.
 | `--socket` | `/run/bird/bird.ctl` | BIRD control socket to test. |
 | `--config-dir` | `/etc/bird` | BIRD config directory to check for reachability. |
 | `--bird-conf` | `/etc/bird/bird.conf` | The `bird.conf` birdy reads and (unless read-only) writes. |
+| `--bird-mode` | `2` | Local BIRD socket dialect. `3` checks for stable BIRD 3.3.x. |
 | `--bird-binary` | `bird` | `bird` binary name or path, for `bird -p`. |
 | `--systemd-unit` | `bird` | systemd unit BIRD runs under. |
 | `--db` | `/var/lib/birdy/birdy.db` | birdy's database. |
@@ -320,6 +325,7 @@ Runs the web UI and the background poller.
 | `--read-only` | `false` | **Run as a pure viewer** — never issue a write command to BIRD and never write `bird.conf`. Note it does not stop birdy writing its **own** database: logins, events and history are written in any mode. |
 | `--bird-conf` | `/etc/bird/bird.conf` | The running BIRD config birdy reads and (unless read-only) writes. **Must be the same path BIRD was started with** (`bird -c`) for apply to work. |
 | `--bird-backup-dir` | `/var/lib/birdy/bird-backups` | Where a copy of `bird.conf` is saved before each apply overwrites it. |
+| `--bird-mode` | `2` | Local BIRD socket dialect. `3` opts into BIRD 3.3.x and does not change federation. |
 | `--bird-binary` | `bird` | `bird` executable used for `bird -p` config checks. |
 | `--apply-timeout` | `60` | Seconds an applied config has to be confirmed before BIRD auto-reverts it. |
 | `--poll-interval` | `5s` | How often to poll BIRD for session state. |
@@ -822,12 +828,17 @@ button.
   **Unable to check** result, with the installed and latest build details and a
   direct link to the applicable release or commit.
 - **Remote dashboard access** — Settings → General can generate a token that
-  grants dashboard data only. On a central Birdy panel, open System → Instances
-  and add the remote URL and token. The top-bar selector changes the dashboard
-  target; remote targets are view-only and all peer, policy, settings, apply and
-  backup actions remain tied to This Birdy. Use HTTPS and include the central
-  panel's address in the remote instance's access whitelist. Rotating a remote
-  token invalidates existing connections immediately.
+  grants read-only observation only: the dashboard, the recent timeline, and
+  the live detail and routes of one session (`GET /api/peers/{name}` and
+  `GET /api/peers/{name}/routes`). On a central Birdy panel, open System →
+  Instances and add the remote URL and token. The top-bar selector changes the
+  target of the dashboard, the timeline and the peers list with its session
+  detail and route tabs; remote targets are view-only and all peer, policy,
+  settings, apply and backup actions remain tied to This Birdy. A target running
+  an older Birdy that does not offer the session reads is reported as such.
+  Use HTTPS and include the central panel's address in the remote instance's
+  access whitelist. Rotating a remote token invalidates existing connections
+  immediately.
 
 ### Navigating and editing safely
 

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/floreabogdan/birdy/internal/birdc"
+	"github.com/floreabogdan/birdy/internal/birdversion"
 	"github.com/floreabogdan/birdy/internal/poller"
 	"github.com/floreabogdan/birdy/internal/store"
 )
@@ -350,6 +351,12 @@ func (s *Server) handleRPKIRestart(w http.ResponseWriter, r *http.Request) {
 		s.flashRedirect(w, r, "/rpki", "BIRD is not running an RPKI protocol named "+srv.Name+
 			" (as of birdy's last poll), so there is nothing to restart. Apply the config first if this server is new.", true)
 		return
+	}
+	if s.bird3Writer() != nil {
+		if err := birdversion.CheckBinary(r.Context(), s.birdBinary); err != nil {
+			s.flashRedirect(w, r, "/rpki", "BIRD write blocked: "+err.Error(), true)
+			return
+		}
 	}
 	if err := s.client.RestartProtocol(r.Context(), srv.Name); err != nil {
 		s.flashRedirect(w, r, "/rpki", "Could not restart "+srv.Name+": "+err.Error(), true)

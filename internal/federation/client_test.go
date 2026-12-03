@@ -1,10 +1,12 @@
 package federation
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
 )
@@ -132,6 +134,110 @@ func TestGuardedClientReachesAnAllowedAddress(t *testing.T) {
 	if seen == 0 {
 		t.Fatal("the dial check never ran")
 	}
+}
+
+// A captured v0.7.1 dashboard from BIRD 2.17.1 and one from BIRD 3.3.4 in
+// --bird-mode=3 must reach the caller byte for byte. This is the guard against
+// a future "helpful" normalisation step: the consumer unmarshals the payload
+// itself, and a version-conditional rewrite here would silently change what an
+// unchanged v0.7.1 panel sees. The fixtures are real responses, see
+// testdata/README.md.
+func TestFetchDashboardKeepsCapturedBird2AndBird3Payloads(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		fixture string
+	}{
+		{name: "bird2-v071", fixture: "testdata/dashboard-bird2-v071.json"},
+		{name: "bird3-worktree", fixture: "testdata/dashboard-bird3-worktree.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := readFederationFixture(t, tc.fixture)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write(want)
+			}))
+			defer srv.Close()
+			got, err := (Client{BaseURL: srv.URL, Token: "secret", HTTP: loopbackClient}).FetchDashboard(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Fatalf("dashboard payload from %s changed: got %d bytes, want %d", tc.fixture, len(got), len(want))
+			}
+		})
+	}
+}
+
+// The v0.7.1 timeline response carries top-level fields beyond "events"
+// (readOnly, hasMore). The federation client must ignore them and still decode
+// the identical event projection for both BIRD dialects; a decoder that starts
+// rejecting unknown fields would break against an unchanged target.
+func TestFetchEventsDecodesCapturedBird2AndBird3Timelines(t *testing.T) {
+	cases := []struct {
+		name        string
+		fixture     string
+		firstID     int64
+		lastID      int64
+		firstKind   string
+		firstText   string
+		lastMessage string
+	}{
+		{
+			name:        "bird2-v071",
+			fixture:     "testdata/events-bird2-v071.json",
+			firstID:     17,
+			lastID:      10,
+			firstKind:   "flap",
+			firstText:   "PEER_V4 (BGP) flapped (down for 5s)",
+			lastMessage: "PEER_V4 (BGP) established",
+		},
+		{
+			name:        "bird3-worktree",
+			fixture:     "testdata/events-bird3-worktree.json",
+			firstID:     18,
+			lastID:      11,
+			firstKind:   "flap",
+			firstText:   "PEER_V4 (BGP) flapped (down for 5s)",
+			lastMessage: "PEER_V4 (BGP) established",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			payload := readFederationFixture(t, tc.fixture)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write(payload)
+			}))
+			defer srv.Close()
+			events, err := (Client{BaseURL: srv.URL, Token: "secret", HTTP: loopbackClient}).FetchEvents(context.Background(), 8)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(events) != 8 {
+				t.Fatalf("%s: decoded %d events, want 8", tc.fixture, len(events))
+			}
+			if events[0].ID != tc.firstID || events[0].Kind != tc.firstKind || events[0].Message != tc.firstText {
+				t.Errorf("%s: first event = %+v, want id=%d kind=%s message=%q", tc.fixture, events[0], tc.firstID, tc.firstKind, tc.firstText)
+			}
+			last := events[len(events)-1]
+			if last.ID != tc.lastID || last.Kind != "session_up" || last.Message != tc.lastMessage {
+				t.Errorf("%s: last event = %+v, want id=%d kind=session_up message=%q", tc.fixture, last, tc.lastID, tc.lastMessage)
+			}
+			if events[0].Actor != "" {
+				t.Errorf("%s: token read exposed actor %q", tc.fixture, events[0].Actor)
+			}
+		})
+	}
+}
+
+// readFederationFixture reads one captured v0.7.1 response by its exact
+// package-relative path. The failure names the path so a moved or renamed
+// capture is not reported as a decoding bug.
+func readFederationFixture(t *testing.T, path string) []byte {
+	t.Helper()
+	payload, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read captured federation fixture %q: %v", path, err)
+	}
+	return payload
 }
 
 // loopbackClient is the production client with the one difference a test

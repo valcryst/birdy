@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net"
 	"strings"
-	"time"
 )
 
 // RoutePage is one page of a route listing. Tables preserves BIRD's table
@@ -19,25 +18,27 @@ type RoutePage struct {
 
 // streamRoutes runs cmd on a fresh, disposable connection (never the shared
 // long-lived Client connection) and calls fn for each fully-parsed route
-// entry in order. As soon as fn returns false, streamRoutes stops reading
-// and closes the connection immediately — it does not drain the rest of
-// BIRD's reply. This is what keeps pagination bounded in memory: querying
-// page 1 of a peer carrying a full table never requires holding, or even
-// receiving, the other 2 million entries.
-func streamRoutes(ctx context.Context, socketPath string, timeout time.Duration, cmd string, fn func(table string, entry RouteEntry) bool) error {
+// entry in order, parsing attribute lines in the client's dialect. As soon as
+// fn returns false, streamRoutes stops reading and closes the connection
+// immediately, so it does not drain the rest of BIRD's reply. This is what keeps
+// pagination bounded in memory: querying page 1 of a peer carrying a full
+// table never requires holding, or even receiving, the other 2 million entries.
+// pageQueryTimeout bounds the socket too: a deep page may need BIRD to walk a lot
+// of lines before reaching it.
+func (c *Client) streamRoutes(ctx context.Context, cmd string, fn func(table string, entry RouteEntry) bool) error {
 	if strings.ContainsAny(cmd, "\r\n") {
 		return fmt.Errorf("birdc: command must not contain newlines")
 	}
 	var d net.Dialer
-	conn, err := d.DialContext(ctx, "unix", socketPath)
+	conn, err := d.DialContext(ctx, "unix", c.path)
 	if err != nil {
-		return ctxErr(ctx, fmt.Errorf("birdc: connect %s: %w", socketPath, err))
+		return ctxErr(ctx, fmt.Errorf("birdc: connect %s: %w", c.path, err))
 	}
 	defer conn.Close()
 	// Cancelling ctx closes the socket, unblocking the read below on a deep page.
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
-	if err := conn.SetDeadline(deadlineFor(ctx, timeout)); err != nil {
+	if err := conn.SetDeadline(deadlineFor(ctx, pageQueryTimeout)); err != nil {
 		return err
 	}
 	r := bufio.NewReader(conn)
@@ -53,6 +54,7 @@ func streamRoutes(ctx context.Context, socketPath string, timeout time.Duration,
 	lastNetwork := ""
 	var pending *RouteEntry
 	pendingTable := ""
+	details := routeDetailFolder{mode: c.mode}
 
 	// flush emits the buffered entry (if any) to fn. One-entry lookahead is
 	// needed because a route's "via"/"dev"/attr detail lines arrive AFTER
@@ -64,6 +66,7 @@ func streamRoutes(ctx context.Context, socketPath string, timeout time.Duration,
 		}
 		ok := fn(pendingTable, *pending)
 		pending = nil
+		details.start(nil)
 		return ok
 	}
 
@@ -104,7 +107,7 @@ func streamRoutes(ctx context.Context, socketPath string, timeout time.Duration,
 			table = strings.TrimSuffix(strings.TrimSpace(strings.TrimPrefix(trimmed, "Table ")), ":")
 			lastNetwork = ""
 		case strings.HasPrefix(trimmed, "\t"):
-			attachRouteDetail(pending, trimmed)
+			details.attach(trimmed)
 		default:
 			if entry, network, ok := parseRouteLine(trimmed, lastNetwork); ok {
 				if !flush() {
@@ -113,19 +116,19 @@ func streamRoutes(ctx context.Context, socketPath string, timeout time.Duration,
 				pending = &entry
 				pendingTable = table
 				lastNetwork = network
+				details.start(pending)
 			} else {
-				attachRouteDetail(pending, trimmed)
+				details.attach(trimmed)
 			}
 		}
 	}
 }
 
-// paginate collects one page of results from streamRoutes, skipping the
-// first offset matching entries (still parsed, since BIRD's CLI has no
-// server-side offset — but never accumulated) and gathering up to limit
-// after that. It reads exactly one entry past the page to learn HasMore,
-// then stops.
-func paginate(ctx context.Context, socketPath string, timeout time.Duration, cmd string, offset, limit int) (RoutePage, error) {
+// paginate collects one page of results from streamRoutes, skipping the first
+// offset matching entries (still parsed, since BIRD's CLI has no server-side
+// offset, but never accumulated) and gathering up to limit after that. It
+// reads exactly one entry past the page to learn HasMore, then stops.
+func (c *Client) paginate(ctx context.Context, cmd string, offset, limit int) (RoutePage, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -134,7 +137,7 @@ func paginate(ctx context.Context, socketPath string, timeout time.Duration, cmd
 	var order []string
 	seen := 0
 
-	err := streamRoutes(ctx, socketPath, timeout, cmd, func(table string, entry RouteEntry) bool {
+	err := c.streamRoutes(ctx, cmd, func(table string, entry RouteEntry) bool {
 		seen++
 		if seen <= offset {
 			return true

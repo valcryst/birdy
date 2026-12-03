@@ -15,6 +15,7 @@ func FuzzReadFrameAndParse(f *testing.F) {
 	f.Add([]byte("2002-Name       Proto      Table      State  Since         Info\n" +
 		" edge_v4    BGP        ---        up     2026-07-08    Established\n0000 \n"))
 	f.Add([]byte("1000-BIRD 2.17.1\n1013 Daemon is up and running\n"))
+	f.Add([]byte(fixtureBird3ShowRouteProtocolAll))
 	f.Add([]byte("0000 \n"))
 	f.Add([]byte("8001 Reply too long\n"))
 	f.Add([]byte(""))
@@ -30,5 +31,6 @@ func FuzzReadFrameAndParse(f *testing.F) {
 		_, _ = ParseProtocolDetail(reply)
 		_, _ = ParseRouteCount(reply)
 		_, _ = ParseRoutes(reply)
+		_, _ = ParseRoutesWithMode(reply, Mode3)
 	})
 }

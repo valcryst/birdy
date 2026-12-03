@@ -8,6 +8,8 @@ import (
 	"net"
 	"strings"
 	"time"
+
+	"github.com/floreabogdan/birdy/internal/birdversion"
 )
 
 // configureTimeout is generous: a reconfigure that restarts protocols can take
@@ -34,7 +36,9 @@ type ConfigureResult struct {
 var ErrNoReply = errors.New("birdc: command sent, but BIRD's reply never arrived")
 
 // Reply codes from BIRD's reconfigure commands that birdy acts on (they come
-// from cmd_reconfig_msg in BIRD's nest/cmds.c; verified against BIRD 2.17.5).
+// from cmd_reconfig_msg in BIRD's nest/cmds.c; verified against BIRD 2.17.5,
+// and measured identical on BIRD 3.3.4: the whole configure grammar and its
+// codes are the same in both lines).
 const (
 	CodeReconfigConfirmed = 18 // "Reconfiguration confirmed": an armed timeout was stopped
 	CodeNothingToDo       = 19 // "Nothing to do": no armed reconfigure to confirm or undo
@@ -44,8 +48,12 @@ const (
 // the path BIRD was started with (-c), which birdy must write to. BIRD's CLI
 // accepts a file argument on `configure check` but NOT on `configure timeout`
 // (verified against BIRD 2.17.1: "configure timeout 30 \"file\"" is a syntax
-// error). So none of these pass a path: birdy writes the file first, then asks
-// BIRD to load it. This is why birdy's --bird-conf must match BIRD's own -c.
+// error; 3.3.4's grammar is unchanged). So none of these pass a path: birdy
+// writes the file first, then asks BIRD to load it. This is why birdy's
+// --bird-conf must match BIRD's own -c.
+//
+// Only the reload command differs between the two BIRD lines; everything birdy
+// sends to change or roll back a config is spelled the same in 2.x and 3.x.
 
 // ConfigureCheck asks the running daemon to parse its config file without
 // applying it. It is the socket twin of `bird -p`: it never changes the running
@@ -123,6 +131,23 @@ func (c *Client) DaemonConfigPath(ctx context.Context) (string, error) {
 	return "", fmt.Errorf("birdc: could not determine config path from BIRD")
 }
 
+// ReconfigureArmed reports whether BIRD still has a reconfigure timer running.
+func (c *Client) ReconfigureArmed(ctx context.Context) (bool, error) {
+	r, err := c.oneShot(ctx, "configure status")
+	if err != nil {
+		return false, err
+	}
+	if r.IsError() || len(r.Blocks) == 0 || r.Blocks[0].Code != 3 {
+		return false, fmt.Errorf("BIRD configuration status: %s", configureResult(r).Message)
+	}
+	for _, b := range r.Blocks {
+		if b.Code == 22 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // ConfigureUndo reverts the last reconfigure immediately, without waiting for
 // the timeout to elapse.
 func (c *Client) ConfigureUndo(ctx context.Context) (ConfigureResult, error) {
@@ -145,8 +170,12 @@ func (c *Client) ConfigureUndo(ctx context.Context) (ConfigureResult, error) {
 // names the protocols it could not reload. A direct protocol is always among
 // them: it has nothing to re-import. The caller treats failures as a warning,
 // not an apply failure — the config it applies is unaffected either way.
+//
+// The command itself depends on the client's mode: BIRD 2 takes `reload all`,
+// BIRD 3 `reload filters all` (see reloadAllCommand). The per-protocol failure
+// list this returns is the same in both.
 func (c *Client) Reload(ctx context.Context) (ConfigureResult, error) {
-	reply, err := c.oneShot(ctx, "reload all")
+	reply, err := c.oneShot(ctx, c.reloadAllCommand())
 	if err != nil {
 		return ConfigureResult{}, err
 	}
@@ -164,6 +193,19 @@ func (c *Client) Reload(ctx context.Context) (ConfigureResult, error) {
 		}
 	}
 	return res, nil
+}
+
+// reloadAllCommand is the reload of every protocol's filters in the dialect this
+// client speaks. BIRD 3 dropped the bare `reload` form: there `reload all`
+// answers "9001 syntax error, unexpected ALL, expecting FILTERS or BGP" (BIRD
+// 3.3.4). `reload filters all` is that same in-and-out reload, not `reload bgp`,
+// which only asks the peers for a route refresh and leaves the filters
+// unevaluated. The reply shape is unchanged, so only the command differs.
+func (c *Client) reloadAllCommand() string {
+	if c.Mode() == Mode3 {
+		return "reload filters all"
+	}
+	return "reload all"
 }
 
 // configure runs one configure command and summarises BIRD's answer.
@@ -195,6 +237,22 @@ func (c *Client) oneShot(ctx context.Context, cmd string) (Reply, error) {
 	r := bufio.NewReader(conn)
 	if _, err := readFrame(r); err != nil { // banner
 		return Reply{}, ctxErr(ctx, fmt.Errorf("birdc: reading banner: %w", err))
+	}
+	if c.Mode() == Mode3 {
+		if _, err := fmt.Fprintln(conn, "show status"); err != nil {
+			return Reply{}, ctxErr(ctx, err)
+		}
+		statusReply, err := readFrame(r)
+		if err != nil {
+			return Reply{}, ctxErr(ctx, err)
+		}
+		status, err := ParseStatus(statusReply)
+		if err != nil {
+			return Reply{}, err
+		}
+		if err := birdversion.CheckDaemon(status.Version); err != nil {
+			return Reply{}, err
+		}
 	}
 	if _, err := fmt.Fprintf(conn, "%s\n", cmd); err != nil {
 		return Reply{}, ctxErr(ctx, fmt.Errorf("birdc: write: %w", err))
