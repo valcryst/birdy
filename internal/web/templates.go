@@ -24,17 +24,12 @@ var templateFS embed.FS
 var staticFS embed.FS
 
 var funcs = template.FuncMap{
-	"remoteView": func(v any) bool {
-		switch v := v.(type) {
-		case DashboardView:
-			return v.InstanceRemote
-		case TimelineView:
-			return v.InstanceRemote
-		case SessionDetailView:
-			return v.InstanceRemote
-		default:
-			return false
-		}
+	"remoteView": isRemoteView,
+	// remoteNav gates one sidebar or command-palette entry. A local page keeps
+	// every entry; a remote one offers only what remotePages backs, so an entry
+	// cannot outlive the page it points at.
+	"remoteNav": func(v any, key string) bool {
+		return !isRemoteView(v) || remoteNavOffered(key)
 	},
 	"since": func(t time.Time) string {
 		if t.IsZero() {
@@ -171,6 +166,24 @@ var funcs = template.FuncMap{
 		}
 		return out
 	},
+}
+
+// isRemoteView reports whether a template's data is the view of the selected
+// remote instance. The marker drives the banner, the badges and data-remote;
+// which entries a menu offers is asked per entry through remoteNav. Only the
+// view types below can be remote today; a page that gains a remote form adds
+// its type here.
+func isRemoteView(v any) bool {
+	switch v := v.(type) {
+	case DashboardView:
+		return v.InstanceRemote
+	case TimelineView:
+		return v.InstanceRemote
+	case SessionDetailView:
+		return v.InstanceRemote
+	default:
+		return false
+	}
 }
 
 func commaVal(v any) string {

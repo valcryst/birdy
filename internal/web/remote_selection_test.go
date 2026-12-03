@@ -1,106 +1,563 @@
 package web
 
 import (
+	"bytes"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/floreabogdan/birdy/internal/store"
 )
 
-func TestRemoteSelectionViewsAndGuards(t *testing.T) {
-	token := strings.Repeat("b", 40)
-	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+token {
+// remoteTargetToken is the token the fake target insists on, which also proves
+// that every remote read carries the instance token the operator saved.
+const remoteTargetToken = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+// localOnlyPeer and localOnlyEvent are this instance's own data. No page of a
+// remote view may show them: an error is honest, a local fallback is not.
+const (
+	localOnlyPeer  = "edge_v4"
+	localOnlyEvent = "local-only-event"
+)
+
+// newRemoteFederationTarget stands in for the target of the federation contract.
+// Its answers name the target ("remote_v4", "remote event"), so a page that
+// renders them proves where its data came from; any other path, and any request
+// without the instance token, fails the test.
+func newRemoteFederationTarget(t *testing.T) *httptest.Server {
+	t.Helper()
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.Header.Get("Authorization") != "Bearer "+remoteTargetToken {
 			t.Errorf("unexpected federation request: %s %s", r.Method, r.URL)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
+		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/dashboard":
-			fmt.Fprint(w, `{"protocols":[{"name":"remote_v4","proto":"BGP","state":"up","info":"Established","up":true,"imported":42},{"name":"zero_routes","proto":"BGP","hasCounts":true}],"sessionUnmanaged":1}`)
+			fmt.Fprint(w, `{"protocols":[{"name":"remote_v4","proto":"BGP","state":"up","info":"Established","up":true,"imported":42},{"name":"zero_routes","proto":"BGP","hasCounts":true}],`+
+				`"recentEvents":[{"id":7,"ts":"2026-01-01T10:00:00Z","kind":"session_up","protocol":"remote_v4","message":"remote event"}],"sessionUnmanaged":1}`)
 		case "/api/events":
-			fmt.Fprint(w, `{"events":[{"id":7,"ts":"2026-01-01T10:00:00Z","kind":"session_up","message":"remote event"}]}`)
+			fmt.Fprint(w, `{"events":[{"id":7,"ts":"2026-01-01T10:00:00Z","kind":"session_up","protocol":"remote_v4","message":"remote event"}]}`)
+		case "/api/peers/remote_v4":
+			fmt.Fprint(w, `{"name":"remote_v4","detail":{"Summary":{"Name":"remote_v4","Proto":"BGP","State":"up","Info":"Established"},"BGPState":"Established"}}`)
+		case "/api/peers/remote_v4/routes":
+			fmt.Fprint(w, `{"name":"remote_v4","dir":"protocol","tables":[{"Name":"master4","Routes":[{"Network":"192.0.2.0/24","Type":"unicast","Protocol":"remote_v4"}]}]}`)
 		default:
 			t.Errorf("unexpected remote path: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
-	defer remote.Close()
-	env := newTestEnv(t, false)
-	id, err := env.store.CreateInstance("Remote edge", remote.URL, token)
+	t.Cleanup(target.Close)
+	return target
+}
+
+// remoteSelectionEnv is one birdy with a fake remote instance saved, so every
+// request can be sent with that instance selected through the instance cookie.
+type remoteSelectionEnv struct {
+	env      *testEnv
+	instance int64
+}
+
+func newRemoteSelectionEnv(t *testing.T, target *httptest.Server, opts ...func(*Config)) *remoteSelectionEnv {
+	t.Helper()
+	env := newTestEnv(t, false, opts...)
+	instance, err := env.store.CreateInstance("Remote edge", target.URL, remoteTargetToken)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := env.store.InsertEvent(store.EventSessionUp, "edge_v4", "local-only-event"); err != nil {
+	if err := env.store.InsertEvent(store.EventSessionUp, localOnlyPeer, localOnlyEvent); err != nil {
 		t.Fatal(err)
 	}
-	do := func(method, path string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, path, nil)
-		r.AddCookie(env.cookie)
-		r.AddCookie(&http.Cookie{Name: instanceCookieName, Value: fmt.Sprint(id)})
-		w := httptest.NewRecorder()
-		env.srv.ServeHTTP(w, r)
-		return w
+	return &remoteSelectionEnv{env: env, instance: instance}
+}
+
+// do sends one request as an operator who has the remote instance selected.
+func (e *remoteSelectionEnv) do(t *testing.T, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	return e.send(t, method, path, e.instance)
+}
+
+// send sends one request with instance selected, or with no selection when it is
+// 0. Each call mints its own session: POST /logout ends the session it arrives
+// with, and a shared one would make the cases depend on their order.
+func (e *remoteSelectionEnv) send(t *testing.T, method, path string, instance int64) *httptest.ResponseRecorder {
+	t.Helper()
+	token, err := newSessionToken()
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		method, path, want string
-		status             int
-	}{
-		{"GET", "/", "remote_v4", 200},
-		{"GET", "/peers", "remote_v4", 200},
-		{"GET", "/timeline", "remote event", 200},
-		{"GET", "/api/events", "remote event", 200},
-		{"POST", "/changes/history/1/reapply", "Not available for a remote instance", 403},
-		{"GET", "/peers/remote_v4/edit", "Not available for a remote instance", 403},
-		{"GET", "/lg", "Not available for a remote instance", 403},
-		{"GET", "/settings", "Not available for a remote instance", 403},
-		{"GET", "/api/lg?q=192.0.2.0", "Not available for a remote instance", 403},
-		{"POST", "/apply", "Not available for a remote instance", 403},
-		{"POST", "/rpki/test/restart", "Not available for a remote instance", 403},
+	if err := e.env.store.CreateSession(token, 1, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(method, path, nil)
+	r.AddCookie(&http.Cookie{Name: sessionCookieName, Value: token})
+	if instance != 0 {
+		r.AddCookie(&http.Cookie{Name: instanceCookieName, Value: strconv.FormatInt(instance, 10)})
+	}
+	w := httptest.NewRecorder()
+	e.env.srv.ServeHTTP(w, r)
+	return w
+}
+
+// localOnlyMarkers are the menu entries and values a remote page must never
+// carry: the pages the guard refuses, the write actions beside them, and this
+// instance's own peer and event. Spelled out instead of derived from the table,
+// so a gate that silently stops working fails here.
+var localOnlyMarkers = []string{
+	localOnlyEvent, localOnlyPeer,
+	`href="/lg"`, `href="/policies"`, `href="/library/prefix-sets"`,
+	`href="/changes"`, `href="/settings"`, `href="/instances"`, `href="/updates"`,
+	`href="/rpki"`, `href="/bmp"`, `href="/profile"`,
+	`href="/peers/new"`, `href="/peers/seed"`,
+}
+
+// TestRemoteSelectionServesTablePages walks remotePages: each row must answer
+// with the target's own data and must not leak this instance's. A row without a
+// case here fails, so the table cannot grow a page nobody exercised. Rows that
+// carry a menu entry must offer it exactly once in the sidebar and once in the
+// command palette.
+func TestRemoteSelectionServesTablePages(t *testing.T) {
+	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
+
+	// pageCase is what the page knows and the table cannot: the concrete request
+	// a wildcard pattern stands for, and the target value the answer must show.
+	// Three rows are plumbing rather than pages: /sessions/{name} redirects to the
+	// live view that replaced it, and /instances/select and POST /logout answer
+	// with the redirect that moves the browser.
+	type pageCase struct {
+		path     string
+		status   int
+		contains []string
+		location string
+	}
+	cases := map[string]pageCase{
+		"GET /{$}":                     {path: "/", status: http.StatusOK, contains: []string{"remote_v4"}},
+		"GET /timeline":                {path: "/timeline", status: http.StatusOK, contains: []string{"remote event"}},
+		"GET /peers":                   {path: "/peers", status: http.StatusOK, contains: []string{"remote_v4", "<td>&mdash;</td><td>&mdash;</td>", "<td>0</td><td>0</td>"}},
+		"GET /peers/{name}":            {path: "/peers/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}},
+		"GET /peer/{name}":             {path: "/peer/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}},
+		"GET /sessions/{name}":         {path: "/sessions/remote_v4", status: http.StatusMovedPermanently, location: "/peers/remote_v4"},
+		"GET /api/dashboard":           {path: "/api/dashboard", status: http.StatusOK, contains: []string{`"remote_v4"`}},
+		"GET /api/events":              {path: "/api/events", status: http.StatusOK, contains: []string{"remote event"}},
+		"GET /api/peers/{name}":        {path: "/api/peers/remote_v4", status: http.StatusOK, contains: []string{`"BGPState":"Established"`}},
+		"GET /api/peers/{name}/routes": {path: "/api/peers/remote_v4/routes", status: http.StatusOK, contains: []string{`"192.0.2.0/24"`}},
+		"GET /export/sessions":         {path: "/export/sessions", status: http.StatusOK, contains: []string{"remote_v4"}},
+		"GET /export/events":           {path: "/export/events", status: http.StatusOK, contains: []string{"remote event"}},
+		"GET /api/instances":           {path: "/api/instances", status: http.StatusOK, contains: []string{"Remote edge"}},
+		"GET /instances/select":        {path: "/instances/select?id=0", status: http.StatusSeeOther, location: "/"},
+		"GET /api/me":                  {path: "/api/me", status: http.StatusOK, contains: []string{`"username":"admin"`}},
+		"POST /logout":                 {path: "/logout", status: http.StatusSeeOther, location: "/login"},
+	}
+
+	tried := make(map[string]bool, len(cases))
+	for _, page := range remotePages {
+		c, ok := cases[page.pattern]
+		if !ok {
+			t.Errorf("remotePages row %q has no case here: name the request it serves and the target data it shows", page.pattern)
+			continue
+		}
+		tried[page.pattern] = true
+		t.Run(page.pattern, func(t *testing.T) {
+			method, _, _ := strings.Cut(page.pattern, " ")
+			w := env.do(t, method, c.path)
+			if w.Code != c.status {
+				t.Fatalf("%s %s => %d, want %d", method, c.path, w.Code, c.status)
+			}
+			if c.location != "" && w.Header().Get("Location") != c.location {
+				t.Errorf("%s %s redirects to %q, want %q", method, c.path, w.Header().Get("Location"), c.location)
+			}
+			body := w.Body.String()
+			for _, want := range c.contains {
+				if !strings.Contains(body, want) {
+					t.Errorf("%s %s does not show %q from the target", method, c.path, want)
+				}
+			}
+			for _, marker := range localOnlyMarkers {
+				if strings.Contains(body, marker) {
+					t.Errorf("%s %s carries %q, which only this instance can serve", method, c.path, marker)
+				}
+			}
+			if page.href != "" {
+				assertRemoteNavOffered(t, body, page.href)
+			}
+		})
+	}
+	for pattern := range cases {
+		if !tried[pattern] {
+			t.Errorf("case %q is stale: no remotePages row serves that page", pattern)
+		}
+	}
+}
+
+// assertRemoteNavOffered proves a page offers its menu entry exactly once in the
+// sidebar and once in the command palette. The counts are per section because
+// the topbar's bell and the target banner link to /timeline and
+// /instances/select from outside both.
+func assertRemoteNavOffered(t *testing.T, body, href string) {
+	t.Helper()
+	link := `href="` + href + `"`
+	for _, section := range []struct{ name, open string }{
+		{"sidebar", `<nav class="sidebar-nav">`},
+		{"command palette", `<nav class="command-list">`},
 	} {
-		w := do(tc.method, tc.path)
-		body := w.Body.String()
-		if w.Code != tc.status || !strings.Contains(body, tc.want) {
-			t.Errorf("%s %s => %d, want %d with %q", tc.method, tc.path, w.Code, tc.status, tc.want)
+		if got := strings.Count(navSection(t, body, section.open), link); got != 1 {
+			t.Errorf("the %s links to %s %d times, want exactly 1", section.name, href, got)
 		}
-		for _, unexpected := range []string{"local-only-event", `href="/peers/new"`, `href="/peers/seed"`, `href="/lg"`, `href="/policies"`, `href="/library/prefix-sets"`, `href="/changes"`, `href="/settings"`, `href="/instances"`, `href="/profile"`} {
-			if strings.Contains(body, unexpected) {
-				t.Errorf("%s includes %q from the local instance", tc.path, unexpected)
+	}
+}
+
+func navSection(t *testing.T, body, open string) string {
+	t.Helper()
+	start := strings.Index(body, open)
+	if start < 0 {
+		t.Fatalf("the page has no %s section", open)
+	}
+	end := strings.Index(body[start:], "</nav>")
+	if end < 0 {
+		t.Fatalf("%s is never closed", open)
+	}
+	return body[start : start+end]
+}
+
+// muxRoute is one route server.go registers on the server's mux. The line is
+// carried along so a failure points at the registration that needs changing.
+type muxRoute struct {
+	pattern     string
+	line        int
+	behindLogin bool
+}
+
+// publicRoutes lists the only patterns the mux may serve without a session, with
+// the reason each is public. registeredMuxRoutes fails on every other unwrapped
+// route, so a new endpoint cannot slip past both the guard and this inventory.
+var publicRoutes = []string{
+	"GET /login",   // the form that starts a session
+	"POST /login",  // the submission that starts one
+	"GET /healthz", // a supervisor probes liveness without credentials
+	"GET /static/", // embedded CSS, JS and fonts, identical for everyone
+	"GET /metrics", // the Prometheus scrape target, only registered when enabled
+}
+
+// TestRemoteSelectionRefusesUnlistedRoutes proves that no route behind a login
+// answers while a remote instance is selected unless remotePages lists it. The
+// route table is read from server.go rather than repeated here, because a
+// hand-kept copy would drift from the routes the same way the guard list did.
+func TestRemoteSelectionRefusesUnlistedRoutes(t *testing.T) {
+	// PeeringDB and bgpq4 register further authenticated routes only when enabled;
+	// the guard must cover those too, so this env enables both. Neither handler
+	// ever runs: the guard refuses first.
+	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t), func(c *Config) {
+		c.PeeringDB = true
+		c.Bgpq4Bin = "bgpq4-not-installed"
+	})
+
+	routes := registeredMuxRoutes(t)
+	// A scan that quietly matched nothing would make this test vacuous. The
+	// public pattern also proves the scan sees routes the allowlist covers.
+	for _, want := range []string{"GET /login", "GET /settings", "GET /api/peers/{name}/routes", "POST /apply", "GET /api/peeringdb/{asn}"} {
+		if !slices.ContainsFunc(routes, func(r muxRoute) bool { return r.pattern == want }) {
+			t.Fatalf("the route scan missed %s; it collected %d routes", want, len(routes))
+		}
+	}
+	// The skip list comes from the rows themselves, not from the guard's lookup:
+	// a guard that admits more than the table would otherwise hide its own drift.
+	rows := make(map[string]bool, len(remotePages))
+	for _, page := range remotePages {
+		rows[page.pattern] = true
+	}
+	for _, route := range routes {
+		if !route.behindLogin {
+			// Public routes never reach the guard: they are the login and the
+			// probes an unauthenticated client has to be able to call.
+			continue
+		}
+		if rows[route.pattern] {
+			continue
+		}
+		method, path := requestForPattern(t, route.pattern)
+		w := env.do(t, method, path)
+		if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), remoteUnavailable) {
+			t.Errorf("%s (server.go:%d) is no remotePages row, yet it answered %d instead of 403 %q", route.pattern, route.line, w.Code, remoteUnavailable)
+		}
+	}
+}
+
+func registeredMuxRoutes(t *testing.T) []muxRoute {
+	t.Helper()
+	const source = "server.go"
+	src, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatalf("read %s: %v", source, err)
+	}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, source, src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("parse %s: %v", source, err)
+	}
+	var routes []muxRoute
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		register, ok := muxRegistration(call)
+		if !ok {
+			return true
+		}
+		where := fset.Position(call.Pos())
+		if len(call.Args) != 2 {
+			t.Fatalf("%s: s.mux.%s takes %d arguments, want a pattern and a handler", where, register, len(call.Args))
+		}
+		literal, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || literal.Kind != token.STRING {
+			t.Fatalf("%s: s.mux.%s pattern is not a string literal, so the route inventory cannot read it", where, register)
+		}
+		pattern, err := strconv.Unquote(literal.Value)
+		if err != nil {
+			t.Fatalf("%s: unquote mux pattern %s: %v", where, literal.Value, err)
+		}
+		behindLogin := authWrapped(call.Args[1])
+		if !behindLogin && !slices.Contains(publicRoutes, pattern) {
+			t.Fatalf("%s: s.mux.%s %s is neither wrapped in s.requireAuth/s.requireDashboardAuth nor listed in publicRoutes", where, register, pattern)
+		}
+		routes = append(routes, muxRoute{pattern: pattern, line: where.Line, behindLogin: behindLogin})
+		return true
+	})
+	if len(routes) == 0 {
+		t.Fatalf("the scan found no s.mux registrations in %s", source)
+	}
+	return routes
+}
+
+func muxRegistration(call *ast.CallExpr) (string, bool) {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || (sel.Sel.Name != "Handle" && sel.Sel.Name != "HandleFunc") {
+		return "", false
+	}
+	recv, ok := sel.X.(*ast.SelectorExpr)
+	if !ok || recv.Sel.Name != "mux" {
+		return "", false
+	}
+	base, ok := recv.X.(*ast.Ident)
+	if !ok || base.Name != "s" {
+		return "", false
+	}
+	return sel.Sel.Name, true
+}
+
+func authWrapped(handler ast.Expr) bool {
+	call, ok := handler.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || (sel.Sel.Name != "requireAuth" && sel.Sel.Name != "requireDashboardAuth") {
+		return false
+	}
+	recv, ok := sel.X.(*ast.Ident)
+	return ok && recv.Name == "s"
+}
+
+func requestForPattern(t *testing.T, pattern string) (method, path string) {
+	t.Helper()
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok || method == "" || !strings.HasPrefix(path, "/") {
+		t.Fatalf("unexpected ServeMux pattern %q", pattern)
+	}
+	path = strings.ReplaceAll(path, "{$}", "")
+	for {
+		start := strings.Index(path, "{")
+		if start < 0 {
+			break
+		}
+		end := strings.Index(path[start:], "}")
+		if end < 0 {
+			t.Fatalf("unclosed wildcard in ServeMux pattern %q", pattern)
+		}
+		path = path[:start] + "x" + path[start+end+1:]
+	}
+	if path == "" {
+		path = "/"
+	}
+	return method, path
+}
+
+var anchorHref = regexp.MustCompile(`<a\s[^>]*href="([^"]+)"`)
+
+func anchorLinks(body string) []string {
+	var links []string
+	for _, m := range anchorHref.FindAllStringSubmatch(body, -1) {
+		if strings.HasPrefix(m[1], "/") {
+			links = append(links, m[1])
+		}
+	}
+	return links
+}
+
+func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
+	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
+
+	mux := http.NewServeMux()
+	for _, route := range registeredMuxRoutes(t) {
+		mux.Handle(route.pattern, http.NotFoundHandler())
+	}
+	served := make(map[string]bool, len(remotePages))
+	for _, page := range remotePages {
+		served[page.pattern] = true
+	}
+	for _, path := range []string{"/", "/timeline", "/peers", "/peers/remote_v4"} {
+		body := env.do(t, http.MethodGet, path).Body.String()
+		links := anchorLinks(body)
+		if len(links) == 0 {
+			t.Fatalf("%s yielded no links at all", path)
+		}
+		for _, link := range links {
+			u, err := url.Parse(link)
+			if err != nil {
+				t.Errorf("%s has an unparsable link %q: %v", path, link, err)
+				continue
+			}
+			_, pattern := mux.Handler(httptest.NewRequest(http.MethodGet, u.Path, nil))
+			if pattern == "" {
+				t.Errorf("%s links to %s, which no route in server.go answers", path, link)
+				continue
+			}
+			if !served[pattern] {
+				t.Errorf("%s links to %s, which the mux ranks as %q; no remotePages row serves that", path, link, pattern)
 			}
 		}
 	}
-	for _, path := range []string{"/", "/peers", "/timeline"} {
-		body := do("GET", path).Body.String()
-		for _, want := range []string{`href="/"`, `href="/peers"`, `href="/timeline"`, `href="/instances/select?id=0"`} {
-			if !strings.Contains(body, want) {
-				t.Errorf("%s lost a navigation entry the remote view keeps: missing %q", path, want)
+}
+
+// remoteMenuHrefs is the entire remote navigation at this stage, spelled out by
+// hand. Deriving it from remotePages would let a row that loses its nav key or
+// href shrink the expectation and the menu together, and the two would still
+// agree.
+var remoteMenuHrefs = []string{"/", "/peers", "/timeline"}
+
+// TestRemoteSelectionPinsRemoteNavigation checks the remote menu on every page
+// type that renders it. A table row that loses its nav key or href fails here
+// even though remotePages and the templates would still be consistent with each
+// other.
+func TestRemoteSelectionPinsRemoteNavigation(t *testing.T) {
+	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
+
+	for _, page := range []struct{ name, path string }{
+		{"dashboard", "/"},
+		{"timeline", "/timeline"},
+		{"peers list", "/peers"},
+		{"peer detail", "/peers/remote_v4"},
+	} {
+		t.Run(page.name, func(t *testing.T) {
+			body := env.do(t, http.MethodGet, page.path).Body.String()
+			for _, section := range []struct{ name, open string }{
+				{"sidebar", `<nav class="sidebar-nav">`},
+				{"command palette", `<nav class="command-list">`},
+			} {
+				got := anchorLinks(navSection(t, body, section.open))
+				slices.Sort(got)
+				if !slices.Equal(got, remoteMenuHrefs) {
+					t.Errorf("the %s offers %v, want exactly %v", section.name, got, remoteMenuHrefs)
+				}
 			}
-		}
-		if n := strings.Count(body, `href="/instances/select?id=0"`); n != 1 {
-			t.Errorf("%s has %d ways back to the local instance, want exactly 1", path, n)
+			if got := strings.Count(body, `href="/instances/select?id=0"`); got != 1 {
+				t.Errorf("%s has %d ways back to the local instance, want exactly 1", page.path, got)
+			}
+		})
+	}
+}
+
+// TestRemoteSidebarFollowsTableRows adds rows for entries this phase does not
+// share yet and proves the sidebar picks them up. Without the rows the menu is
+// pinned to Dashboard, Timeline and Peers; with them, the Protect block and the
+// three local-only subnavs have to behave as the table says.
+func TestRemoteSidebarFollowsTableRows(t *testing.T) {
+	original := remotePages
+	t.Cleanup(func() { remotePages = original })
+	remotePages = append(slices.Clone(remotePages),
+		remotePage{pattern: "GET /rpki", nav: "rpki", href: "/rpki"},
+		remotePage{pattern: "GET /bmp", nav: "bmp", href: "/bmp"},
+		remotePage{pattern: "GET /policies", nav: "policies", href: "/policies"},
+		remotePage{pattern: "GET /library/prefix-sets", nav: "library", href: "/library/prefix-sets"},
+		remotePage{pattern: "GET /changes", nav: "changes", href: "/changes"},
+	)
+
+	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
+	sidebar := navSection(t, env.do(t, http.MethodGet, "/").Body.String(), `<nav class="sidebar-nav">`)
+	for _, want := range []string{`href="/rpki"`, `href="/bmp"`, `href="/policies"`, `href="/library/prefix-sets"`, `href="/changes"`} {
+		if !strings.Contains(sidebar, want) {
+			t.Errorf("the remote sidebar does not offer %s although remotePages has a row for it", want)
 		}
 	}
-	local := httptest.NewRequest("GET", "/", nil)
-	local.AddCookie(env.cookie)
-	localRec := httptest.NewRecorder()
-	env.srv.ServeHTTP(localRec, local)
-	if body := localRec.Body.String(); !strings.Contains(body, `href="/settings"`) || !strings.Contains(body, `href="/lg"`) {
-		t.Error("the local view lost navigation entries that only a remote view hides")
+	if !strings.Contains(sidebar, ">Protect</div>") {
+		t.Error("the remote sidebar lost the Protect label although remotePages offers RPKI and BMP")
 	}
-	peers := do("GET", "/peers").Body.String()
-	for _, want := range []string{"<td>&mdash;</td><td>&mdash;</td>", "<td>0</td><td>0</td>"} {
-		if !strings.Contains(peers, want) {
-			t.Errorf("remote peers did not distinguish unknown from measured counts: missing %q", want)
+
+	// The children of a shared parent are local writes. Rendering the sidebar
+	// for each parent directly is the only way to see that state before such a
+	// page becomes remote.
+	for _, page := range []struct{ active, parent, child string }{
+		{"policies", `href="/policies"`, `href="/policies/new"`},
+		{"library", `href="/library/prefix-sets"`, `href="/library/as-sets"`},
+		{"changes", `href="/changes"`, `href="/changes/history"`},
+	} {
+		var buf bytes.Buffer
+		if err := tmpl.ExecuteTemplate(&buf, "sidebar", DashboardView{Active: page.active, InstanceRemote: true}); err != nil {
+			t.Fatalf("render the %s sidebar: %v", page.active, err)
+		}
+		html := buf.String()
+		if !strings.Contains(html, page.parent) {
+			t.Errorf("the %s sidebar does not offer %s although remotePages has a row for it", page.active, page.parent)
+		}
+		if strings.Contains(html, page.child) {
+			t.Errorf("the %s sidebar offers %s, a local-only write behind a shared parent", page.active, page.child)
 		}
 	}
-	remote.Close()
+}
+
+// TestRemoteSelectionKeepsLocalNavigation proves the other side of the same
+// gates: with no instance selected, the menu still offers what a remote view
+// hides.
+func TestRemoteSelectionKeepsLocalNavigation(t *testing.T) {
+	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
+
+	body := env.send(t, http.MethodGet, "/", 0).Body.String()
+	for _, want := range []string{`href="/settings"`, `href="/lg"`, `href="/policies"`, `href="/changes"`, `href="/library/prefix-sets"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the local view lost %s", want)
+		}
+	}
+}
+
+// TestRemoteSelectionReportsUnreachableTarget pins the no-fallback rule: with the
+// target gone the page says so, and never fills in this instance's sessions or
+// events.
+func TestRemoteSelectionReportsUnreachableTarget(t *testing.T) {
+	target := newRemoteFederationTarget(t)
+	env := newRemoteSelectionEnv(t, target)
+	target.Close()
+
 	for _, path := range []string{"/peers", "/timeline"} {
-		body := do("GET", path).Body.String()
-		if !strings.Contains(body, "Could not read the remote") || strings.Contains(body, "local-only-event") || strings.Contains(body, "edge_v4") {
-			t.Errorf("%s did not show an explicit error without local fallback", path)
+		body := env.do(t, http.MethodGet, path).Body.String()
+		if !strings.Contains(body, "Could not read the remote") {
+			t.Errorf("%s does not say that the remote read failed", path)
+		}
+		for _, marker := range []string{localOnlyEvent, localOnlyPeer} {
+			if strings.Contains(body, marker) {
+				t.Errorf("%s fell back to this instance: it shows %q", path, marker)
+			}
 		}
 	}
 }
