@@ -1,20 +1,49 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	birdconf "github.com/floreabogdan/birdy/internal/render"
 	"github.com/floreabogdan/birdy/internal/store"
 )
 
+// configVersionRow is the only shape of a stored version that leaves this
+// instance. The stored row carries the whole config with the real session
+// passwords and is never encoded; a column added there cannot travel by default.
+type configVersionRow struct {
+	ID        int64     `json:"id"`
+	CreatedAt time.Time `json:"createdAt"`
+	Status    string    `json:"status"`
+	Size      int       `json:"size"`
+	SHA256    string    `json:"sha256"`
+	Message   string    `json:"message"`
+}
+
+func configVersionRowOf(v store.ConfigVersion) configVersionRow {
+	return configVersionRow{
+		ID: v.ID, CreatedAt: v.CreatedAt, Status: v.Status,
+		Size: v.Size, SHA256: v.SHA256, Message: v.Message,
+	}
+}
+
 type historyView struct {
-	Active   string
-	ReadOnly bool
-	Flash    string
-	Versions []store.ConfigVersion
-	Pager    Pager
+	remoteState
+
+	Active   string             `json:"-"`
+	ReadOnly bool               `json:"-"`
+	Flash    string             `json:"-"`
+	Versions []configVersionRow `json:"versions"`
+	// Total travels so the instance that draws the table pages it with its own
+	// links; the pager stays out because it would carry this router's links.
+	Total int   `json:"total"`
+	Pager Pager `json:"-"`
 }
 
 type versionView struct {
@@ -29,23 +58,106 @@ type versionView struct {
 	Pending  bool // a pending apply blocks re-applying an old version
 }
 
-func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
+// This instance's versions never stand in for a target that cannot answer.
+const remoteHistoryFailure = "Could not read the remote apply history: "
+
+var errRemoteHistoryPayload = errors.New("the remote Birdy returned invalid apply history")
+
+// A null version list is an empty history; a null element would draw a row the
+// target never reported, a null total would contradict the rows it counts.
+var historyPayload = payloadShape{
+	keys:   []string{"versions", "total"},
+	strict: []string{"total"},
+	rows:   []string{"versions"},
+}
+
+func (s *Server) buildHistoryView(r *http.Request) (historyView, error) {
 	offset, limit := parsePageParams(r)
 	total, err := s.store.CountConfigVersions()
 	if err != nil {
-		s.serverError(w, "count config versions", err)
-		return
+		return historyView{}, fmt.Errorf("count config versions: %w", err)
 	}
 	versions, err := s.store.ListConfigVersionsPage(limit, offset)
 	if err != nil {
-		s.serverError(w, "list config versions", err)
+		return historyView{}, fmt.Errorf("list config versions: %w", err)
+	}
+	rows := make([]configVersionRow, len(versions))
+	for i, v := range versions {
+		rows[i] = configVersionRowOf(v)
+	}
+	return historyView{
+		Active: "changes", ReadOnly: s.readOnly,
+		Versions: rows, Total: total,
+		Pager: pagerFor(r, offset, limit, len(rows), total),
+	}, nil
+}
+
+func (s *Server) selectedHistoryView(r *http.Request) (historyView, error) {
+	id := selectedInstanceID(r)
+	if id == 0 {
+		return s.buildHistoryView(r)
+	}
+	v := historyView{Active: "changes", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteHistory(r, id, &v); err != nil {
+		v.RemoteErr = remoteHistoryFailure + err.Error()
+	}
+	return v, nil
+}
+
+// The page the browser asked for is forwarded because only the target reads its
+// rows; the pager is built here from the total the answer reported.
+func (s *Server) remoteHistory(r *http.Request, id int64, v *historyView) error {
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil {
+		s.log.Error("could not resolve the selected instance", "instance", id, "error", err)
+	}
+	if err != nil || !ok {
+		return errRemoteInstanceGone
+	}
+	offset, limit := parsePageParams(r)
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	body, err := s.remote(instance.BaseURL, instance.Token).FetchConfigHistory(ctx, offset, limit)
+	if err != nil {
+		return err
+	}
+	if err := checkPayload(body, historyPayload); err != nil {
+		s.log.Error("incomplete remote apply history", "instance", id, "error", err)
+		return errRemoteHistoryPayload
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		s.log.Error("invalid remote apply history", "instance", id, "error", err)
+		return errRemoteHistoryPayload
+	}
+	v.Pager = pagerFor(r, offset, limit, len(v.Versions), v.Total)
+	return nil
+}
+
+func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedHistoryView(r)
+	if err != nil {
+		s.serverError(w, "read the apply history", err)
 		return
 	}
-	render(w, s.log, "history.html", historyView{
-		Active: "changes", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r),
-		Versions: versions,
-		Pager:    pagerFor(r, offset, limit, len(versions), total),
-	})
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	render(w, s.log, "history.html", v)
+}
+
+// The rows carry no config text: a stored version holds the whole config with the
+// real session passwords and stays on the router that applied it.
+func (s *Server) apiHistory(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedHistoryView(r)
+	if err != nil {
+		s.serverError(w, "read the apply history", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {

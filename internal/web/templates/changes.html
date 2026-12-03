@@ -4,7 +4,7 @@
 	<title>birdy — changes</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -17,16 +17,24 @@
 			<div class="page-header">
 				<div>
 					<h1>Changes</h1>
+					{{if remoteView .}}
+					<div class="page-sub">What the selected instance would write to its <span class="mono">bird.conf</span> and its <span class="mono">birdy.d/</span> directory, and how it differs from what is running there.</div>
+					{{else}}
 					<div class="page-sub">What birdy would write to <span class="mono">{{.LivePath}}</span> and its <span class="mono">birdy.d/</span> directory, and how it differs from what is running now.</div>
+					{{end}}
 				</div>
 				<div class="page-header-actions">
-					<a class="btn" href="/changes/history">{{template "icon-clock"}}Apply history</a>
+					{{if remoteLink . "/changes/history"}}<a class="btn" href="/changes/history">{{template "icon-clock"}}Apply history</a>{{end}}
 					<a class="btn" href="/export/events">{{template "icon-download"}}Export activity</a>
-					<a class="btn" href="/export/config">{{template "icon-file"}}Download candidate</a>
+					{{if remoteLink . "/export/config"}}<a class="btn" href="/export/config">{{template "icon-file"}}Download candidate</a>{{end}}
 				</div>
 			</div>
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 
 			<div class="config-readiness" aria-label="Configuration readiness">
 				<div class="{{if .RenderErr}}is-blocked{{else}}is-ready{{end}}"><span>1</span><strong>Render</strong><small>{{if .RenderErr}}Blocked{{else}}Complete{{end}}</small></div>
@@ -51,7 +59,7 @@
 						{{end}}
 					</div>
 					<p class="text-muted" style="margin-bottom:0;font-size:0.8125rem">
-						To keep one, add it as a <a href="/peers/new">peer</a> with the same name before you apply. If you mean to
+						To keep one, add it as a {{if remoteLink . "/peers/new"}}<a href="/peers/new">peer</a>{{else}}peer{{end}} with the same name before you apply. If you mean to
 						retire these sessions, this is expected.
 					</p>
 				</div>
@@ -84,7 +92,9 @@
 						{{end}}
 					</div>
 					{{end}}
-					{{if .ReadOnly}}
+					{{if remoteView .}}
+					{{/* Confirming and rolling back act on the other router. */}}
+					{{else if .ReadOnly}}
 					<p class="text-muted" style="font-size:0.8125rem;margin-bottom:0">birdy is read-only; the timeout will let this revert.</p>
 					{{else}}
 					<div class="form-actions">
@@ -106,7 +116,9 @@
 					Applying would overwrite those changes.</p>
 					{{end}}
 					<p>Adopting backs up the current file and lets birdy manage it from here. Nothing about the running daemon changes.</p>
-					{{if .ReadOnly}}
+					{{if remoteView .}}
+					<p class="text-muted" style="margin-bottom:0">Adopting is a local action: run it on that router.</p>
+					{{else if .ReadOnly}}
 					{{/* Without this, the panel explains adopting and then simply has no button —
 					     which reads as a broken page rather than a deliberate viewer mode. */}}
 					<p style="margin-bottom:0">
@@ -121,7 +133,7 @@
 					{{end}}
 				</div>
 			</div>
-			{{else if .ReadOnly}}
+			{{else if and (not (remoteView .)) .ReadOnly}}
 			<div class="card panel-info">
 				<div class="panel-head">{{template "icon-info"}}Read-only</div>
 				<div class="card-body">
@@ -139,7 +151,7 @@
 				<div class="panel-head">{{template "icon-alert"}}Fix the syntax error before applying</div>
 				<div class="card-body"><span class="mono">bird -p</span> rejected the rendered config, so applying is blocked &mdash; BIRD would refuse it. The error is in the syntax check below.</div>
 			</div>
-			{{else if not .RenderErr}}
+			{{else if and (not (remoteView .)) (not .RenderErr)}}
 			<div class="card panel-info">
 				<div class="panel-head">{{template "icon-bolt"}}Ready to apply</div>
 				<div class="card-body">
@@ -182,6 +194,31 @@
 			</div>
 			{{end}}
 
+			<div class="card">
+				<div class="card-header">
+					<span class="card-title">{{template "icon-check"}}Candidate and running config</span>
+					{{if and .CandidateHash .RunningHash}}
+						{{if eq .CandidateHash .RunningHash}}<span class="badge badge-success">matches</span>
+						{{else}}<span class="badge badge-warning">diverges</span>{{end}}
+					{{else}}<span class="badge">not compared</span>{{end}}
+				</div>
+				<div class="card-body">
+					<div class="kv" style="margin:0">
+						<dt>Candidate hash</dt><dd class="mono">{{if .CandidateHash}}{{shortsha .CandidateHash}}{{else}}no config rendered{{end}}</dd>
+						<dt>Running hash</dt><dd class="mono">{{if .RunningHash}}{{shortsha .RunningHash}}{{else}}no config readable{{end}}</dd>
+						<dt>Model</dt><dd>{{.PeerCount}} peers, {{.SetCount}} prefix sets, {{.PolicyCount}} policies</dd>
+					</div>
+					<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">
+						{{if and .CandidateHash .RunningHash}}
+							{{if eq .CandidateHash .RunningHash}}The config birdy would write already matches the file on disk, session passwords included.
+							{{else}}The config birdy would write differs from the file on disk. These hashes include the session passwords, so a changed password alone counts as a difference.
+							{{end}}
+						{{else}}birdy has nothing to compare: {{if not .CandidateHash}}the model did not render a config{{else}}the running config could not be read{{end}}.
+						{{end}}
+					</p>
+				</div>
+			</div>
+
 			{{if .RenderErr}}
 			<div class="card panel-danger">
 				<div class="panel-head">{{template "icon-alert"}}Cannot render a config</div>
@@ -206,6 +243,8 @@
 				</div>
 			</div>
 
+			{{if not (remoteView .)}}
+			{{/* The candidate and the diff are this router's file; a remote view has neither. */}}
 			<nav class="page-tabs" data-tabs role="tablist">
 				<a href="?tab=config" data-tab="config" role="tab" aria-selected="{{if eq .Tab "config"}}true{{else}}false{{end}}">
 					{{template "icon-file"}}Candidate config
@@ -294,6 +333,8 @@
 					{{end}}
 				</div>
 			</section>
+			{{end}}
+			{{end}}
 			{{end}}
 		</div>
 	</div>

@@ -1,6 +1,9 @@
 (function () {
 	var changesIndicator = document.getElementById("changes-nav-indicator");
-	if (changesIndicator) {
+	// A remote page shows another router's state and /api/changes/status is refused
+	// while an instance is selected, so asking would only produce a 403.
+	var remoteView = document.body.getAttribute("data-remote") === "true";
+	if (changesIndicator && !remoteView) {
 		fetch("/api/changes/status", { headers: { "Accept": "application/json" } })
 			.then(function (response) { if (!response.ok) throw new Error("status"); return response.json(); })
 			.then(function (status) {

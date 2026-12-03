@@ -4,7 +4,7 @@
 	<title>birdy — apply history</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -17,19 +17,23 @@
 			<div class="page-header">
 				<div>
 					<h1>Apply history</h1>
-					<div class="page-sub">Every config birdy has applied, newest first. Open one to see it, diff it against what is running, or put it back.</div>
+					<div class="page-sub">{{if remoteView .}}Every config the selected instance has applied, newest first.{{else}}Every config birdy has applied, newest first. Open one to see it, diff it against what is running, or put it back.{{end}}</div>
 				</div>
 			</div>
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 			<div class="card">
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>When</th><th>Outcome</th><th class="num">Size</th><th>Hash</th><th>Note</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Versions}}
-						<tr class="row-link" data-href="/changes/history/{{.ID}}" tabindex="0">
+						{{/* The version viewer renders a stored config, which never leaves the router that applied it. */}}
+						<tr{{if not (remoteView $)}} class="row-link" data-href="/changes/history/{{.ID}}" tabindex="0"{{end}}>
 							<td>{{fmttime .CreatedAt}}<div class="rel text-muted" data-ts="{{isotime .CreatedAt}}" style="font-size:0.75rem"></div></td>
 							<td>{{versionBadge .Status}}</td>
 							<td class="num mono">{{comma .Size}}</td>
@@ -38,7 +42,7 @@
 						</tr>
 						{{else}}
 						<tr><td colspan="5" class="empty">
-							Nothing applied yet. When you apply a config from <a href="/changes">Changes</a>, it is recorded here.
+							{{if remoteView $}}Nothing has been applied on the selected instance yet.{{else}}Nothing applied yet. When you apply a config from <a href="/changes">Changes</a>, it is recorded here.{{end}}
 						</td></tr>
 						{{end}}
 					</tbody>
@@ -46,6 +50,7 @@
 				</div>
 				{{template "pager" .Pager}}
 			</div>
+			{{end}}
 		</div>
 	</div>
 </div>

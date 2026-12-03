@@ -1,7 +1,10 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"sort"
@@ -14,58 +17,65 @@ import (
 )
 
 type changesView struct {
-	Active   string
-	ReadOnly bool
-	Flash    string
+	remoteState
+
+	Active   string `json:"-"`
+	ReadOnly bool   `json:"-"`
+	Flash    string `json:"-"`
 
 	// Tab is which panel the page opens on: "config" or "diff".
-	Tab string
+	Tab string `json:"-"`
 
 	// Apply state. Ownership is birdy's relationship to the file on disk;
 	// Pending is a live armed reconfigure awaiting confirm.
-	Ownership      string // owned | absent | foreign | edited
-	Pending        bool
-	PendingSecs    int // seconds left before the auto-revert fires
-	PendingMessage string
-	InSync         bool // on-disk file already matches the candidate
-	ApplyTimeout   int  // the configured safety-timeout window, for the ready panel
+	Ownership      string `json:"ownership"` // owned | absent | foreign | edited
+	Pending        bool   `json:"pending"`
+	PendingSecs    int    `json:"pendingSecs"` // seconds left before the auto-revert fires
+	PendingMessage string `json:"pendingMessage"`
+	InSync         bool   `json:"inSync"` // on-disk file already matches the candidate
+	ApplyTimeout   int    `json:"applyTimeout"`
 	// LiveSessions is the current BGP session states, shown on a pending apply so
 	// the operator can see the effect before deciding to confirm.
-	LiveSessions []protoRow
+	LiveSessions []protoRow `json:"liveSessions"`
 	// Regressed names sessions that were established when the pending config was
 	// applied but are not established now — the signal to roll back.
-	Regressed []string
+	Regressed []string `json:"regressed"`
 
-	// Candidate is the config birdy would write, secrets masked.
-	Candidate string
-	// CandidateLines is the same text split for the numbered gutter, so an
-	// operator can find the line bird -p complained about.
-	CandidateLines []string
+	// Candidate is the config birdy would write, secrets masked. Its text stays
+	// off the wire; the token read carries the candidate's state.
+	Candidate      string   `json:"-"`
+	CandidateLines []string `json:"-"`
 	// RenderErr is set when the model cannot produce a valid config at all
 	// (no router id, no local ASN, a peer pointing at a mismatched set).
-	RenderErr string
+	RenderErr string `json:"renderErr"`
 
-	LivePath  string
-	LiveErr   string // why the running config could not be read
-	Hunks     []birdconf.Hunk
-	Added     int
-	Removed   int
-	Identical bool
+	LivePath  string          `json:"-"`
+	LiveErr   string          `json:"liveErr"` // why the running config could not be read
+	Hunks     []birdconf.Hunk `json:"-"`
+	Added     int             `json:"added"`
+	Removed   int             `json:"removed"`
+	Identical bool            `json:"identical"`
 	// Files is the same diff attributed to each rendered unit of the config, so a
 	// giant file becomes a browsable tree of per-section changes.
-	Files []birdconf.FileChange
+	Files []birdconf.FileChange `json:"-"`
 
-	Check    birdconf.CheckResult
-	Warnings []birdconf.Warning
+	Check    birdconf.CheckResult `json:"check"`
+	Warnings []birdconf.Warning   `json:"warnings"`
 
 	// WouldRemove are BGP sessions BIRD is running now that have no matching peer
 	// in birdy's model — applying the whole-file config would tear them down. The
 	// headline signal that the model does not yet match the router.
-	WouldRemove []protoRow
+	WouldRemove []protoRow `json:"wouldRemove"`
 
-	PeerCount   int
-	SetCount    int
-	PolicyCount int
+	PeerCount   int `json:"peerCount"`
+	SetCount    int `json:"setCount"`
+	PolicyCount int `json:"policyCount"`
+
+	// CandidateHash hashes the config birdy would write with the real passwords,
+	// and RunningHash the file on disk, so a reader on another router can see a
+	// divergence without either text leaving this one.
+	CandidateHash string `json:"candidateHash"`
+	RunningHash   string `json:"runningHash"`
 }
 
 // Dangers counts the lint findings that describe a session which will not do
@@ -213,12 +223,34 @@ func (s *Server) renderInput(mask bool) (birdconf.Input, string, error) {
 	return in, "", nil
 }
 
-func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
+// The page never falls back to this instance's candidate when the target cannot
+// answer.
+const remoteChangesFailure = "Could not read the remote change state: "
+
+var errRemoteChangesPayload = errors.New("the remote Birdy returned invalid change state")
+
+// A list may be null (the empty state), but a null fact would read as an answer:
+// pending=false says no apply waits, a null check leaves OK=false ("rejected").
+var changesPayload = payloadShape{
+	keys: []string{
+		"renderErr", "check", "warnings", "wouldRemove", "ownership", "inSync", "pending",
+		"pendingSecs", "liveSessions", "regressed", "peerCount", "setCount", "policyCount",
+		"candidateHash", "runningHash",
+	},
+	strict: []string{
+		"renderErr", "check", "ownership", "inSync", "pending", "pendingSecs", "regressed",
+		"peerCount", "setCount", "policyCount", "candidateHash", "runningHash",
+	},
+	rows: []string{"warnings", "wouldRemove", "liveSessions"},
+}
+
+// The page and the token read share this builder, so a central Birdy sees exactly
+// what the operator standing on this router sees.
+func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 	v := changesView{
 		Active:       "changes",
 		ReadOnly:     s.readOnly,
 		LivePath:     s.birdConfPath,
-		Flash:        s.flashMsg(w, r),
 		Tab:          tabParam(r, "config", "diff"),
 		ApplyTimeout: s.applyTimeout,
 	}
@@ -234,23 +266,20 @@ func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
 	}
 	settings, _, err := s.store.GetSettings()
 	if err != nil {
-		s.serverError(w, "get settings", err)
-		return
+		return changesView{}, fmt.Errorf("get settings: %w", err)
 	}
-	onDiskHash := s.fillApplyState(&v, settings.AppliedConfigHash)
+	v.RunningHash = s.fillApplyState(&v, settings.AppliedConfigHash)
 
 	// Everything bound for a browser has its secrets masked. Applying renders
 	// again, unmasked, straight to disk.
 	in, reason, err := s.renderInput(true)
 	if err != nil {
-		s.serverError(w, "build render input", err)
-		return
+		return changesView{}, fmt.Errorf("build render input: %w", err)
 	}
 	v.PeerCount, v.SetCount, v.PolicyCount = len(in.Peers), len(in.PrefixSets), len(in.Policies)
 	if reason != "" {
 		v.RenderErr = reason
-		render(w, s.log, "changes.html", v)
-		return
+		return v, nil
 	}
 
 	// Lint before rendering: a config that fails to render still has findings
@@ -264,8 +293,7 @@ func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
 	candidate, err := birdconf.Config(in)
 	if err != nil {
 		v.RenderErr = err.Error()
-		render(w, s.log, "changes.html", v)
-		return
+		return v, nil
 	}
 	v.Candidate = candidate
 	v.CandidateLines = strings.Split(strings.TrimSuffix(candidate, "\n"), "\n")
@@ -310,10 +338,74 @@ func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
 	unmasked := in
 	unmasked.MaskSecrets = false
 	if realCfg, rerr := birdconf.Config(unmasked); rerr == nil {
-		v.InSync = v.Ownership == "owned" && onDiskHash == hashBytes([]byte(realCfg))
+		v.CandidateHash = hashBytes([]byte(realCfg))
+		v.InSync = v.Ownership == "owned" && v.RunningHash == v.CandidateHash
 	}
+	return v, nil
+}
 
+func (s *Server) selectedChangesView(r *http.Request) (changesView, error) {
+	id := selectedInstanceID(r)
+	if id == 0 {
+		return s.buildChangesView(r)
+	}
+	v := changesView{Active: "changes", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteChanges(r, id, &v); err != nil {
+		v.RemoteErr = remoteChangesFailure + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) remoteChanges(r *http.Request, id int64, v *changesView) error {
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil {
+		s.log.Error("could not resolve the selected instance", "instance", id, "error", err)
+	}
+	if err != nil || !ok {
+		return errRemoteInstanceGone
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	body, err := s.remote(instance.BaseURL, instance.Token).FetchChanges(ctx)
+	if err != nil {
+		return err
+	}
+	if err := checkPayload(body, changesPayload); err != nil {
+		s.log.Error("incomplete remote change state", "instance", id, "error", err)
+		return errRemoteChangesPayload
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		s.log.Error("invalid remote change state", "instance", id, "error", err)
+		return errRemoteChangesPayload
+	}
+	return nil
+}
+
+func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedChangesView(r)
+	if err != nil {
+		s.serverError(w, "read the changes page", err)
+		return
+	}
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
 	render(w, s.log, "changes.html", v)
+}
+
+// The candidate text itself stays here: unmasked it holds real session passwords,
+// and it needs its own masking path before it may travel.
+func (s *Server) apiChanges(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedChangesView(r)
+	if err != nil {
+		s.serverError(w, "read the change state", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 // fillApplyState populates the apply panel: who owns the file on disk, and

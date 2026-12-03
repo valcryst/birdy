@@ -324,11 +324,31 @@ func (c Client) FetchRPKI(ctx context.Context, offset, limit int) ([]byte, error
 	return c.getJSON(ctx, "/api/rpki?"+q.Encode(), maxRPKIBytes, "RPKI state")
 }
 
-// FetchBMP reads the target's BMP state (GET /api/bmp): the stations and the
-// live state of the protocols BIRD runs for them. A target that does not know
-// the path returns ErrNotOffered, as every other federated read does.
+// FetchBMP returns ErrNotOffered when the target does not know /api/bmp.
 func (c Client) FetchBMP(ctx context.Context) ([]byte, error) {
 	return c.getJSON(ctx, "/api/bmp", maxBMPBytes, "BMP state")
+}
+
+// maxChangeStateBytes and maxHistoryBytes stay at 1 MiB: the history carries table
+// rows only, because a stored config stays on the router that applied it.
+const (
+	maxChangeStateBytes = 1 << 20
+	maxHistoryBytes     = 1 << 20
+)
+
+// FetchChanges leaves the candidate config text out on purpose: it needs its own
+// masking and download path before it may travel.
+func (c Client) FetchChanges(ctx context.Context) ([]byte, error) {
+	return c.getJSON(ctx, "/api/changes", maxChangeStateBytes, "change state")
+}
+
+// FetchConfigHistory carries rows only; the pager is built here so that no link
+// the target wrote reaches a page.
+func (c Client) FetchConfigHistory(ctx context.Context, offset, limit int) ([]byte, error) {
+	q := url.Values{}
+	q.Set("offset", strconv.Itoa(offset))
+	q.Set("limit", strconv.Itoa(limit))
+	return c.getJSON(ctx, "/api/changes/history?"+q.Encode(), maxHistoryBytes, "apply history")
 }
 
 // getJSON performs one bounded, token-authenticated GET and returns the body
