@@ -1,6 +1,9 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -25,48 +28,53 @@ func isROATable(name string) bool {
 }
 
 type rpkiView struct {
-	Active   string
-	ReadOnly bool
-	Servers  []store.RPKIServer
-	// ServerPager pages the RTR list; InvalidsPager (below) pages the dry run.
-	ServerPager Pager
+	remoteState
+
+	Active   string             `json:"-"`
+	ReadOnly bool               `json:"-"`
+	Servers  []store.RPKIServer `json:"servers"`
 	// Live indexes the running BIRD protocols so an RTR session's state shows
 	// up here once a config carrying it has been applied.
-	Live map[string]protoRow
+	Live map[string]protoRow `json:"live"`
 	// Feeds is what each running RTR session says about its data, by name.
-	Feeds map[string]rpkiFeedRow
+	Feeds map[string]rpkiFeedRow `json:"feeds"`
 
 	// Policies is every import policy and what it does about RPKI — including the
 	// ones doing nothing, because "which of my policies is not validating, and who
 	// does it carry?" is the question this page should answer. HasLogging gates the
 	// dry-run panel: only a log-only policy tags invalids for it to count.
-	Policies   []rpkiPolicyRow
-	HasLogging bool
-	Flash      string
+	Policies   []rpkiPolicyRow `json:"policies"`
+	HasLogging bool            `json:"hasLogging"`
 
 	// Invalids are the routes BIRD is currently tagging RPKI-invalid in log-only
 	// mode — exactly what a policy would drop if switched to reject. Populated
 	// only when a policy is in log-only mode (that is what tags them).
-	Invalids    []birdc.RouteEntry
-	InvalidsErr string
+	Invalids    []birdc.RouteEntry `json:"invalids"`
+	InvalidsErr string             `json:"invalidsErr,omitempty"`
 	// InvalidTotal is how many routes carry the tag, across every routing table —
 	// the number the dry run exists to produce. BIRD counts them itself, so asking
 	// costs one command, not a walk of the whole RIB across the socket.
 	// InvalidByTable breaks it down (master4 / master6), because "600 of them are
 	// v6" is the next thing you want to know.
-	InvalidTotal   int
-	InvalidByTable []birdc.RouteCountEntry
-	// Pager pages the listing, using the real total for its page numbers.
-	Pager Pager
+	InvalidTotal   int                     `json:"invalidTotal"`
+	InvalidByTable []birdc.RouteCountEntry `json:"invalidByTable"`
+	// InvalidsHasMore travels so the reading side rebuilds the pager; a pager
+	// built here would carry this router's own links.
+	InvalidsHasMore bool `json:"invalidsHasMore"`
+
+	// ServerPager pages the RTR list; Pager pages the dry run.
+	ServerPager Pager  `json:"-"`
+	Pager       Pager  `json:"-"`
+	Flash       string `json:"-"`
 }
 
 // rpkiPolicyRow is one import policy on the "which policies validate" table: what
 // it does about RPKI, and — the part a list of names could never tell you — which
 // peers ride on it. That is the blast radius of switching it to reject.
 type rpkiPolicyRow struct {
-	Name  string
-	ROV   string // off | log | reject
-	Peers []string
+	Name  string   `json:"name"`
+	ROV   string   `json:"rov"` // off | log | reject
+	Peers []string `json:"peers"`
 }
 
 func (r rpkiPolicyRow) Validates() bool { return r.ROV == store.ROVLog || r.ROV == store.ROVReject }
@@ -77,15 +85,16 @@ func (r rpkiPolicyRow) Validates() bool { return r.ROV == store.ROVLog || r.ROV 
 // the same cache; the age alone does not say "stale", because a healthy cache can
 // go hours without a new serial.
 type rpkiFeedRow struct {
-	Live         bool
-	Status       string
-	Established  bool
-	Version      int
-	HasSession   bool
-	SessionID    int64
-	Serial       int64
-	ROAs4, ROAs6 int
-	SerialAge    string
+	Live        bool   `json:"live"`
+	Status      string `json:"status"`
+	Established bool   `json:"established"`
+	Version     int    `json:"version"`
+	HasSession  bool   `json:"hasSession"`
+	SessionID   int64  `json:"sessionId"`
+	Serial      int64  `json:"serial"`
+	ROAs4       int    `json:"roas4"`
+	ROAs6       int    `json:"roas6"`
+	SerialAge   string `json:"serialAge"`
 }
 
 func feedRows(feeds map[string]poller.RPKIFeed, now time.Time) map[string]rpkiFeedRow {
@@ -127,22 +136,43 @@ type rpkiFormView struct {
 	StoredName string
 }
 
-func (s *Server) handleRPKIPage(w http.ResponseWriter, r *http.Request) {
+// rpkiInvalidPage fixes the dry run's page size here so the page asked of the
+// target matches the pager drawn from its answer.
+func rpkiInvalidPage(r *http.Request) (offset, limit int) {
+	offset, limit = parsePageParams(r)
+	if limit == defaultPageSize {
+		limit = rpkiInvalidLimit
+	}
+	return offset, limit
+}
+
+// rpkiDryRunFailedOnWire replaces the target's dry-run error in every answer that
+// travels: BIRD's sentence can quote the control socket on the target's host.
+const rpkiDryRunFailedOnWire = "the router did not answer the dry-run query; run it on that router to see why."
+
+const remoteRPKIFailure = "Could not read the remote RPKI state: "
+
+var errRemoteRPKIPayload = errors.New("the remote Birdy returned invalid RPKI state")
+
+// A list may be null (the empty state); a null element would draw a server,
+// policy or route the target never named, a null dry-run fact as "nothing to drop".
+var rpkiPayload = payloadShape{
+	keys:   []string{"servers", "live", "feeds", "policies", "hasLogging", "invalids", "invalidTotal", "invalidByTable", "invalidsHasMore"},
+	strict: []string{"hasLogging", "invalidTotal", "invalidsHasMore"},
+	rows:   []string{"servers", "policies", "invalids", "invalidByTable"},
+}
+
+func (s *Server) buildRPKIView(r *http.Request) (rpkiView, error) {
 	servers, err := s.store.ListRPKIServers()
 	if err != nil {
-		s.serverError(w, "list RPKI servers", err)
-		return
+		return rpkiView{}, fmt.Errorf("list RPKI servers: %w", err)
 	}
 	policies, err := s.store.ListPolicies()
 	if err != nil {
-		s.serverError(w, "list policies", err)
-		return
+		return rpkiView{}, fmt.Errorf("list policies: %w", err)
 	}
-	sOff, sLimit := parsePageParamsNamed(r, "soffset")
-	serverPage := pageSlice(servers, sOff, sLimit)
-	v := rpkiView{Active: "rpki", ReadOnly: s.readOnly, Servers: serverPage,
-		ServerPager: pagerForNamed(r, "soffset", sOff, sLimit, len(serverPage), len(servers)),
-		Live:        s.liveStates(), Feeds: feedRows(s.poller.RPKIFeeds(), time.Now()), Flash: s.flashMsg(w, r)}
+	v := rpkiView{Active: "rpki", ReadOnly: s.readOnly, Servers: servers,
+		Live: s.liveStates(), Feeds: feedRows(s.poller.RPKIFeeds(), time.Now())}
 	// Which peers ride on each import policy. A policy that validates nothing but
 	// carries every session is a very different thing from one nobody uses, and the
 	// old list of names could not tell them apart.
@@ -192,10 +222,7 @@ func (s *Server) handleRPKIPage(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 
-			offset, limit := parsePageParams(r)
-			if limit == defaultPageSize {
-				limit = rpkiInvalidLimit
-			}
+			offset, limit := rpkiInvalidPage(r)
 			page, err := s.client.RoutesRPKIInvalidPage(r.Context(), asn, offset, limit)
 			if err != nil {
 				v.InvalidsErr = err.Error()
@@ -203,12 +230,87 @@ func (s *Server) handleRPKIPage(w http.ResponseWriter, r *http.Request) {
 				for _, tbl := range page.Tables {
 					v.Invalids = append(v.Invalids, tbl.Routes...)
 				}
+				v.InvalidsHasMore = page.HasMore
 				v.Pager = newPager(r, offset, limit, len(v.Invalids), v.InvalidTotal, page.HasMore)
 			}
 		}
 	}
+	return v, nil
+}
 
+func (s *Server) selectedRPKIView(r *http.Request) (rpkiView, error) {
+	id := selectedInstanceID(r)
+	if id == 0 {
+		return s.buildRPKIView(r)
+	}
+	v := rpkiView{Active: "rpki", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteRPKI(r, id, &v); err != nil {
+		v.RemoteErr = remoteRPKIFailure + err.Error()
+	}
+	return v, nil
+}
+
+// remoteRPKI asks for the page the browser requested, because only the target can
+// read its BIRD; the pager is built here from the total the answer reported.
+func (s *Server) remoteRPKI(r *http.Request, id int64, v *rpkiView) error {
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil {
+		s.log.Error("could not resolve the selected instance", "instance", id, "error", err)
+	}
+	if err != nil || !ok {
+		return errRemoteInstanceGone
+	}
+	offset, limit := rpkiInvalidPage(r)
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	body, err := s.remote(instance.BaseURL, instance.Token).FetchRPKI(ctx, offset, limit)
+	if err != nil {
+		return err
+	}
+	if err := checkPayload(body, rpkiPayload); err != nil {
+		s.log.Error("incomplete remote RPKI payload", "instance", id, "error", err)
+		return errRemoteRPKIPayload
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		s.log.Error("invalid remote RPKI payload", "instance", id, "error", err)
+		return errRemoteRPKIPayload
+	}
+	v.Pager = newPager(r, offset, limit, len(v.Invalids), v.InvalidTotal, v.InvalidsHasMore)
+	return nil
+}
+
+func (s *Server) handleRPKIPage(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedRPKIView(r)
+	if err != nil {
+		s.serverError(w, "read the RPKI page", err)
+		return
+	}
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	offset, limit := parsePageParamsNamed(r, "soffset")
+	page := pageSlice(v.Servers, offset, limit)
+	v.ServerPager = pagerForNamed(r, "soffset", offset, limit, len(page), len(v.Servers))
+	v.Servers = page
 	render(w, s.log, "rpki.html", v)
+}
+
+// A dry-run failure is replaced here, not in the builder: this is the only surface
+// that leaves the router, and BIRD's sentence quotes a socket path on this host.
+func (s *Server) apiRPKI(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedRPKIView(r)
+	if err != nil {
+		s.serverError(w, "read the RPKI state", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	if v.InvalidsErr != "" {
+		v.InvalidsErr = rpkiDryRunFailedOnWire
+	}
+	writeJSON(w, v)
 }
 
 func (s *Server) handleRPKINew(w http.ResponseWriter, r *http.Request) {

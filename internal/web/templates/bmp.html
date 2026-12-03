@@ -4,7 +4,7 @@
 	<title>birdy — BMP</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -43,22 +43,25 @@
 				</div>
 			</div>
 
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-activity"}}Stations</span>
-					<a class="btn btn-success" href="/bmp/new">{{template "icon-plus"}}Add station</a>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/bmp/new">{{template "icon-plus"}}Add station</a>{{end}}
 				</div>
 				<p class="card-intro">
 					Where BIRD sends the monitoring stream. Each row is one <span class="mono">protocol bmp</span> instance.
 				</p>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Station</th><th>RIB views</th><th>Enabled</th><th>In BIRD</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Station</th><th>RIB views</th><th>Enabled</th><th>In BIRD</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Stations}}
 						<tr>
 							<td class="mono">
-								<a href="/bmp/{{.Name}}/edit">{{.Name}}</a>
+								{{if remoteView $}}{{.Name}}{{else}}<a href="/bmp/{{.Name}}/edit">{{.Name}}</a>{{end}}
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
 							<td class="mono">{{.Address}}<span class="text-muted">:{{.Port}}</span></td>
@@ -74,16 +77,16 @@
 								{{else if not .Enabled}}<span class="text-muted" title="A disabled station is not rendered into the config at all.">not rendered</span>
 								{{else}}<span class="badge badge-warning" title="It is in the candidate config, but birdy has not applied one.">not applied</span>{{end}}
 							</td>
-							<td class="row-actions">
+							{{if not (remoteView $)}}<td class="row-actions">
 								<a class="icon-action a-primary" href="/bmp/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
 								<form method="post" action="/bmp/{{.Name}}/delete" data-confirm="Delete BMP station {{.Name}}?">
 									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
 								</form>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="6" class="empty">
-							No BMP station. <a href="/bmp/new">Add one</a> to start streaming session data to a collector.
+						<tr><td colspan="{{if remoteView .}}5{{else}}6{{end}}" class="empty">
+							No BMP station.{{if not (remoteView .)}} <a href="/bmp/new">Add one</a> to start streaming session data to a collector.{{end}}
 						</td></tr>
 						{{end}}
 					</tbody>
@@ -93,10 +96,11 @@
 				<div class="card-body preview-note">
 					<strong>In BIRD</strong> shows what the router is actually running, read from its control socket.
 					birdy is read-only and has never written <span class="mono">/etc/bird/bird.conf</span>, so an enabled station
-					reads <span class="badge badge-warning">not applied</span> until the config from <a href="/changes">Changes</a>
-					is on the router.
+					reads <span class="badge badge-warning">not applied</span> until the config from
+					{{if remoteLink . "/changes"}}<a href="/changes">Changes</a>{{else}}Changes{{end}} is on the router.
 				</div>
 			</div>
+			{{end}}
 		</div>
 	</div>
 </div>

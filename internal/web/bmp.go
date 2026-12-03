@@ -1,21 +1,116 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/floreabogdan/birdy/internal/store"
 )
 
+// bmpView is the template data for GET /bmp and the JSON body of GET /api/bmp.
+// The station list travels whole; the pager stays out because its links belong
+// to the instance that renders them.
 type bmpView struct {
-	Active   string
-	ReadOnly bool
-	Stations []store.BMPStation
+	remoteState
+
+	Active   string             `json:"-"`
+	ReadOnly bool               `json:"-"`
+	Stations []store.BMPStation `json:"stations"`
 	// Live indexes the running BIRD protocols so a station's session state shows
 	// up once a config carrying it has been applied.
-	Live  map[string]protoRow
-	Pager Pager
-	Flash string
+	Live  map[string]protoRow `json:"live"`
+	Pager Pager               `json:"-"`
+	Flash string              `json:"-"`
+}
+
+const remoteBMPFailure = "Could not read the remote BMP state: "
+
+var errRemoteBMPPayload = errors.New("the remote Birdy returned invalid BMP state")
+
+// A station list may be null (the empty state); a null element would draw a
+// station the target never named.
+var bmpPayload = payloadShape{
+	keys: []string{"stations", "live"},
+	rows: []string{"stations"},
+}
+
+func (s *Server) buildBMPView() (bmpView, error) {
+	stations, err := s.store.ListBMPStations()
+	if err != nil {
+		return bmpView{}, fmt.Errorf("list BMP stations: %w", err)
+	}
+	return bmpView{Active: "bmp", ReadOnly: s.readOnly, Stations: stations, Live: s.liveStates()}, nil
+}
+
+func (s *Server) selectedBMPView(r *http.Request) (bmpView, error) {
+	id := selectedInstanceID(r)
+	if id == 0 {
+		return s.buildBMPView()
+	}
+	v := bmpView{Active: "bmp", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	if err := s.remoteBMP(r, id, &v); err != nil {
+		v.RemoteErr = remoteBMPFailure + err.Error()
+	}
+	return v, nil
+}
+
+func (s *Server) remoteBMP(r *http.Request, id int64, v *bmpView) error {
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil {
+		s.log.Error("could not resolve the selected instance", "instance", id, "error", err)
+	}
+	if err != nil || !ok {
+		return errRemoteInstanceGone
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	body, err := s.remote(instance.BaseURL, instance.Token).FetchBMP(ctx)
+	if err != nil {
+		return err
+	}
+	if err := checkPayload(body, bmpPayload); err != nil {
+		s.log.Error("incomplete remote BMP payload", "instance", id, "error", err)
+		return errRemoteBMPPayload
+	}
+	if err := json.Unmarshal(body, v); err != nil {
+		s.log.Error("invalid remote BMP payload", "instance", id, "error", err)
+		return errRemoteBMPPayload
+	}
+	return nil
+}
+
+func (s *Server) handleBMPPage(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedBMPView(r)
+	if err != nil {
+		s.serverError(w, "read the BMP page", err)
+		return
+	}
+	if !v.Remote {
+		v.Flash = s.flashMsg(w, r)
+	}
+	offset, limit := parsePageParams(r)
+	page := pageSlice(v.Stations, offset, limit)
+	v.Pager = pagerFor(r, offset, limit, len(page), len(v.Stations))
+	v.Stations = page
+	render(w, s.log, "bmp.html", v)
+}
+
+func (s *Server) apiBMP(w http.ResponseWriter, r *http.Request) {
+	v, err := s.selectedBMPView(r)
+	if err != nil {
+		s.serverError(w, "read the BMP state", err)
+		return
+	}
+	if v.RemoteErr != "" {
+		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
+		return
+	}
+	writeJSON(w, v)
 }
 
 type bmpFormView struct {
@@ -27,21 +122,6 @@ type bmpFormView struct {
 	// StoredName is the name the station is saved under. A form re-rendered
 	// after a failed rename posts back to it, not to the name the operator typed.
 	StoredName string
-}
-
-func (s *Server) handleBMPPage(w http.ResponseWriter, r *http.Request) {
-	stations, err := s.store.ListBMPStations()
-	if err != nil {
-		s.serverError(w, "list BMP stations", err)
-		return
-	}
-	offset, limit := parsePageParams(r)
-	page := pageSlice(stations, offset, limit)
-	render(w, s.log, "bmp.html", bmpView{
-		Active: "bmp", ReadOnly: s.readOnly, Stations: page,
-		Live: s.liveStates(), Pager: pagerFor(r, offset, limit, len(page), len(stations)),
-		Flash: s.flashMsg(w, r),
-	})
 }
 
 func (s *Server) handleBMPNew(w http.ResponseWriter, r *http.Request) {

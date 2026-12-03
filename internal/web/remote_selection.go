@@ -20,6 +20,8 @@ func remotePagePatterns() []string {
 	patterns := []string{
 		"GET /{$}",
 		"GET /lg",
+		"GET /rpki",
+		"GET /bmp",
 		"GET /timeline",
 		"GET /peers",
 		"GET /peers/{name}",
@@ -27,6 +29,8 @@ func remotePagePatterns() []string {
 		"GET /sessions/{name}",
 		"GET /api/dashboard",
 		"GET /api/events",
+		"GET /api/rpki",
+		"GET /api/bmp",
 		"GET /api/peers/{name}",
 		"GET /api/peers/{name}/routes",
 		"GET /export/sessions",

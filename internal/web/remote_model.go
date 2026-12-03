@@ -12,73 +12,50 @@ import (
 	"github.com/floreabogdan/birdy/internal/federation"
 )
 
-// Sentences a model page shows when the selected instance cannot answer. They
-// are values rather than inline strings so the page and the JSON read of the
-// same collection cannot describe the same failure twice.
 var (
-	// errRemoteInstanceGone: the instance cookie names a router that is no longer
-	// in the list, or the lookup itself failed. Either way there is nothing to
-	// read here.
 	errRemoteInstanceGone = errors.New("the selected Birdy instance no longer exists")
-	// errRemoteModelPayload: a 200 whose body is not the collection's view. The
-	// decoder's own message stays out: it quotes payload bytes.
 	errRemoteModelPayload = errors.New("the remote Birdy returned invalid model data")
 )
 
-// remoteState is the part of a page view that exists only when a central Birdy
-// renders another router's data. Both fields stay out of the JSON: the JSON is
-// the federation contract, and a token holder reads the model, not this
-// instance's view of some third router.
+// remoteState is set only when a central Birdy renders another router's data.
+// Both fields carry json:"-": the wire carries the model, not a view of a third router.
 type remoteState struct {
 	Remote    bool   `json:"-"`
 	RemoteErr string `json:"-"`
 }
 
-// IsRemote lets isRemoteView recognise every view that embeds remoteState
-// without naming its concrete type.
+// IsRemote makes isRemoteView work for any view embedding remoteState, without a
+// case per type.
 func (r remoteState) IsRemote() bool { return r.Remote }
 
-// modelCollection is one collection the model pages render: everything this
-// instance has to agree on about it. name is the federation client's collection
-// key and the key of the JSON contract, page is the browser route that renders
-// it. One row per collection is what keeps the page, the guard, the host
-// exemption, the token route and the payload check from drifting apart.
+// payloadShape is what an answer must carry: keys may hold null or [] (an empty
+// collection is data), rows only objects (a null element would draw a row the
+// target never named).
+type payloadShape struct {
+	keys   []string
+	strict []string
+	rows   []string
+}
+
+// modelCollection is one row per collection so the page, the guard, the host
+// exemption, the token route and the payload check cannot drift apart.
 type modelCollection struct {
 	name string
 	page string
-	// keys are the fields a collection's answer has to carry. A proxy, an older
-	// target or a newer one that renamed a field can answer 200 with
-	// application/json and a body that is not the collection; decoding that into
-	// the view succeeds and leaves an empty list, which would render as "no
-	// policies" and relay as empty data. Requiring the keys turns an incomplete
-	// envelope into a refusal. The value behind a required key may be null or []:
-	// an empty collection is data, not a broken answer.
-	keys []string
-	// strict lists the required keys whose value must not be null. A null decodes
-	// into the view's zero value, so the page would state something the target
-	// never said: bgpq4 would read false for a target that never answered, and the
-	// page would describe a router with IRR expansion as having none.
-	strict []string
-	// rows lists the required keys that hold a list of objects. A null element
-	// decodes into the element type's zero value, so {"routes":[null]} would draw
-	// and relay a route the target never named: a row with no prefix, no action
-	// and no next hop. Null or [] for the list itself stays data, as everywhere
-	// else; only an element has to be an object.
-	rows []string
+	payloadShape
 }
 
 var modelCollections = [...]modelCollection{
-	{name: "policies", page: "/policies", keys: []string{"imports", "exports", "inUse", "templateUse", "setNames"}, rows: []string{"imports", "exports"}},
-	{name: "prefix-sets", page: "/library/prefix-sets", keys: []string{"sets", "inUse"}, rows: []string{"sets"}},
-	{name: "as-sets", page: "/library/as-sets", keys: []string{"sets", "inUse", "bgpq4"}, strict: []string{"bgpq4"}, rows: []string{"sets"}},
-	{name: "communities", page: "/library/communities", keys: []string{"defs"}, rows: []string{"defs"}},
-	{name: "static-routes", page: "/library/static-routes", keys: []string{"routes"}, rows: []string{"routes"}},
-	{name: "peer-templates", page: "/peers/templates", keys: []string{"templates", "usage"}, rows: []string{"templates"}},
+	{name: "policies", page: "/policies", payloadShape: payloadShape{keys: []string{"imports", "exports", "inUse", "templateUse", "setNames"}, rows: []string{"imports", "exports"}}},
+	{name: "prefix-sets", page: "/library/prefix-sets", payloadShape: payloadShape{keys: []string{"sets", "inUse"}, rows: []string{"sets"}}},
+	{name: "as-sets", page: "/library/as-sets", payloadShape: payloadShape{keys: []string{"sets", "inUse", "bgpq4"}, strict: []string{"bgpq4"}, rows: []string{"sets"}}},
+	{name: "communities", page: "/library/communities", payloadShape: payloadShape{keys: []string{"defs"}, rows: []string{"defs"}}},
+	{name: "static-routes", page: "/library/static-routes", payloadShape: payloadShape{keys: []string{"routes"}, rows: []string{"routes"}}},
+	{name: "peer-templates", page: "/peers/templates", payloadShape: payloadShape{keys: []string{"templates", "usage"}, rows: []string{"templates"}}},
 }
 
-// modelCollectionFor returns the table row for one collection name. Everything
-// that names a collection goes through it, so a name the table does not carry
-// cannot reach the guard, the host exemption or the payload check.
+// Every collection-name lookup goes through the table, so a name it does not
+// carry cannot reach the guard, the host exemption or the payload check.
 func modelCollectionFor(name string) (modelCollection, bool) {
 	for _, c := range modelCollections {
 		if c.name == name {
@@ -111,11 +88,11 @@ func modelCollectionAt(pattern string) (modelCollection, bool) {
 	return modelCollection{}, false
 }
 
-// checkModelPayload reports whether body is the envelope of one collection. It is
-// a separate decode from the one into the view because json.Unmarshal has no
-// notion of a required field: null, {} and any unrelated object all unmarshal
-// cleanly into whatever struct they are given.
-func checkModelPayload(body []byte, shape modelCollection) error {
+// checkPayload is a separate decode because json.Unmarshal has no notion of a
+// required field: null, {} and an unrelated object all unmarshal cleanly. The
+// fixed sentence callers answer with keeps the decoder's message out, since it
+// quotes payload bytes.
+func checkPayload(body []byte, shape payloadShape) error {
 	var envelope map[string]json.RawMessage
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return fmt.Errorf("decode the envelope: %w", err)
@@ -175,7 +152,7 @@ func (s *Server) remoteModelView(r *http.Request, collection string, v any) erro
 	if err != nil {
 		return err
 	}
-	if err := checkModelPayload(body, shape); err != nil {
+	if err := checkPayload(body, shape.payloadShape); err != nil {
 		s.log.Error("incomplete remote model payload", "collection", collection, "instance", id, "error", err)
 		return errRemoteModelPayload
 	}

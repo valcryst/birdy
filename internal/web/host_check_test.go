@@ -290,6 +290,49 @@ func TestHostCheckLetsLookingGlassTokenReadsThrough(t *testing.T) {
 	}
 }
 
+func TestHostCheckLetsProtectTokenReadsThrough(t *testing.T) {
+	env := newTestEnv(t, false)
+	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
+		t.Fatal(err)
+	}
+	get := func(path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "birdy-sr3:8080"
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if fetchSite != "" {
+			req.Header.Set("Sec-Fetch-Site", fetchSite)
+		}
+		if withCookie {
+			req.AddCookie(env.cookie)
+		}
+		rec := httptest.NewRecorder()
+		env.srv.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, path := range []string{"/api/rpki", "/api/bmp"} {
+		if rec := get(path, "remote-secret", "", false); rec.Code != http.StatusOK {
+			t.Errorf("token read of %s by an unlisted name: %d %s", path, rec.Code, rec.Body)
+		}
+		if rec := get(path, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
+			t.Errorf("a browser token read of %s by an unlisted name: %d, want 403", path, rec.Code)
+		}
+		if rec := get(path, "", "", true); rec.Code != http.StatusForbidden {
+			t.Errorf("a session read of %s by an unlisted name: %d, want 403", path, rec.Code)
+		}
+		if rec := get(path, "guess", "", true); rec.Code != http.StatusUnauthorized {
+			t.Errorf("a wrong token for %s by name: %d, want 401", path, rec.Code)
+		}
+	}
+	for _, neighbour := range []string{"/api/rpki/extra", "/api/rpkix", "/api/bmp/extra", "/api/bmpx"} {
+		if rec := get(neighbour, "remote-secret", "", false); rec.Code != http.StatusForbidden {
+			t.Errorf("%s by an unlisted name: %d, want 403", neighbour, rec.Code)
+		}
+	}
+}
+
 // Prometheus scrapes by name and sends no Fetch Metadata; a browser always sends
 // it, and page script cannot strip it. So /metrics keeps working for scrapers by
 // any name while a rebound page cannot read it.

@@ -97,6 +97,24 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 				`{"Name":"master6","Routes":[{"Network":"2001:db8::/32","Type":"unicast","Protocol":"remote_v4","Since":"2026-07-09","Primary":true,"Preference":100,"ASPath":"64496 64500","NextHop":"via 2001:db8::1 on eno1",`+
 				`"Comms":[{"Text":"(65535, 65281)","Name":"NO_EXPORT","Kind":"wellknown"}]}]}]}`,
 				q.Get("type"), q.Get("target"), q.Get("all") == "1", offset, limit)
+		case "/api/rpki":
+			fmt.Fprint(w, `{"servers":[`+
+				`{"ID":1,"Name":"remote_rtr_off","Description":"Cold standby","Host":"192.0.2.53","Port":3323,"Enabled":false,"Refresh":900,"Retry":90,"Expire":172800},`+
+				`{"ID":2,"Name":"remote_rtr_on","Description":"Validator","Host":"192.0.2.54","Port":3323,"Enabled":true,"Refresh":900,"Retry":90,"Expire":172800,"MaxVersion":1}],`+
+				`"live":{"remote_rtr_on":{"name":"remote_rtr_on","proto":"RPKI","table":"---","state":"up","since":"2026-11-12","info":"Established","up":true}},`+
+				`"feeds":{"remote_rtr_on":{"live":true,"status":"Established","established":true,"version":2,"hasSession":true,"sessionId":25012,"serial":41,"roas4":795569,"roas6":237784,"serialAge":"3h 10m"}},`+
+				`"policies":[{"name":"REMOTE_IMPORT","rov":"log","peers":["remote_v4"]},{"name":"REMOTE_UNCHECKED","rov":"off","peers":[]}],`+
+				`"hasLogging":true,`+
+				`"invalids":[{"Network":"203.0.113.0/24","Type":"unicast","Protocol":"remote_v4","ASPath":"64496 64500"},`+
+				`{"Network":"2001:db8:dead::/48","Type":"unicast","Protocol":"remote_v4","ASPath":"64496 64501"}],`+
+				`"invalidTotal":2,`+
+				`"invalidByTable":[{"Table":"master4","Routes":1},{"Table":"master6","Routes":1}],`+
+				`"invalidsHasMore":false}`)
+		case "/api/bmp":
+			fmt.Fprint(w, `{"stations":[`+
+				`{"ID":1,"Name":"remote_bmp_off","Description":"Cold standby","Address":"192.0.2.60","Port":1790,"Enabled":false},`+
+				`{"ID":2,"Name":"remote_bmp_on","Description":"Collector","Address":"192.0.2.61","Port":1790,"Enabled":true,"PrePolicy":true,"PostPolicy":true,"TxBufferLimit":64}],`+
+				`"live":{"remote_bmp_on":{"name":"remote_bmp_on","proto":"BMP","table":"---","state":"up","since":"2026-11-12","info":"Established","up":true}}}`)
 		default:
 			t.Errorf("unexpected remote path: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -192,7 +210,7 @@ var localOnlyMarkers = []string{
 	localOnlyPolicy, localOnlyPrefixSet, localOnlyASSet, localOnlyCommunity, localOnlyRoute, localOnlyTemplate,
 	`href="/lg?tab=diag"`,
 	`href="/changes"`, `href="/settings"`, `href="/instances"`, `href="/updates"`,
-	`href="/rpki"`, `href="/bmp"`, `href="/profile"`,
+	`href="/rpki/new"`, `href="/bmp/new"`, `href="/profile"`,
 	`href="/peers/new"`, `href="/peers/seed"`,
 }
 
@@ -230,6 +248,8 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 	cases := map[string]pageCase{
 		"GET /{$}":                      {path: "/", status: http.StatusOK, contains: []string{"remote_v4"}, menu: true},
 		"GET /lg":                       {path: "/lg?type=protocol&target=remote_v4&all=1", status: http.StatusOK, contains: []string{"203.0.113.0/24", "2001:db8::/32", "BLACKHOLE", "remote_v4"}, absent: lookingGlassAbsentMarkers, menu: true},
+		"GET /rpki":                     {path: "/rpki", status: http.StatusOK, contains: []string{"remote_rtr_on", "remote_rtr_off", "795,569", "237,784", "RTR v2", "REMOTE_IMPORT", "log only", "203.0.113.0/24", "2 would be dropped"}, menu: true},
+		"GET /bmp":                      {path: "/bmp", status: http.StatusOK, contains: []string{"remote_bmp_on", "remote_bmp_off", "192.0.2.61", "pre-policy", "post-policy", "Established"}, menu: true},
 		"GET /timeline":                 {path: "/timeline", status: http.StatusOK, contains: []string{"remote event"}, menu: true},
 		"GET /peers":                    {path: "/peers", status: http.StatusOK, contains: []string{"remote_v4", "<td>&mdash;</td><td>&mdash;</td>", "<td>0</td><td>0</td>"}, menu: true},
 		"GET /peers/{name}":             {path: "/peers/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}, menu: true},
@@ -239,6 +259,8 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 		"GET /api/events":               {path: "/api/events", status: http.StatusOK, contains: []string{"remote event"}},
 		"GET /api/peers/{name}":         {path: "/api/peers/remote_v4", status: http.StatusOK, contains: []string{`"BGPState":"Established"`}},
 		"GET /api/peers/{name}/routes":  {path: "/api/peers/remote_v4/routes", status: http.StatusOK, contains: []string{`"192.0.2.0/24"`}},
+		"GET /api/rpki":                 {path: "/api/rpki", status: http.StatusOK, contains: []string{`"remote_rtr_on"`, `"invalidsHasMore":false`, `"invalidTotal":2`}},
+		"GET /api/bmp":                  {path: "/api/bmp", status: http.StatusOK, contains: []string{`"remote_bmp_on"`, `"stations"`}},
 		"GET /policies":                 {path: "/policies", status: http.StatusOK, contains: []string{"remote_in", "remote_out", "only REMOTE_POLICY_SET"}, menu: true},
 		"GET /library/prefix-sets":      {path: "/library/prefix-sets", status: http.StatusOK, contains: []string{"REMOTE_PREFIXES", "2 policies"}, menu: true},
 		"GET /library/as-sets":          {path: "/library/as-sets", status: http.StatusOK, contains: []string{"AS_REMOTE", "AS-REMOTE"}, menu: true},
@@ -500,7 +522,7 @@ func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
 	}
 	for _, path := range []string{"/", "/lg?type=protocol&target=remote_v4", "/timeline", "/peers", "/peers/remote_v4",
 		"/policies", "/library/prefix-sets", "/library/as-sets", "/library/communities", "/library/static-routes",
-		"/peers/templates"} {
+		"/peers/templates", "/rpki", "/bmp"} {
 		body := env.do(t, http.MethodGet, path).Body.String()
 		links := anchorLinks(body)
 		if len(links) == 0 {
@@ -532,7 +554,7 @@ func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
 // it by its own link, so a remote view reaches the target's templates from the
 // palette only.
 var (
-	remoteSidebarHrefs = []string{"/", "/lg", "/library/prefix-sets", "/peers", "/policies", "/timeline"}
+	remoteSidebarHrefs = []string{"/", "/bmp", "/lg", "/library/prefix-sets", "/peers", "/policies", "/rpki", "/timeline"}
 	remotePaletteHrefs = []string{"/", "/lg", "/library/prefix-sets", "/peers", "/peers/templates", "/policies", "/timeline"}
 )
 
@@ -561,6 +583,8 @@ func TestRemoteSelectionPinsRemoteNavigation(t *testing.T) {
 		{"peers list", "/peers"},
 		{"peer detail", "/peers/remote_v4"},
 		{"peer templates", "/peers/templates"},
+		{"rpki", "/rpki"},
+		{"bmp", "/bmp"},
 	} {
 		t.Run(page.name, func(t *testing.T) {
 			body := env.do(t, http.MethodGet, page.path).Body.String()
@@ -612,13 +636,19 @@ func TestRemoteSidebarFollowsTableRows(t *testing.T) {
 		}
 	}
 
+	check(t, true)
+
+	remotePages = slices.DeleteFunc(slices.Clone(original), func(pattern string) bool {
+		return pattern == "GET /rpki" || pattern == "GET /bmp"
+	})
 	check(t, false)
-	remotePages = append(slices.Clone(original), "GET /changes", "GET /rpki", "GET /bmp")
+	remotePages = slices.Clone(original)
 	check(t, true)
 
 	// The children of a shared parent are local writes. Rendering the sidebar for
 	// each parent directly is the only way to see that state before such a page
 	// becomes remote.
+	remotePages = append(slices.Clone(original), "GET /changes")
 	for _, page := range []struct{ active, parent, child string }{
 		{"policies", `href="/policies"`, `href="/policies/new"`},
 		{"library", `href="/library/prefix-sets"`, `href="/library/as-sets"`},
@@ -638,13 +668,9 @@ func TestRemoteSidebarFollowsTableRows(t *testing.T) {
 	}
 
 	remotePages = slices.Clone(original)
-	check(t, false)
+	check(t, true)
 }
 
-// TestRemoteLinkGateFollowsOneDestination proves the gate serves the right link
-// and not its group: dropping the row a link points at must hide that link and
-// leave its neighbour. A gate asked once per group, or once for the whole menu,
-// would offer one of the two links whose page the guard refuses.
 func TestRemoteLinkGateFollowsOneDestination(t *testing.T) {
 	original := remotePages
 	t.Cleanup(func() { remotePages = original })
@@ -677,7 +703,7 @@ func TestRemoteSelectionKeepsLocalNavigation(t *testing.T) {
 	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
 
 	body := env.send(t, http.MethodGet, "/", 0).Body.String()
-	for _, want := range []string{`href="/settings"`, `href="/lg"`, `href="/policies"`, `href="/changes"`, `href="/library/prefix-sets"`} {
+	for _, want := range []string{`href="/settings"`, `href="/lg"`, `href="/policies"`, `href="/changes"`, `href="/library/prefix-sets"`, `href="/rpki"`, `href="/bmp"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the local view lost %s", want)
 		}

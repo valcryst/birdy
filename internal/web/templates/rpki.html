@@ -4,7 +4,7 @@
 	<title>birdy — RPKI</title>
 	{{template "head" .}}
 </head>
-<body>
+<body{{if remoteView .}} data-remote="true"{{end}}>
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -44,10 +44,13 @@
 				</div>
 			</div>
 
+			{{if .RemoteErr}}
+			<div class="card card-danger"><div class="card-body error-text">{{.RemoteErr}}</div></div>
+			{{else}}
 			<div class="card">
 				<div class="card-header">
 					<span class="card-title">{{template "icon-shield"}}RTR servers</span>
-					<a class="btn btn-success" href="/rpki/new">{{template "icon-plus"}}Add RTR server</a>
+					{{if not (remoteView .)}}<a class="btn btn-success" href="/rpki/new">{{template "icon-plus"}}Add RTR server</a>{{end}}
 				</div>
 				<p class="card-intro">
 					Where BIRD fetches ROA data. Two servers give you redundancy; both fill the same ROA table.
@@ -56,12 +59,12 @@
 				</p>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Remote</th><th class="num">Refresh</th><th class="num">Expire</th><th>Enabled</th><th>In BIRD</th><th>Data</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Remote</th><th class="num">Refresh</th><th class="num">Expire</th><th>Enabled</th><th>In BIRD</th><th>Data</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Servers}}
 						<tr>
 							<td class="mono">
-								<a href="/rpki/{{.Name}}/edit">{{.Name}}</a>
+								{{if remoteView $}}{{.Name}}{{else}}<a href="/rpki/{{.Name}}/edit">{{.Name}}</a>{{end}}
 								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
 							</td>
 							<td class="mono">{{.Host}}<span class="text-muted">:{{.Port}}</span></td>
@@ -81,7 +84,7 @@
 								<div class="text-muted" style="font-size:0.75rem" title="ROAs this feed holds (IPv4 + IPv6), and how long birdy has seen its serial stand still. BIRD's own &quot;last update&quot; resets on every refresh, even when nothing changed. Compare the ROA count with another router on the same cache: a feed that falls behind while its serial stands still is stale, and a restart gives it a new connection.">{{comma $feed.ROAs4}} + {{comma $feed.ROAs6}} ROAs &middot; serial unchanged for {{$feed.SerialAge}}</div>
 								{{else}}<span class="text-muted">&mdash;</span>{{end}}
 							</td>
-							<td class="row-actions">
+							{{if not (remoteView $)}}<td class="row-actions">
 								{{if and (not $.ReadOnly) .Enabled $feed.Live}}
 								<form method="post" action="/rpki/{{.Name}}/restart" data-confirm="Restart the RTR session {{.Name}}? BIRD drops it and reconnects to the cache; BGP sessions are not touched.">
 									<button type="submit" class="icon-action" title="Restart the RTR session {{.Name}}" aria-label="Restart the RTR session {{.Name}}">{{template "icon-refresh"}}</button>
@@ -91,11 +94,11 @@
 								<form method="post" action="/rpki/{{.Name}}/delete" data-confirm="Delete RTR server {{.Name}}?">
 									<button type="submit" class="icon-action a-danger" title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</button>
 								</form>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="8" class="empty">
-							No RTR server. <a href="/rpki/new">Add one</a> before switching a policy to validate.
+						<tr><td colspan="{{if remoteView .}}7{{else}}8{{end}}" class="empty">
+							No RTR server.{{if not (remoteView .)}} <a href="/rpki/new">Add one</a> before switching a policy to validate.{{end}}
 						</td></tr>
 						{{end}}
 					</tbody>
@@ -106,7 +109,7 @@
 					<strong>In BIRD</strong> shows what the router is actually running, read from its control socket.
 					birdy is read-only and has never written <span class="mono">/etc/bird/bird.conf</span>, so an enabled server
 					reads <span class="badge badge-warning">not applied</span> until you copy the config from
-					<a href="/changes">Changes</a> across yourself.
+					{{if remoteLink . "/changes"}}<a href="/changes">Changes</a>{{else}}Changes{{end}} across yourself.
 				</div>
 			</div>
 
@@ -119,11 +122,11 @@
 				</p>
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Import policy</th><th>RPKI</th><th>What it does to an invalid route</th><th>Used by</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Import policy</th><th>RPKI</th><th>What it does to an invalid route</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Policies}}
 						<tr>
-							<td class="mono"><a href="/policies/{{.Name}}/edit">{{.Name}}</a></td>
+							<td class="mono">{{if remoteView $}}{{.Name}}{{else}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{end}}</td>
 							<td>
 								{{if eq .ROV "reject"}}<span class="badge badge-danger">reject invalid</span>
 								{{else if eq .ROV "log"}}<span class="badge badge-warning">log only</span>
@@ -138,13 +141,13 @@
 								{{if .Peers}}{{range .Peers}}<span class="chip mono">{{.}}</span> {{end}}
 								{{else}}<span class="text-muted">no peers</span>{{end}}
 							</td>
-							<td class="row-actions">
+							{{if not (remoteView $)}}<td class="row-actions">
 								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
-							</td>
+							</td>{{end}}
 						</tr>
 						{{else}}
-						<tr><td colspan="5" class="empty">
-							No import policies yet. <a href="/policies">Create one</a> and set <strong>RPKI validation</strong> on it to start checking origins.
+						<tr><td colspan="{{if remoteView .}}4{{else}}5{{end}}" class="empty">
+							No import policies yet.{{if not (remoteView .)}} <a href="/policies">Create one</a> and set <strong>RPKI validation</strong> on it to start checking origins.{{end}}
 						</td></tr>
 						{{end}}
 					</tbody>
@@ -194,6 +197,7 @@
 					</div>
 				{{end}}
 			</div>
+			{{end}}
 			{{end}}
 		</div>
 	</div>

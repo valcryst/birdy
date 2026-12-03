@@ -40,9 +40,9 @@ func (s *Server) hostAllowed(r *http.Request) bool {
 // hostCheckExempt lets machine clients through by any name, where rebinding
 // cannot reach them:
 //
-//   - The dashboard, timeline, peer detail/routes, looking glass and model
-//     collections with a bearer token, which is how other birdy instances read
-//     this one unless the request comes from a browser.
+//   - The dashboard, timeline, peer detail/routes, looking glass, RPKI and BMP
+//     state and model collections with a bearer token, which is how other birdy
+//     instances read this one unless the request comes from a browser.
 //     requireDashboardAuth answers a wrong token with 401 and never falls back
 //     to the session cookie when a Bearer header is present, but a token is a
 //     long-lived secret that gets pasted into other panels: a rebound page that
@@ -58,7 +58,7 @@ func (s *Server) hostAllowed(r *http.Request) bool {
 //     inventory /metrics holds — except from an older browser, as before.
 func hostCheckExempt(r *http.Request) bool {
 	switch r.URL.Path {
-	case "/api/dashboard", "/api/events", "/api/lg":
+	case "/api/dashboard", "/api/events", "/api/lg", "/api/rpki", "/api/bmp":
 		_, ok := bearerToken(r)
 		return ok && !fromBrowser(r)
 	case "/metrics", "/healthz":

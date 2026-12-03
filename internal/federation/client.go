@@ -309,6 +309,28 @@ func (c Client) FetchLookingGlass(ctx context.Context, query url.Values) ([]byte
 	return c.getJSON(ctx, path, maxLookingGlassBytes, "looking glass")
 }
 
+// maxRPKIBytes and maxBMPBytes stay at 1 MiB: the invalid-route page clamps at
+// 500 routes, and a station list with one row per protocol fits in the same budget.
+const (
+	maxRPKIBytes = 1 << 20
+	maxBMPBytes  = 1 << 20
+)
+
+// FetchRPKI returns ErrNotOffered when the target does not know /api/rpki.
+func (c Client) FetchRPKI(ctx context.Context, offset, limit int) ([]byte, error) {
+	q := url.Values{}
+	q.Set("offset", strconv.Itoa(offset))
+	q.Set("limit", strconv.Itoa(limit))
+	return c.getJSON(ctx, "/api/rpki?"+q.Encode(), maxRPKIBytes, "RPKI state")
+}
+
+// FetchBMP reads the target's BMP state (GET /api/bmp): the stations and the
+// live state of the protocols BIRD runs for them. A target that does not know
+// the path returns ErrNotOffered, as every other federated read does.
+func (c Client) FetchBMP(ctx context.Context) ([]byte, error) {
+	return c.getJSON(ctx, "/api/bmp", maxBMPBytes, "BMP state")
+}
+
 // getJSON performs one bounded, token-authenticated GET and returns the body
 // of a 200 JSON answer. Errors never quote the target URL or the answer's own
 // bytes: they reach a page and the relayed JSON.
