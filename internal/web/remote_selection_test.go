@@ -521,6 +521,31 @@ func anchorLinks(body string) []string {
 	return links
 }
 
+// An unmanaged session may be called "new", "seed" or "templates"; those literal
+// /peers routes outrank the wildcard, so a remote dashboard has to link /peer/.
+func TestRemoteDashboardLinksSessionNamesToPeerDetail(t *testing.T) {
+	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
+
+	body := env.do(t, http.MethodGet, "/").Body.String()
+
+	if !strings.Contains(body, `href="/peer/remote_v4"`) {
+		t.Error("the remote dashboard does not link the session name to /peer/remote_v4")
+	}
+	if strings.Contains(body, `href="/peers/remote_v4"`) {
+		t.Error("the remote dashboard links /peers/remote_v4, a path a session named \"new\" or \"seed\" would shadow with a literal route")
+	}
+}
+
+func TestLocalDashboardLinksSessionNamesToPeersDetail(t *testing.T) {
+	env := newTestEnv(t, false)
+
+	body := env.do(t, http.MethodGet, "/", nil).Body.String()
+
+	if !strings.Contains(body, `href="/peers/edge_v4"`) {
+		t.Error("the local dashboard does not link the session name to /peers/edge_v4")
+	}
+}
+
 func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
 	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
 

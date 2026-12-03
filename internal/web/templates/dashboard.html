@@ -94,7 +94,7 @@
 					<tbody id="proto-table-body" data-search-target>
 						{{range .Sessions}}
 						<tr class="{{if not $.InstanceRemote}}row-link{{end}}" {{if not $.InstanceRemote}}data-href="/peers/{{.Name}}"{{end}}>
-							<td class="mono">{{if $.InstanceRemote}}{{.Name}}{{else}}<a class="cell-link" href="/peers/{{.Name}}">{{.Name}}</a>{{end}}</td>
+							<td class="mono">{{if $.InstanceRemote}}<a class="cell-link" href="/peer/{{.Name}}">{{.Name}}</a>{{else}}<a class="cell-link" href="/peers/{{.Name}}">{{.Name}}</a>{{end}}</td>
 							<td class="mono" data-col="table">{{.Table}}</td>
 							{{/* A peer switched off in birdy is not a session that failed. BIRD calls both
 							     "down"; painting them the same red is how you learn to ignore red. */}}
