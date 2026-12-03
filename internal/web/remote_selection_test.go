@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/floreabogdan/birdy/internal/birdc"
 	"github.com/floreabogdan/birdy/internal/store"
 )
 
@@ -30,6 +31,9 @@ const remoteTargetToken = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 const (
 	localOnlyPeer  = "edge_v4"
 	localOnlyEvent = "local-only-event"
+	// localOnlyLGRoute is what this instance's BIRD answers for the target peer's
+	// looking-glass query, so a remote page that queried BIRD here shows it.
+	localOnlyLGRoute = "198.51.100.0/24"
 )
 
 // localOnlyModel are this instance's own library objects. A remote model page
@@ -79,6 +83,20 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 		case "/api/model/peer-templates":
 			fmt.Fprint(w, `{"templates":[{"ID":61,"Name":"remote_template","Role":"ix_peer","ImportLimit":2000,`+
 				`"ImportLimitAction":"restart","EnforceFirstAS":true,"GTSM":true}],"usage":{"61":1}}`)
+		case "/api/lg":
+			q := r.URL.Query()
+			offset, _ := strconv.Atoi(q.Get("offset"))
+			limit, _ := strconv.Atoi(q.Get("limit"))
+			if limit <= 0 {
+				limit = defaultPageSize
+			}
+			fmt.Fprintf(w, `{"readOnly":true,"type":%q,"target":%q,"all":%t,"ran":true,`+
+				`"offset":%d,"limit":%d,"hasMore":true,"tables":[`+
+				`{"Name":"master4","Routes":[{"Network":"203.0.113.0/24","Type":"unicast","Protocol":"remote_v4","Since":"2026-07-08","Primary":true,"Preference":100,"ASPath":"64496 64500","NextHop":"via 192.0.2.1 on eno1","LocalPref":"100","Origin":"IGP",`+
+				`"Comms":[{"Text":"(65535, 666)","Name":"BLACKHOLE","Kind":"wellknown"},{"Text":"(65551, 1, 3000)","Name":"FROM_CUSTOMER","Kind":"origin"}]}]},`+
+				`{"Name":"master6","Routes":[{"Network":"2001:db8::/32","Type":"unicast","Protocol":"remote_v4","Since":"2026-07-09","Primary":true,"Preference":100,"ASPath":"64496 64500","NextHop":"via 2001:db8::1 on eno1",`+
+				`"Comms":[{"Text":"(65535, 65281)","Name":"NO_EXPORT","Kind":"wellknown"}]}]}]}`,
+				q.Get("type"), q.Get("target"), q.Get("all") == "1", offset, limit)
 		default:
 			t.Errorf("unexpected remote path: %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -137,18 +155,18 @@ func newRemoteSelectionEnv(t *testing.T, target *httptest.Server, opts ...func(*
 	}, nil, nil); err != nil {
 		t.Fatal(err)
 	}
+	env.fc.routes["protocol:remote_v4"] = []birdc.RouteTable{
+		{Name: "master4", Routes: []birdc.RouteEntry{{Network: localOnlyLGRoute, Protocol: localOnlyPeer}}},
+	}
 	return &remoteSelectionEnv{env: env, instance: instance}
 }
 
-// do sends one request as an operator who has the remote instance selected.
 func (e *remoteSelectionEnv) do(t *testing.T, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	return e.send(t, method, path, e.instance)
 }
 
-// send sends one request with instance selected, or with no selection when it is
-// 0. Each call mints its own session: POST /logout ends the session it arrives
-// with, and a shared one would make the cases depend on their order.
+// Each call mints its own session: POST /logout ends the session it arrives with, so a shared one would tie the cases to their order.
 func (e *remoteSelectionEnv) send(t *testing.T, method, path string, instance int64) *httptest.ResponseRecorder {
 	t.Helper()
 	token, err := newSessionToken()
@@ -168,17 +186,23 @@ func (e *remoteSelectionEnv) send(t *testing.T, method, path string, instance in
 	return w
 }
 
-// localOnlyMarkers are the menu entries and values a remote page must never
-// carry: the pages the guard refuses, the write actions beside them, and this
-// instance's own peer and event. Spelled out instead of derived from the table,
-// so a gate that silently stops working fails here.
+// Spelled out instead of derived from remotePages, so a gate that silently stops working fails here.
 var localOnlyMarkers = []string{
-	localOnlyEvent, localOnlyPeer,
+	localOnlyEvent, localOnlyPeer, localOnlyLGRoute,
 	localOnlyPolicy, localOnlyPrefixSet, localOnlyASSet, localOnlyCommunity, localOnlyRoute, localOnlyTemplate,
-	`href="/lg"`, `href="/changes"`, `href="/settings"`, `href="/instances"`, `href="/updates"`,
+	`href="/lg?tab=diag"`,
+	`href="/changes"`, `href="/settings"`, `href="/instances"`, `href="/updates"`,
 	`href="/rpki"`, `href="/bmp"`, `href="/profile"`,
 	`href="/peers/new"`, `href="/peers/seed"`,
 }
+
+// lookingGlassAbsentMarkers is localOnlyMarkers without the bare peer name. The
+// looking-glass form's example hint spells that name, so finding it on that page
+// would not say where the data came from; the page checks the route this
+// instance's BIRD would answer with and its own event instead.
+var lookingGlassAbsentMarkers = slices.DeleteFunc(slices.Clone(localOnlyMarkers), func(marker string) bool {
+	return marker == localOnlyPeer
+})
 
 // TestRemoteSelectionServesTablePages walks remotePages: each row must answer
 // with the target's own data and must not leak this instance's. A row without a
@@ -196,12 +220,16 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 		status   int
 		contains []string
 		location string
+		// absent narrows the local-only markers for a page that spells one of
+		// them as copy of its own; nil means every marker applies.
+		absent []string
 		// menu marks the cases that render a full page. Each one has to carry the
 		// whole remote navigation exactly once, in the sidebar and in the palette.
 		menu bool
 	}
 	cases := map[string]pageCase{
 		"GET /{$}":                      {path: "/", status: http.StatusOK, contains: []string{"remote_v4"}, menu: true},
+		"GET /lg":                       {path: "/lg?type=protocol&target=remote_v4&all=1", status: http.StatusOK, contains: []string{"203.0.113.0/24", "2001:db8::/32", "BLACKHOLE", "remote_v4"}, absent: lookingGlassAbsentMarkers, menu: true},
 		"GET /timeline":                 {path: "/timeline", status: http.StatusOK, contains: []string{"remote event"}, menu: true},
 		"GET /peers":                    {path: "/peers", status: http.StatusOK, contains: []string{"remote_v4", "<td>&mdash;</td><td>&mdash;</td>", "<td>0</td><td>0</td>"}, menu: true},
 		"GET /peers/{name}":             {path: "/peers/remote_v4", status: http.StatusOK, contains: []string{"remote_v4", "Established"}, menu: true},
@@ -254,7 +282,11 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 					t.Errorf("%s %s does not show %q from the target", method, c.path, want)
 				}
 			}
-			for _, marker := range localOnlyMarkers {
+			absent := c.absent
+			if absent == nil {
+				absent = localOnlyMarkers
+			}
+			for _, marker := range absent {
 				if strings.Contains(body, marker) {
 					t.Errorf("%s %s carries %q, which only this instance can serve", method, c.path, marker)
 				}
@@ -466,7 +498,7 @@ func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
 	for _, pattern := range remotePages {
 		served[pattern] = true
 	}
-	for _, path := range []string{"/", "/timeline", "/peers", "/peers/remote_v4",
+	for _, path := range []string{"/", "/lg?type=protocol&target=remote_v4", "/timeline", "/peers", "/peers/remote_v4",
 		"/policies", "/library/prefix-sets", "/library/as-sets", "/library/communities", "/library/static-routes",
 		"/peers/templates"} {
 		body := env.do(t, http.MethodGet, path).Body.String()
@@ -500,8 +532,8 @@ func TestRemoteSelectionLinksOnlyServedPages(t *testing.T) {
 // it by its own link, so a remote view reaches the target's templates from the
 // palette only.
 var (
-	remoteSidebarHrefs = []string{"/", "/library/prefix-sets", "/peers", "/policies", "/timeline"}
-	remotePaletteHrefs = []string{"/", "/library/prefix-sets", "/peers", "/peers/templates", "/policies", "/timeline"}
+	remoteSidebarHrefs = []string{"/", "/lg", "/library/prefix-sets", "/peers", "/policies", "/timeline"}
+	remotePaletteHrefs = []string{"/", "/lg", "/library/prefix-sets", "/peers", "/peers/templates", "/policies", "/timeline"}
 )
 
 // navSectionUnderTest is one navigation area of a page together with the entries
@@ -524,6 +556,7 @@ func TestRemoteSelectionPinsRemoteNavigation(t *testing.T) {
 
 	for _, page := range []struct{ name, path string }{
 		{"dashboard", "/"},
+		{"looking glass", "/lg?type=protocol&target=remote_v4"},
 		{"timeline", "/timeline"},
 		{"peers list", "/peers"},
 		{"peer detail", "/peers/remote_v4"},
@@ -556,31 +589,31 @@ func TestRemoteSidebarFollowsTableRows(t *testing.T) {
 		{"peers list", "/peers"},
 		{"peer detail", "/peers/remote_v4"},
 	}
-	// check asks every page type whether the extra patterns are offered. The
-	// sidebar is where the Protect block lives; the command palette gates through
-	// the same lookup, so it is checked with the entry both menus share.
 	check := func(t *testing.T, want bool) {
 		t.Helper()
 		for _, page := range pages {
 			body := env.do(t, http.MethodGet, page.path).Body.String()
 			sidebar := navSection(t, body, `<nav class="sidebar-nav">`)
-			for _, href := range []string{`href="/lg"`, `href="/rpki"`, `href="/bmp"`} {
+			for _, href := range []string{`href="/rpki"`, `href="/bmp"`} {
 				if got := strings.Contains(sidebar, href); got != want {
 					t.Errorf("the sidebar on %s offers %s: %v, want %v", page.path, href, got, want)
 				}
+			}
+			if !strings.Contains(sidebar, `href="/lg"`) {
+				t.Errorf("the sidebar on %s does not offer the looking glass", page.path)
 			}
 			if got := strings.Contains(body, ">Protect</div>"); got != want {
 				t.Errorf("the sidebar on %s shows the Protect label: %v, want %v", page.path, got, want)
 			}
 			palette := navSection(t, body, `<nav class="command-list">`)
-			if got := strings.Contains(palette, `href="/lg"`); got != want {
-				t.Errorf("the command palette on %s offers /lg: %v, want %v", page.path, got, want)
+			if !strings.Contains(palette, `href="/lg"`) {
+				t.Errorf("the command palette on %s does not offer the looking glass", page.path)
 			}
 		}
 	}
 
 	check(t, false)
-	remotePages = append(slices.Clone(original), "GET /lg", "GET /changes", "GET /rpki", "GET /bmp")
+	remotePages = append(slices.Clone(original), "GET /changes", "GET /rpki", "GET /bmp")
 	check(t, true)
 
 	// The children of a shared parent are local writes. Rendering the sidebar for
@@ -714,8 +747,9 @@ func TestRemoteLinkGatesMatchTheirAnchor(t *testing.T) {
 			for _, m := range templateGate.FindAllStringSubmatch(line, -1) {
 				gates++
 				path := m[1]
-				if strings.Contains(line, "<a ") && !strings.Contains(line, `href="`+path+`"`) {
-					t.Errorf("%s:%d gates %q, but the anchor on that line links elsewhere", file, i+1, path)
+				// The gate names the mux path while an anchor may carry a query, so compare the parsed path.
+				if strings.Contains(line, "<a ") && !lineAnchorsPath(t, line, path) {
+					t.Errorf("%s:%d gates %q, but no anchor on that line links there", file, i+1, path)
 				}
 				if !linked[path] {
 					t.Errorf("%s:%d gates %q, which no template links to", file, i+1, path)
@@ -728,9 +762,21 @@ func TestRemoteLinkGatesMatchTheirAnchor(t *testing.T) {
 	}
 }
 
-// TestRemoteSelectionReportsUnreachableTarget pins the no-fallback rule: with the
-// target gone the page says so, and never fills in this instance's sessions or
-// events.
+func lineAnchorsPath(t *testing.T, line, want string) bool {
+	t.Helper()
+	for _, m := range anchorHref.FindAllStringSubmatch(line, -1) {
+		u, err := url.Parse(m[1])
+		if err != nil {
+			t.Errorf("unparsable anchor target %q: %v", m[1], err)
+			continue
+		}
+		if u.Path == want {
+			return true
+		}
+	}
+	return false
+}
+
 func TestRemoteSelectionReportsUnreachableTarget(t *testing.T) {
 	target := newRemoteFederationTarget(t)
 	env := newRemoteSelectionEnv(t, target)

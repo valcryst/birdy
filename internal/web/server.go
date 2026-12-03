@@ -680,7 +680,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/model/communities", s.requireDashboardAuth(s.handleModelAPI))
 	s.mux.Handle("GET /api/model/static-routes", s.requireDashboardAuth(s.handleModelAPI))
 	s.mux.Handle("GET /api/model/peer-templates", s.requireDashboardAuth(s.handleModelAPI))
-	s.mux.Handle("GET /api/lg", s.requireAuth(s.apiLookingGlass))
+	s.mux.Handle("GET /api/lg", s.requireDashboardAuth(s.apiLookingGlass))
 	s.mux.Handle("GET /api/snapshot/download", s.requireAuth(s.apiSnapshotDownload))
 	s.mux.Handle("GET /api/backup/download", s.requireAuth(s.handleBackupDownload))
 	s.mux.Handle("POST /api/snapshot/restore", s.requireAuth(s.apiSnapshotRestore))

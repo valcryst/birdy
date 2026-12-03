@@ -19,6 +19,7 @@ var remotePages = remotePagePatterns()
 func remotePagePatterns() []string {
 	patterns := []string{
 		"GET /{$}",
+		"GET /lg",
 		"GET /timeline",
 		"GET /peers",
 		"GET /peers/{name}",

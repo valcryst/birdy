@@ -72,7 +72,7 @@ func TestInstanceTokenReadsPeerDetailAndRoutesOnly(t *testing.T) {
 	// The token reaches neither the session pages nor any write.
 	for _, tc := range []struct{ method, path string }{
 		{"GET", "/peers/edge_v4"}, {"GET", "/peer/edge_v4"}, {"GET", "/peers/edge_v4/edit"}, {"POST", "/peers/edge_v4/toggle"},
-		{"POST", "/peers/edge_v4/delete"}, {"GET", "/api/lg?type=for&target=192.0.2.0/24"},
+		{"POST", "/peers/edge_v4/delete"},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, nil)
 		req.Header.Set("Authorization", "Bearer remote-secret")

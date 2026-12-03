@@ -1,8 +1,15 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/floreabogdan/birdy/internal/birdc"
 )
@@ -20,17 +27,20 @@ type lgTable struct {
 }
 
 type LGView struct {
-	Active   string    `json:"-"`
-	ReadOnly bool      `json:"readOnly"`
-	Type     string    `json:"type"`
-	Target   string    `json:"target"`
-	All      bool      `json:"all"`
-	Tables   []lgTable `json:"tables,omitempty"`
-	Err      string    `json:"err,omitempty"`
-	Ran      bool      `json:"ran"`
-	Offset   int       `json:"offset"`
-	Limit    int       `json:"limit"`
-	HasMore  bool      `json:"hasMore"`
+	Active   string `json:"-"`
+	ReadOnly bool   `json:"readOnly"`
+	// Remote stays out of the JSON: a token holder reads a router's routes, not
+	// this view's origin.
+	Remote  bool      `json:"-"`
+	Type    string    `json:"type"`
+	Target  string    `json:"target"`
+	All     bool      `json:"all"`
+	Tables  []lgTable `json:"tables,omitempty"`
+	Err     string    `json:"err,omitempty"`
+	Ran     bool      `json:"ran"`
+	Offset  int       `json:"offset"`
+	Limit   int       `json:"limit"`
+	HasMore bool      `json:"hasMore"`
 	// Pager draws the page controls, the same ones every other table in birdy has.
 	Pager Pager `json:"-"`
 }
@@ -56,6 +66,12 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 	if v.Type == "" {
 		v.Type = "for"
 	}
+	// Settle the form before asking either side: a blank target or an unknown type
+	// must not spend a query, on the target any more than on this router.
+	id := selectedInstanceID(r)
+	if id != 0 {
+		v.ReadOnly, v.Remote = true, true
+	}
 	if v.Target == "" {
 		return v
 	}
@@ -63,18 +79,24 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 		v.Err = "unknown query type"
 		return v
 	}
+	if id != 0 {
+		return s.remoteLookingGlass(r, id, v)
+	}
+	return s.localLookingGlass(r, v)
+}
 
+func (s *Server) localLookingGlass(r *http.Request, v LGView) LGView {
 	var page birdc.RoutePage
 	var err error
 	switch v.Type {
 	case "for":
-		page, err = s.client.RoutesForPage(r.Context(), v.Target, v.All, offset, limit)
+		page, err = s.client.RoutesForPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
 	case "protocol":
-		page, err = s.client.RoutesByProtocolPage(r.Context(), v.Target, v.All, offset, limit)
+		page, err = s.client.RoutesByProtocolPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
 	case "export":
-		page, err = s.client.RoutesExportPage(r.Context(), v.Target, v.All, offset, limit)
+		page, err = s.client.RoutesExportPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
 	case "noexport":
-		page, err = s.client.RoutesNoExportPage(r.Context(), v.Target, v.All, offset, limit)
+		page, err = s.client.RoutesNoExportPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
 	}
 	v.Ran = true
 	if err != nil {
@@ -83,15 +105,147 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 	}
 	v.Tables = s.decorateRoutes(page.Tables)
 	v.HasMore = page.HasMore
+	v.Pager = lookingGlassPager(r, v)
+	return v
+}
+
+const remoteLGFailure = "Could not read the remote looking glass: "
+
+// remoteLGQueryFailed replaces the target's own sentence in transit: it comes
+// from BIRD and can quote a path on the target's host.
+const remoteLGQueryFailed = "The remote router could not run this query. Run it on that router to see why."
+
+// errRemoteLGView keeps the decoder's message out: it quotes payload bytes.
+var errRemoteLGView = errors.New("the remote Birdy returned invalid looking-glass data")
+
+// remoteLGAnswer is what a target's /api/lg body is decoded into before any of it
+// reaches the page. The echo fields are pointers so a missing one is told apart
+// from a zero value, and the elements so a null is told apart from an empty table.
+type remoteLGAnswer struct {
+	Type    *string          `json:"type"`
+	Target  *string          `json:"target"`
+	All     *bool            `json:"all"`
+	Offset  *int             `json:"offset"`
+	Limit   *int             `json:"limit"`
+	Ran     *bool            `json:"ran"`
+	HasMore *bool            `json:"hasMore"`
+	Err     string           `json:"err"`
+	Tables  []*remoteLGTable `json:"tables"`
+}
+
+// remoteLGTable is one table of a remote answer.
+type remoteLGTable struct {
+	Name   string     `json:"Name"`
+	Routes []*lgRoute `json:"Routes"`
+}
+
+// The pager is not on the wire and is rebuilt from the page the target reported;
+// this router's BIRD is never asked and a failed read stays an error.
+func (s *Server) remoteLookingGlass(r *http.Request, id int64, v LGView) LGView {
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil {
+		s.log.Error("could not resolve the selected instance", "instance", id, "error", err)
+	}
+	if err != nil || !ok {
+		v.Err = remoteLGFailure + errRemoteInstanceGone.Error()
+		return v
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	body, err := s.remote(instance.BaseURL, instance.Token).FetchLookingGlass(ctx, lookingGlassQuery(v))
+	if err != nil {
+		v.Err = remoteLGFailure + err.Error()
+		return v
+	}
+	answer, err := decodeRemoteLG(body, v)
+	if err != nil {
+		s.log.Error("invalid remote looking-glass answer", "instance", id, "error", err)
+		v.Err = remoteLGFailure + errRemoteLGView.Error()
+		return v
+	}
+	// The target's BIRD refused the query: keep it an error so the empty-result
+	// text does not claim the query found nothing.
+	if answer.Err != "" {
+		v.Err = remoteLGQueryFailed
+		return v
+	}
+	v.Tables = answer.tables()
+	v.HasMore = *answer.HasMore
+	v.Ran = true
+	v.Pager = lookingGlassPager(r, v)
+	return v
+}
+
+// An answer that names another query is not this query's result, and a null
+// table or route would panic the template that walks it.
+func decodeRemoteLG(body []byte, sent LGView) (remoteLGAnswer, error) {
+	var answer remoteLGAnswer
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return remoteLGAnswer{}, err
+	}
+	if answer.Type == nil || answer.Target == nil || answer.All == nil ||
+		answer.Offset == nil || answer.Limit == nil || answer.Ran == nil || answer.HasMore == nil {
+		return remoteLGAnswer{}, errors.New("the answer does not echo the query")
+	}
+	// This instance sends the trimmed target, so a padded echo is the same query.
+	if *answer.Type != sent.Type || strings.TrimSpace(*answer.Target) != sent.Target ||
+		*answer.All != sent.All || *answer.Offset != sent.Offset || *answer.Limit != sent.Limit {
+		return remoteLGAnswer{}, fmt.Errorf("the answer echoes another query: type %q target %q offset %d limit %d",
+			*answer.Type, *answer.Target, *answer.Offset, *answer.Limit)
+	}
+	if !*answer.Ran {
+		return remoteLGAnswer{}, errors.New("the answer reports no finished query")
+	}
+	for i, table := range answer.Tables {
+		if table == nil {
+			return remoteLGAnswer{}, fmt.Errorf("table %d is null", i)
+		}
+		for j, route := range table.Routes {
+			if route == nil {
+				return remoteLGAnswer{}, fmt.Errorf("table %d route %d is null", i, j)
+			}
+		}
+	}
+	return answer, nil
+}
+
+// decodeRemoteLG has ruled out the nulls, so the pointers can be dereferenced here.
+func (a remoteLGAnswer) tables() []lgTable {
+	out := make([]lgTable, 0, len(a.Tables))
+	for _, table := range a.Tables {
+		routes := make([]lgRoute, 0, len(table.Routes))
+		for _, route := range table.Routes {
+			routes = append(routes, *route)
+		}
+		out = append(out, lgTable{Name: table.Name, Routes: routes})
+	}
+	return out
+}
+
+// Only the five query-form parameters travel: a tab marker or a stray parameter
+// from the browser never reaches the target.
+func lookingGlassQuery(v LGView) url.Values {
+	all := "0"
+	if v.All {
+		all = "1"
+	}
+	q := url.Values{}
+	q.Set("type", v.Type)
+	q.Set("target", v.Target)
+	q.Set("all", all)
+	q.Set("offset", strconv.Itoa(v.Offset))
+	q.Set("limit", strconv.Itoa(v.Limit))
+	return q
+}
+
+// Neither side knows a total, so the pager offers only the pages it can prove
+// exist.
+func lookingGlassPager(r *http.Request, v LGView) Pager {
 	shown := 0
-	for _, t := range page.Tables {
+	for _, t := range v.Tables {
 		shown += len(t.Routes)
 	}
-	// A BIRD route table is never counted to draw a pager — the router carries
-	// millions of routes and the query streams — so the total stays unknown and the
-	// pager offers the pages it can prove exist.
-	v.Pager = newPager(r, offset, limit, shown, TotalUnknown, page.HasMore)
-	return v
+	return newPager(r, v.Offset, v.Limit, shown, TotalUnknown, v.HasMore)
 }
 
 // decorateRoutes annotates every route's communities with decoded labels so the

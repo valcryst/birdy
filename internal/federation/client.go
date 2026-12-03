@@ -287,6 +287,28 @@ func (c Client) FetchModel(ctx context.Context, collection string) ([]byte, erro
 	return c.getJSON(ctx, path, maxModelBytes, "model "+collection)
 }
 
+var lookingGlassParams = [...]string{"type", "target", "all", "offset", "limit"}
+
+// maxLookingGlassBytes is 4 MiB because the 500-route page clamp, with decoded
+// communities, puts a community-heavy IPv6 page past 1 MiB.
+const maxLookingGlassBytes = 4 << 20
+
+// FetchLookingGlass returns ErrNotOffered when the target lacks /api/lg or answers
+// with something other than JSON.
+func (c Client) FetchLookingGlass(ctx context.Context, query url.Values) ([]byte, error) {
+	params := url.Values{}
+	for _, name := range lookingGlassParams {
+		if values, ok := query[name]; ok {
+			params[name] = values
+		}
+	}
+	path := "/api/lg"
+	if encoded := params.Encode(); encoded != "" {
+		path += "?" + encoded
+	}
+	return c.getJSON(ctx, path, maxLookingGlassBytes, "looking glass")
+}
+
 // getJSON performs one bounded, token-authenticated GET and returns the body
 // of a 200 JSON answer. Errors never quote the target URL or the answer's own
 // bytes: they reach a page and the relayed JSON.

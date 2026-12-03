@@ -2,14 +2,15 @@ package web
 
 import "net/http"
 
-// exploreView merges birdy's two read-only investigative tools — the route
-// looking glass and the ping/traceroute diagnostics — onto one tabbed page.
+// exploreView merges birdy's two read-only investigative tools, the route
+// looking glass and the ping/traceroute diagnostics, onto one tabbed page.
 type exploreView struct {
 	Active   string
 	ReadOnly bool
 	Tab      string // "routes" | "diag"
 	LG       LGView
 	Diag     diagView
+	remoteState
 }
 
 // explore renders the merged page. Only the active tab's query runs; the other
@@ -20,12 +21,18 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request, defaultTab stri
 	if tab != "routes" && tab != "diag" {
 		tab = defaultTab
 	}
+	if selectedInstanceID(r) != 0 {
+		// ping and traceroute run on this router, so a hand-typed ?tab=diag must not
+		// start them here.
+		tab = "routes"
+	}
 	v := exploreView{Active: "lg", ReadOnly: s.readOnly, Tab: tab, LG: s.blankLG(), Diag: s.blankDiag()}
 	if tab == "diag" {
 		v.Diag = s.runDiagnostics(r)
 	} else {
 		v.LG = s.runLookingGlass(r)
 	}
+	v.Remote = v.LG.Remote
 	render(w, s.log, "explore.html", v)
 }
 

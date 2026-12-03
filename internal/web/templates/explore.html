@@ -17,13 +17,13 @@
 			<div class="page-header">
 				<div>
 					<h1>Looking Glass</h1>
-					<div class="page-sub">On-demand, read-only queries against the live router — the control plane (routes) and the data plane (reachability).</div>
+					<div class="page-sub">{{if remoteView .}}On-demand, read-only route queries on the selected router's control plane.{{else}}On-demand, read-only queries against the live router: the control plane (routes) and the data plane (reachability).{{end}}</div>
 				</div>
 			</div>
 
 			<nav class="page-tabs" data-tabs role="tablist">
-				<a href="/lg?tab=routes" data-tab="routes" role="tab" aria-selected="{{if eq .Tab "routes"}}true{{else}}false{{end}}">{{template "icon-search"}}Routes</a>
-				<a href="/lg?tab=diag" data-tab="diag" role="tab" aria-selected="{{if eq .Tab "diag"}}true{{else}}false{{end}}">{{template "icon-activity"}}Diagnostics</a>
+				{{if remoteLink . "/lg"}}<a href="/lg?tab=routes" data-tab="routes" role="tab" aria-selected="{{if eq .Tab "routes"}}true{{else}}false{{end}}">{{template "icon-search"}}Routes</a>{{end}}
+				{{if not (remoteView .)}}<a href="/lg?tab=diag" data-tab="diag" role="tab" aria-selected="{{if eq .Tab "diag"}}true{{else}}false{{end}}">{{template "icon-activity"}}Diagnostics</a>{{end}}
 			</nav>
 
 			<section data-tab-panel="routes" {{if ne .Tab "routes"}}hidden{{end}} class="tab-panel">
@@ -103,6 +103,7 @@
 				{{end}}
 			</section>
 
+			{{if not (remoteView .)}}
 			<section data-tab-panel="diag" {{if ne .Tab "diag"}}hidden{{end}} class="tab-panel">
 				{{if not .Diag.Enabled}}
 				<div class="card panel-info">
@@ -153,6 +154,7 @@
 				{{end}}
 				{{end}}
 			</section>
+			{{end}}
 		</div>
 	</div>
 </div>

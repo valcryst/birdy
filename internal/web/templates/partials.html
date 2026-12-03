@@ -158,7 +158,7 @@
 			{{if remoteLink . "/peers/templates"}}<a href="/peers/templates" data-command>Peer templates</a>{{end}}
 			{{if remoteLink . "/policies"}}<a href="/policies" data-command>Import and export policies <span>O</span></a>{{end}}
 			{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" data-command>Routing library <span>R</span></a>{{end}}
-			{{if remoteLink . "/lg"}}<a href="/lg" data-command>Looking Glass and diagnostics <span>L</span></a>{{end}}
+			{{if remoteLink . "/lg"}}<a href="/lg" data-command>{{if remoteView .}}Route looking glass{{else}}Looking Glass and diagnostics{{end}} <span>L</span></a>{{end}}
 			{{if remoteLink . "/changes"}}<a href="/changes" data-command>Validate and apply changes <span>C</span></a>{{end}}
 			{{if remoteLink . "/timeline"}}<a href="/timeline" data-command>Activity timeline <span>T</span></a>{{end}}
 			{{if remoteLink . "/instances"}}<a href="/instances" data-command>Birdy instances <span>I</span></a>{{end}}

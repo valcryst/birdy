@@ -58,6 +58,8 @@ type fakeClient struct {
 	afterTimeout func()
 	// restarts records the protocols RestartProtocol was asked to bounce.
 	restarts []string
+	// routeCalls proves a page answered without asking this router's BIRD.
+	routeCalls []string
 }
 
 func (f *fakeClient) RestartProtocol(_ context.Context, name string) error {
@@ -160,6 +162,7 @@ func (f *fakeClient) RoutesRPKIInvalidCount(_ context.Context, localASN int64) (
 	return f.invalidCounts, nil
 }
 func (f *fakeClient) lookup(key string) (birdc.RoutePage, error) {
+	f.routeCalls = append(f.routeCalls, key)
 	if f.routeErr != nil {
 		return birdc.RoutePage{}, f.routeErr
 	}

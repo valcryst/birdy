@@ -830,17 +830,17 @@ button.
 - **Remote dashboard access** — Settings → General can generate a token that
   grants read-only observation only: the dashboard, the recent timeline, the
   live detail and routes of one BIRD protocol per request
-  (`GET /api/peers/{name}` and `GET /api/peers/{name}/routes`), and the
-  read-only pages for policies, prefix sets, AS sets, communities, static
-  routes and peer templates. On a central Birdy panel, open System →
-  Instances and add the remote URL and token. The top-bar selector changes the
-  target of the dashboard, the timeline, the peers list with its session detail
-  and route tabs, and those read-only pages; remote targets are view-only, so
-  switch back to This Birdy to manage peers, policies, settings, applies and
-  backups. A target running an older Birdy that does not offer the session
-  reads is reported as such. Use HTTPS and include the central panel's address
-  in the remote instance's access whitelist. Revoking a token cuts off the next
-  request that still uses it.
+  (`GET /api/peers/{name}` and `GET /api/peers/{name}/routes`), the looking
+  glass, and the read-only pages for policies, prefix sets, AS sets,
+  communities, static routes and peer templates. On a central Birdy panel, open
+  System → Instances and add the remote URL and token. The top-bar selector
+  changes the target of the dashboard, the timeline, the looking glass, the
+  peers list with its session detail and route tabs, and those read-only
+  pages; remote targets are view-only, so switch back to This Birdy to manage
+  peers, policies, settings, applies and backups. A target running an older
+  Birdy that does not offer the session reads is reported as such. Use HTTPS
+  and include the central panel's address in the remote instance's access
+  whitelist. Revoking a token cuts off the next request that still uses it.
 
 ### Navigating and editing safely
 
