@@ -49,6 +49,7 @@ const (
 	reasonChannelTable      = "birdy does not model a per-channel or import table"
 	reasonInlineFilter      = "an inline filter has no equivalent in birdy's policy model"
 	reasonKeepFiltered      = "birdy does not model import keep filtered"
+	reasonImportLimitForm   = "birdy reads only a plain number as an import limit; an action, off or a symbol stays as written"
 	reasonBFDBlock          = "birdy models BFD timers as peer fields, not as a bfd block"
 	reasonRPKIReload        = "birdy does not model the rpki reload option"
 	reasonNextHopAddress    = "birdy models next hop self as a switch, not an explicit next hop address"

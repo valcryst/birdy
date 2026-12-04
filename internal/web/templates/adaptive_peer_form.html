@@ -140,6 +140,32 @@
 						</div>
 					</div>
 
+					{{range .ChannelOptions}}
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Channel <span class="mono">{{.Family}}</span></span></div>
+						<div class="card-body">
+							{{if .Where}}<div class="hint">Declared at {{.Where}}</div>{{end}}
+							{{range .Fields}}
+							<div class="field">
+								<span class="text-muted">{{.Label}}</span>
+								<span class="mono">{{.Value}}</span>
+								<span class="badge">{{.Origin}}</span>
+								{{if .Reason}}<div class="hint">{{.Reason}}</div>{{end}}
+								{{if .Where}}<div class="hint">{{.Where}}</div>{{end}}
+							</div>
+							{{end}}
+							{{range .Unsupported}}
+							<div class="field">
+								<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
+								<div class="hint">{{.Reason}} ({{.Origin}})</div>
+								<div class="hint">{{.Where}}</div>
+							</div>
+							{{end}}
+							{{if not (or .Fields .Unsupported)}}<div class="text-muted">The channel states no option.</div>{{end}}
+						</div>
+					</div>
+					{{end}}
+
 					{{if .Unsupported}}
 					<div class="card">
 						<div class="card-header"><span class="card-title">{{template "icon-info"}}Read-only: not in birdy's model</span></div>

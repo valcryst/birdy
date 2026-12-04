@@ -56,7 +56,7 @@ func projectImport(src string, node *birdcfg.Node, channel *Channel) {
 	args := statementWords(node)[1:]
 	switch {
 	case len(args) >= 2 && args[0] == "limit":
-		takeValue(&channel.ImportLimit, argumentValue(src, statementTokens(node), 2), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+		takeValue(&channel.ImportLimit, importLimitValue(src, node), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 	case len(args) >= 2 && args[0] == "keep" && args[1] == "filtered":
 		channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonKeepFiltered))
 	case len(args) >= 2 && args[0] == "table":
@@ -64,6 +64,19 @@ func projectImport(src string, node *birdcfg.Node, channel *Channel) {
 	default:
 		channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 	}
+}
+
+// importLimitValue reads "import limit NUMBER". Any other tail (an action, off, a
+// symbol) keeps its text but is unsupported: BIRD applies disable when a limit
+// names no action, so a rewrite of the number alone would change the action.
+func importLimitValue(src string, node *birdcfg.Node) ModelValue {
+	tokens := statementTokens(node)
+	value := argumentValue(src, tokens, 2)
+	if len(tokens) != 3 || tokens[2].Kind != birdcfg.TokenNumber {
+		value.Origin = OriginUnsupported
+		value.Reason = reasonImportLimitForm
+	}
+	return value
 }
 
 func projectExport(src string, node *birdcfg.Node, channel *Channel) {

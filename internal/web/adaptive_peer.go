@@ -177,6 +177,7 @@ type adaptivePeerFormView struct {
 	MultihopOrigin   string
 	MultihopEditable bool
 	ChannelFilters   []adaptiveChannelFilterField
+	ChannelOptions   []adaptiveChannelOptions
 	DraftView        string
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
@@ -498,6 +499,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.Fields = adaptiveFieldsOf(peer)
 	v.Unsupported = adaptiveConstructsOf(peer.Unsupported)
 	v.PasswordOrigin = adaptivePeerPasswordOrigin(peer)
+	v.ChannelOptions = adaptiveChannelOptionsOf(peer)
 	for _, channel := range peer.Channels {
 		v.Channels = append(v.Channels, channel.Family)
 	}
