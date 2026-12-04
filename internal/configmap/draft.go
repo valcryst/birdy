@@ -1,0 +1,127 @@
+package configmap
+
+type ChangeKind uint8
+
+const (
+	// Renaming would also require rewriting every reference.
+	ChangeUpdate ChangeKind = iota + 1
+	ChangeCreate
+	ChangeDelete
+)
+
+// Draft leaves options with nil pointers unchanged.
+type Draft struct {
+	RouterID *string
+
+	Peers        []PeerDraft
+	Policies     []PolicyDraft
+	PrefixSets   []SetDraft
+	ASSets       []SetDraft
+	Communities  []CommunityDraft
+	StaticRoutes []StaticRouteDraft
+	RPKIServers  []RPKIServerDraft
+	BMPStations  []BMPStationDraft
+}
+
+// PeerDraft rejects removing a switch set by the template: omission would inherit it.
+// A new peer goes in the template's file so it can follow its declaration.
+type PeerDraft struct {
+	Name string
+	Kind ChangeKind
+
+	Template string
+
+	Neighbor      *string
+	RemoteAS      *int64
+	SourceAddress *string
+	Password      *string
+	Multihop      *int64
+	Passive       *bool
+	BFD           *bool
+	RRClient      *bool
+	TTLSecurity   *bool
+
+	Channels []ChannelDraft
+}
+
+// ChannelDraft overrides only the requested options of an inherited channel.
+type ChannelDraft struct {
+	Family      string
+	Import      *ChannelFilterRef
+	Export      *ChannelFilterRef
+	ImportLimit *int64
+}
+
+type ChannelFilterRef struct {
+	Mode FilterMode
+	Name string
+}
+
+// SetDraft replaces the entry list without allowing a change of set kind.
+type SetDraft struct {
+	Name    string
+	Kind    ChangeKind
+	Entries []string
+}
+
+type CommunityDraft struct {
+	Name  string
+	Kind  ChangeKind
+	Value string
+}
+
+// PolicyDraft names a filter block a draft removes; a policy has no other draft
+// change because the updater never rewrites filter code.
+type PolicyDraft struct {
+	Name string
+	Kind ChangeKind
+}
+
+type StaticAction uint8
+
+const (
+	// StaticRouteVia routes the prefix to NextHop.
+	StaticRouteVia StaticAction = iota + 1
+
+	// StaticRouteBlackhole, StaticRouteUnreachable and StaticRouteProhibit
+	// discard the prefix without a next hop.
+	StaticRouteBlackhole
+	StaticRouteUnreachable
+	StaticRouteProhibit
+)
+
+// StaticRouteDraft is a requested change to one route of a protocol static
+// block. Prefix identifies the route, so an update keeps it and rewrites action
+// and next hop; NextHop is required for StaticRouteVia and refused otherwise.
+type StaticRouteDraft struct {
+	Protocol string
+	Kind     ChangeKind
+	Prefix   string
+	Action   StaticAction
+	NextHop  string
+}
+
+// RPKIServerDraft is a requested change to a protocol rpki block and its RTR
+// endpoint. An unnamed block, which BIRD accepts, is addressed by an empty name
+// when it is the only rpki protocol of the config.
+type RPKIServerDraft struct {
+	Name string
+	Kind ChangeKind
+
+	Host    *string
+	Port    *int64
+	Retry   *int64
+	Refresh *int64
+	Expire  *int64
+}
+
+// BMPStationDraft is a requested change to a protocol bmp block; Name follows
+// the same rule as RPKIServerDraft.Name.
+type BMPStationDraft struct {
+	Name string
+	Kind ChangeKind
+
+	Address       *string
+	Port          *int64
+	TxBufferLimit *int64
+}

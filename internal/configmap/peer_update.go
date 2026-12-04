@@ -1,0 +1,365 @@
+package configmap
+
+import (
+	"strconv"
+
+	"github.com/floreabogdan/birdy/internal/birdcfg"
+)
+
+// valueOption is one peer or channel option birdy writes as "key value;".
+type valueOption struct {
+	field string
+	key   []string
+	kind  valueKind
+	value *string
+}
+
+// switchOption is one peer option birdy writes as "key;" and turns off by removing
+// the statement.
+type switchOption struct {
+	field string
+	key   []string
+	value *bool
+}
+
+// peerUpdate is one peer or template block a draft changes.
+type peerUpdate struct {
+	builder  *draftBuilder
+	ref      blockRef
+	object   string
+	template string
+}
+
+func (u *draftBuilder) applyPeers(peers []PeerDraft) {
+	for _, draft := range peers {
+		switch draft.Kind {
+		case ChangeCreate:
+			u.createPeer(draft)
+		case ChangeUpdate:
+			u.updatePeer(draft)
+		case ChangeDelete:
+			u.deletePeer(draft)
+		default:
+			u.block("peer "+draft.Name, "", reasonKindUnknown, birdcfg.Span{})
+		}
+	}
+}
+
+// peerRef returns the block a draft names: a protocol bgp, or a template bgp when
+// the config has no peer of that name. Both carry a name a draft can address, and
+// a name that means both is refused instead of guessed at.
+func (u *draftBuilder) peerRef(name string) (blockRef, bool) {
+	object := "peer " + name
+	peers := u.index.blocks(declaration{kind: declareProtocol, proto: "bgp", name: name})
+	templates := u.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: name})
+	switch {
+	case len(peers) == 1 && len(templates) == 0:
+		return peers[0], true
+	case len(peers) == 0 && len(templates) == 1:
+		return templates[0], true
+	case len(peers) == 1 && len(templates) == 1:
+		u.block(object, "", reasonPeerAmbiguous, birdcfg.Span{})
+	case len(peers) == 0 && len(templates) == 0:
+		u.block(object, "", reasonPeerMissing, birdcfg.Span{})
+	default:
+		u.block(object, "", reasonNameDuplicate, firstBlockSpan(peers, templates))
+	}
+	return blockRef{}, false
+}
+
+func (u *draftBuilder) updatePeer(draft PeerDraft) {
+	object := "peer " + draft.Name
+	if !u.claim("peer:"+draft.Name, object, "") {
+		return
+	}
+	if draft.Template != "" {
+		u.block(object, "", reasonUpdateCreateField, birdcfg.Span{})
+		return
+	}
+	if !peerDraftHasFields(draft) {
+		u.block(object, "", reasonUpdateEmpty, birdcfg.Span{})
+		return
+	}
+	ref, ok := u.peerRef(draft.Name)
+	if !ok {
+		return
+	}
+	peer := peerUpdate{builder: u, ref: ref, object: object, template: peerTemplate(ref)}
+	peer.applyNeighbor(draft)
+	peer.applyOptions(draft)
+	peer.applyChannels(draft.Channels)
+}
+
+func (u *draftBuilder) deletePeer(draft PeerDraft) {
+	object := "peer " + draft.Name
+	if !u.claim("peer:"+draft.Name, object, "") {
+		return
+	}
+	if peerDraftHasFields(draft) {
+		u.block(object, "", reasonDeleteField, birdcfg.Span{})
+		return
+	}
+	ref, ok := u.peerRef(draft.Name)
+	if !ok {
+		return
+	}
+	if u.index.usedByAnother(draft.Name) {
+		u.block(object, "", reasonNameInUse, ref.node.Span)
+		return
+	}
+	u.edits = append(u.edits, deleteStatement(ref))
+}
+
+// peerTemplate is the template a block declares from, empty for a peer without one
+// and for a template block, which declares from none.
+func peerTemplate(ref blockRef) string {
+	_, template, _ := bgpIdentity(ref.node, ref.node.Kind == birdcfg.NodeTemplate)
+	return template
+}
+
+func peerDraftHasFields(draft PeerDraft) bool {
+	return draft.Neighbor != nil || draft.RemoteAS != nil || draft.SourceAddress != nil ||
+		draft.Password != nil || draft.Multihop != nil || draft.Passive != nil ||
+		draft.BFD != nil || draft.RRClient != nil || draft.TTLSecurity != nil ||
+		len(draft.Channels) != 0
+}
+
+func (p *peerUpdate) applyOptions(draft PeerDraft) {
+	for _, option := range peerValueOptions(draft) {
+		if option.value != nil {
+			p.setValueOption(option)
+		}
+	}
+	for _, option := range peerSwitchOptions(draft) {
+		if option.value != nil {
+			p.setSwitch(option)
+		}
+	}
+}
+
+// applyNeighbor rewrites the address and the AS of the one statement they share. The
+// two values are edited where they stand, so the AS keeps its spelling when only the
+// address changes; an AS that names a symbol is refused instead of being replaced by
+// a number the config never had.
+func (p *peerUpdate) applyNeighbor(draft PeerDraft) {
+	if draft.Neighbor == nil && draft.RemoteAS == nil {
+		return
+	}
+	nodes := p.localStatements([]string{"neighbor"})
+	switch len(nodes) {
+	case 0:
+		p.builder.block(p.object, "neighbor", reasonNeighborInherited, p.ref.node.Span)
+		return
+	case 1:
+	default:
+		p.builder.block(p.object, "neighbor", reasonDuplicateOption, nodes[1].Span)
+		return
+	}
+	tokens := statementTokens(nodes[0])
+	if len(tokens) != 4 || tokens[2].Text != "as" {
+		p.builder.block(p.object, "neighbor", reasonNeighborExtra, nodes[0].Span)
+		return
+	}
+	if !p.neighborAddress(draft.Neighbor, tokens[1].Span) {
+		return
+	}
+	p.neighborAS(draft.RemoteAS, tokens[3])
+}
+
+func (p *peerUpdate) neighborAddress(address *string, span birdcfg.Span) bool {
+	if address == nil {
+		return true
+	}
+	if problem := validateDraftValue(valueAddress, *address); problem != "" {
+		p.builder.block(p.object, "neighbor", problem, birdcfg.Span{})
+		return false
+	}
+	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: span, Text: *address})
+	return true
+}
+
+// neighborAS replaces the AS token only when it is a number: a symbolic AS is a
+// reference to a define, and birdy's model carries the AS as a number.
+func (p *peerUpdate) neighborAS(remoteAS *int64, token birdcfg.Token) {
+	if remoteAS == nil {
+		return
+	}
+	if token.Kind != birdcfg.TokenNumber {
+		p.builder.block(p.object, "remote as", reasonRemoteAS, token.Span)
+		return
+	}
+	text := numberText(remoteAS)
+	if problem := validateDraftValue(valueNumber, *text); problem != "" {
+		p.builder.block(p.object, "remote as", problem, token.Span)
+		return
+	}
+	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: token.Span, Text: *text})
+}
+
+// peerValueOptions lists the peer options birdy writes as one value statement, in
+// the order a created block writes them.
+func peerValueOptions(draft PeerDraft) []valueOption {
+	return []valueOption{
+		{field: "source address", key: []string{"source", "address"}, kind: valueAddress, value: draft.SourceAddress},
+		{field: "password", key: []string{"password"}, kind: valueQuoted, value: draft.Password},
+		{field: "multihop", key: []string{"multihop"}, kind: valueNumber, value: numberText(draft.Multihop)},
+	}
+}
+
+// peerSwitchOptions lists the peer switches birdy writes as a bare statement. Each
+// is off by default in BIRD, so removing the statement turns it off.
+func peerSwitchOptions(draft PeerDraft) []switchOption {
+	return []switchOption{
+		{field: "passive", key: []string{"passive"}, value: draft.Passive},
+		{field: "bfd", key: []string{"bfd"}, value: draft.BFD},
+		{field: "rr client", key: []string{"rr", "client"}, value: draft.RRClient},
+		{field: "ttl security", key: []string{"ttl", "security"}, value: draft.TTLSecurity},
+	}
+}
+
+// numberText spells a draft number as the config spells it, and nil when the draft
+// leaves the option alone.
+func numberText(value *int64) *string {
+	if value == nil {
+		return nil
+	}
+	text := strconv.FormatInt(*value, 10)
+	return &text
+}
+
+// optionText renders one value option as a statement, or names why the draft value
+// cannot stand in the config.
+func (o valueOption) optionText() (string, string) {
+	if problem := validateDraftValue(o.kind, *o.value); problem != "" {
+		return "", problem
+	}
+	return statementFromWords(o.key...) + " " + renderedValue(o.kind, *o.value) + ";", ""
+}
+
+func statementFromWords(words ...string) string {
+	text := ""
+	for at, word := range words {
+		if at != 0 {
+			text += " "
+		}
+		text += word
+	}
+	return text
+}
+
+func (p *peerUpdate) setValueOption(option valueOption) {
+	statement, problem := option.optionText()
+	if problem != "" {
+		p.builder.block(p.object, option.field, problem, birdcfg.Span{})
+		return
+	}
+	statements := p.localStatements(option.key)
+	switch len(statements) {
+	case 0:
+		p.builder.insertStatement(p.ref, statement, p.object, option.field)
+	case 1:
+		if !statementHasShape(statements[0], len(option.key)+1) {
+			p.builder.block(p.object, option.field, reasonOptionShape, statements[0].Span)
+			return
+		}
+		p.rewrite(statements[0], statement, option.field)
+	default:
+		p.builder.block(p.object, option.field, reasonDuplicateOption, statements[1].Span)
+	}
+}
+
+// rewrite replaces one statement of the block with the text the draft asks for. The
+// statement's indentation and a comment on its line stay where they are, because
+// neither is part of its span.
+func (p *peerUpdate) rewrite(node *birdcfg.Node, statement, field string) {
+	ref := blockRef{file: p.ref.file, node: node}
+	p.builder.replaceSpan(ref, node.Span, statement, p.object, field)
+}
+
+func (p *peerUpdate) setSwitch(option switchOption) {
+	statements := p.localStatements(option.key)
+	if len(statements) > 1 {
+		p.builder.block(p.object, option.field, reasonDuplicateOption, statements[1].Span)
+		return
+	}
+	if *option.value {
+		p.enableSwitch(option, statements)
+		return
+	}
+	p.disableSwitch(option, statements)
+}
+
+// enableSwitch adds the bare statement unless the block already carries it in the
+// shape birdy writes: a "bfd { ... }" block enables BFD as well.
+func (p *peerUpdate) enableSwitch(option switchOption, statements []*birdcfg.Node) {
+	if len(statements) == 0 {
+		p.builder.insertStatement(p.ref, statementFromWords(option.key...)+";", p.object, option.field)
+		return
+	}
+	if len(statementTokens(statements[0])) == len(option.key) {
+		return
+	}
+	p.builder.block(p.object, option.field, reasonSwitchValue, statements[0].Span)
+}
+
+// disableSwitch removes the statement that turns the switch on. A switch the
+// template sets cannot be turned off from the peer: removing the local statement
+// would inherit the template's value instead of disabling the option.
+func (p *peerUpdate) disableSwitch(option switchOption, statements []*birdcfg.Node) {
+	sets, found := p.templateOption(option.key)
+	if !found {
+		p.builder.block(p.object, option.field, reasonTemplateMissing, birdcfg.Span{})
+		return
+	}
+	if sets {
+		p.builder.block(p.object, option.field, reasonTemplateSetsOption, p.ref.node.Span)
+		return
+	}
+	if len(statements) == 0 {
+		return
+	}
+	ref := blockRef{file: p.ref.file, node: statements[0]}
+	p.builder.edits = append(p.builder.edits, deleteStatement(ref))
+}
+
+// templateOption reports whether the template the block declares from sets one of
+// these words, and whether the template is in the config at all. A declared but
+// missing template leaves the inherited value unknown, so a change that depends on
+// it is refused instead of guessed.
+func (p *peerUpdate) templateOption(key []string) (sets, found bool) {
+	if p.template == "" {
+		return false, true
+	}
+	refs := p.builder.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: p.template})
+	if len(refs) != 1 {
+		return false, false
+	}
+	for _, child := range refs[0].node.Body {
+		if wordsStartWith(statementWords(child), key) {
+			return true, true
+		}
+	}
+	return false, true
+}
+
+// localStatements returns the block's own statements that set one option, in source
+// order. A statement whose words begin with the key belongs to it, so "import
+// limit" and "import filter" are found by the word they share.
+func (p *peerUpdate) localStatements(key []string) []*birdcfg.Node {
+	var statements []*birdcfg.Node
+	for _, child := range p.ref.node.Body {
+		if wordsStartWith(statementWords(child), key) {
+			statements = append(statements, child)
+		}
+	}
+	return statements
+}
+
+func firstBlockSpan(refs ...[]blockRef) birdcfg.Span {
+	for _, set := range refs {
+		if len(set) != 0 {
+			return set[0].node.Span
+		}
+	}
+	return birdcfg.Span{}
+}
