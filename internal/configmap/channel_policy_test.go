@@ -60,21 +60,13 @@ protocol bgp BARE from t {
 func TestProjectChannelPolicy_ATemplateStatementCountsUntilTheChannelStatesItsOwn(t *testing.T) {
 	projection := projectSingleFile(t, policyTemplateConfig)
 
-	own := projection.Peers[0].Channels[0].PolicyBlockFor("import")
-	if own.Issue != configmap.PolicyIssueNone {
-		t.Errorf("own clean statement: issue = %d, want none because it masks the template", own.Issue)
-	}
+	assertEqual(t, "OWN import issue", projection.Peers[0].Channels[0].PolicyBlockFor("import").Issue, configmap.PolicyIssueNone)
 	for _, peer := range projection.Peers[1:] {
 		block := peer.Channels[0].PolicyBlockFor("import")
-		if block.Issue != configmap.PolicyIssueUnmodeled {
-			t.Errorf("%s import issue = %d, want unmodeled from the template", peer.Name, block.Issue)
-		}
-		if block.Construct.Origin != configmap.OriginInherited || block.Construct.InheritedFrom != "t" {
-			t.Errorf("%s construct origin = %d from %q, want inherited from t", peer.Name, block.Construct.Origin, block.Construct.InheritedFrom)
-		}
-		if got := peer.Channels[0].PolicyBlockFor("export").Issue; got != configmap.PolicyIssueNone {
-			t.Errorf("%s export issue = %d, want none", peer.Name, got)
-		}
+		assertEqual(t, peer.Name+" import issue", block.Issue, configmap.PolicyIssueUnmodeled)
+		assertEqual(t, peer.Name+" construct origin", block.Construct.Origin, configmap.OriginInherited)
+		assertEqual(t, peer.Name+" inherited from", block.Construct.InheritedFrom, "t")
+		assertEqual(t, peer.Name+" export issue", peer.Channels[0].PolicyBlockFor("export").Issue, configmap.PolicyIssueNone)
 	}
 }
 
@@ -83,13 +75,8 @@ func TestProjectChannelPolicy_ABlockedNamedFilterIsNotAModeledOne(t *testing.T) 
 
 	channel := projection.Peers[0].Channels[0]
 
-	if channel.Import.Mode != configmap.FilterUnset {
-		t.Errorf("import filter = %+v, want unset for a statement carrying a block", channel.Import)
-	}
-	if channel.PolicyBlockFor("import").Issue != configmap.PolicyIssueUnmodeled {
-		t.Errorf("import issue = %d, want unmodeled", channel.PolicyBlockFor("import").Issue)
-	}
-	if channel.Export.Mode != configmap.FilterNamed || channel.Export.Name != "G" {
-		t.Errorf("export filter = %+v, want named G", channel.Export)
-	}
+	assertEqual(t, "import mode", channel.Import.Mode, configmap.FilterUnset)
+	assertEqual(t, "import issue", channel.PolicyBlockFor("import").Issue, configmap.PolicyIssueUnmodeled)
+	assertEqual(t, "export mode", channel.Export.Mode, configmap.FilterNamed)
+	assertEqual(t, "export name", channel.Export.Name, "G")
 }

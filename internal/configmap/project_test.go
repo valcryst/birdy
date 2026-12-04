@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
 	"github.com/floreabogdan/birdy/internal/configmap"
 )
 
@@ -75,33 +74,20 @@ protocol ospf v2 core {
 `
 
 func TestProjectPeerInheritsTemplateAndChannelOverrides(t *testing.T) {
-	root := t.TempDir()
-	writeConfigFiles(t, root, map[string]string{
+	parsed, root := parseConfigFiles(t, map[string]string{
 		"bird.conf":          "include \"bgp.d/verizon.conf\";\n",
 		"bgp.d/verizon.conf": verizonConfig,
 	})
-	parsed := birdcfg.ParseConfigTree(root, "/bird.conf")
-	if len(parsed.Diagnostics) != 0 {
-		t.Fatalf("ParseConfigTree reported %v", parsed.Diagnostics)
-	}
 
 	projection := configmap.ProjectConfig(parsed)
 
-	if got, want := len(projection.Peers), 1; got != want {
-		t.Fatalf("peers = %d, want %d", got, want)
-	}
-	if got, want := len(projection.PeerTemplates), 1; got != want {
-		t.Fatalf("peer templates = %d, want %d", got, want)
-	}
-	if got, want := len(projection.Policies), 2; got != want {
-		t.Fatalf("policies = %d, want %d", got, want)
-	}
+	requireEqual(t, "peers", len(projection.Peers), 1)
+	requireEqual(t, "peer templates", len(projection.PeerTemplates), 1)
+	requireEqual(t, "policies", len(projection.Policies), 2)
 	peer := projection.Peers[0]
 	assertPeerIdentity(t, peer)
 	assertInheritedSessionOptions(t, peer, root)
-	if got, want := len(peer.Channels), 2; got != want {
-		t.Fatalf("peer channels = %d, want %d", got, want)
-	}
+	requireEqual(t, "peer channels", len(peer.Channels), 2)
 	assertIPV4ChannelOverrides(t, peer.Channels[0])
 	assertInheritedIPV6Channel(t, peer.Channels[1])
 	assertKeepFiltered(t, peer.Channels[0])
@@ -112,51 +98,29 @@ func TestProjectPeerInheritsTemplateAndChannelOverrides(t *testing.T) {
 func TestProjectDefineClassifiesSetsAndCommunities(t *testing.T) {
 	projection := projectSingleFile(t, definesConfig)
 
-	if got, want := len(projection.PrefixSets), 1; got != want {
-		t.Fatalf("prefix sets = %d, want %d", got, want)
-	}
+	requireEqual(t, "prefix sets", len(projection.PrefixSets), 1)
 	prefixSet := projection.PrefixSets[0]
-	if got, want := prefixSet.Name, "CUSTOMER_NETS"; got != want {
-		t.Errorf("prefix set name = %q, want %q", got, want)
-	}
+	assertEqual(t, "prefix set name", prefixSet.Name, "CUSTOMER_NETS")
 	assertStrings(t, "prefix entries", entryValues(prefixSet.Entries),
 		[]string{"192.0.2.0/24", "198.51.100.0/24{24,25}", "203.0.113.0/24+"})
 
-	if got, want := len(projection.ASSets), 1; got != want {
-		t.Fatalf("AS sets = %d, want %d", got, want)
-	}
-	if got, want := projection.ASSets[0].Name, "CUSTOMER_AS"; got != want {
-		t.Errorf("AS set name = %q, want %q", got, want)
-	}
+	requireEqual(t, "AS sets", len(projection.ASSets), 1)
+	assertEqual(t, "AS set name", projection.ASSets[0].Name, "CUSTOMER_AS")
 	assertStrings(t, "AS set entries", entryValues(projection.ASSets[0].Entries), []string{"64500", "64501..64510"})
 
-	if got, want := len(projection.Communities), 2; got != want {
-		t.Fatalf("communities = %d, want %d", got, want)
-	}
-	if got, want := communityValue(t, projection.Communities, "BLACKHOLE"), "(65535, 666)"; got != want {
-		t.Errorf("BLACKHOLE = %q, want %q", got, want)
-	}
-	if got, want := communityValue(t, projection.Communities, "LARGE_TAG"), "(65000, 100, 200)"; got != want {
-		t.Errorf("LARGE_TAG = %q, want %q", got, want)
-	}
+	requireEqual(t, "communities", len(projection.Communities), 2)
+	assertEqual(t, "BLACKHOLE", communityValue(t, projection.Communities, "BLACKHOLE"), "(65535, 666)")
+	assertEqual(t, "LARGE_TAG", communityValue(t, projection.Communities, "LARGE_TAG"), "(65000, 100, 200)")
 
-	if got, want := len(projection.Unsupported), 2; got != want {
-		t.Fatalf("unsupported = %d, want %d: %v", got, want, projection.Unsupported)
-	}
-	if got, want := findUnsupported(t, projection.Unsupported, "define OPAQUE = [ 192.0.2.0/24, 64500 ]").Span.Start.Line, 5; got != want {
-		t.Errorf("OPAQUE line = %d, want %d", got, want)
-	}
-	if got, want := findUnsupported(t, projection.Unsupported, "define OWNAS = 65000").Span.Start.Line, 6; got != want {
-		t.Errorf("OWNAS line = %d, want %d", got, want)
-	}
+	requireEqual(t, "unsupported", len(projection.Unsupported), 2)
+	assertEqual(t, "OPAQUE line", findUnsupported(t, projection.Unsupported, "define OPAQUE = [ 192.0.2.0/24, 64500 ]").Span.Start.Line, 5)
+	assertEqual(t, "OWNAS line", findUnsupported(t, projection.Unsupported, "define OWNAS = 65000").Span.Start.Line, 6)
 }
 
 func TestProjectRubricsAndUnsupportedConstructs(t *testing.T) {
 	projection := projectSingleFile(t, rubricsConfig)
 
-	if got, want := projection.Settings.RouterID.Value, "192.0.2.1"; got != want {
-		t.Errorf("router id = %q, want %q", got, want)
-	}
+	assertEqual(t, "router id", projection.Settings.RouterID.Value, "192.0.2.1")
 	assertStaticRoutes(t, projection)
 	assertRPKIServer(t, projection)
 	assertBMPStation(t, projection)
@@ -168,37 +132,23 @@ func assertPeerIdentity(t *testing.T, peer configmap.BGPSession) {
 	if peer.Name != "AS702_SR3_V4" || peer.Template != "verizon" {
 		t.Errorf("peer = %q from %q, want AS702_SR3_V4 from verizon", peer.Name, peer.Template)
 	}
-	if got, want := peer.Neighbor.Value, "198.51.100.2"; got != want {
-		t.Errorf("neighbor = %q, want %q", got, want)
-	}
+	assertEqual(t, "neighbor", peer.Neighbor.Value, "198.51.100.2")
 	if peer.Neighbor.Origin != configmap.OriginLocal {
 		t.Errorf("neighbor origin = %v, want OriginLocal", peer.Neighbor.Origin)
 	}
-	if got, want := peer.RemoteAS.Value, "702"; got != want {
-		t.Errorf("remote AS = %q, want %q", got, want)
-	}
-	if got, want := peer.SourceAddress.Value, "198.51.100.1"; got != want {
-		t.Errorf("source address = %q, want %q", got, want)
-	}
+	assertEqual(t, "remote AS", peer.RemoteAS.Value, "702")
+	assertEqual(t, "source address", peer.SourceAddress.Value, "198.51.100.1")
 }
 
 func assertInheritedSessionOptions(t *testing.T, peer configmap.BGPSession, root string) {
 	t.Helper()
-	if got, want := peer.Multihop.Value, "2"; got != want {
-		t.Errorf("multihop = %q, want %q", got, want)
-	}
+	assertEqual(t, "multihop", peer.Multihop.Value, "2")
 	if peer.Multihop.Origin != configmap.OriginInherited {
 		t.Errorf("multihop origin = %v, want OriginInherited", peer.Multihop.Origin)
 	}
-	if got, want := peer.Multihop.InheritedFrom, "verizon"; got != want {
-		t.Errorf("multihop template = %q, want %q", got, want)
-	}
-	if got, want := peer.Multihop.Span.File, filepath.Join(root, "bgp.d/verizon.conf"); got != want {
-		t.Errorf("multihop file = %q, want %q", got, want)
-	}
-	if got, want := peer.Multihop.Span.Start.Line, 13; got != want {
-		t.Errorf("multihop line = %d, want %d", got, want)
-	}
+	assertEqual(t, "multihop template", peer.Multihop.InheritedFrom, "verizon")
+	assertEqual(t, "multihop file", peer.Multihop.Span.File, filepath.Join(root, "bgp.d/verizon.conf"))
+	assertEqual(t, "multihop line", peer.Multihop.Span.Start.Line, 13)
 	if peer.GracefulRestart.Origin != configmap.OriginInherited || peer.GracefulRestart.Value != "" {
 		t.Errorf("graceful restart = %q (%v), want an inherited bare switch", peer.GracefulRestart.Value, peer.GracefulRestart.Origin)
 	}
@@ -206,36 +156,20 @@ func assertInheritedSessionOptions(t *testing.T, peer configmap.BGPSession, root
 
 func assertIPV4ChannelOverrides(t *testing.T, channel configmap.Channel) {
 	t.Helper()
-	if got, want := channel.Family, "ipv4"; got != want {
-		t.Errorf("channel family = %q, want %q", got, want)
-	}
-	if got, want := channel.Table.Value, "T_VERIZON"; got != want {
-		t.Errorf("channel table = %q, want %q", got, want)
-	}
+	assertEqual(t, "channel family", channel.Family, "ipv4")
+	assertEqual(t, "channel table", channel.Table.Value, "T_VERIZON")
 	if channel.Table.Origin != configmap.OriginUnsupported {
 		t.Errorf("channel table origin = %v, want OriginUnsupported", channel.Table.Origin)
 	}
-	if got, want := channel.Table.InheritedFrom, "verizon"; got != want {
-		t.Errorf("channel table template = %q, want %q", got, want)
-	}
-	if got, want := channel.Table.Span.Start.Line, 15; got != want {
-		t.Errorf("channel table line = %d, want %d", got, want)
-	}
-	if got, want := channel.Import.Mode, configmap.FilterNamed; got != want {
-		t.Errorf("import mode = %v, want FilterNamed", got)
-	}
-	if got, want := channel.Import.Name, "bgp_verizon_import_policy"; got != want {
-		t.Errorf("import filter = %q, want %q", got, want)
-	}
+	assertEqual(t, "channel table template", channel.Table.InheritedFrom, "verizon")
+	assertEqual(t, "channel table line", channel.Table.Span.Start.Line, 15)
+	assertEqual(t, "import mode", channel.Import.Mode, configmap.FilterNamed)
+	assertEqual(t, "import filter", channel.Import.Name, "bgp_verizon_import_policy")
 	if channel.Import.Origin != configmap.OriginInherited {
 		t.Errorf("import origin = %v, want OriginInherited", channel.Import.Origin)
 	}
-	if got, want := channel.Export.Name, "bgp_verizon_export_policy"; got != want {
-		t.Errorf("export filter = %q, want %q", got, want)
-	}
-	if got, want := channel.NextHop.Value, "self"; got != want {
-		t.Errorf("next hop = %q, want %q", got, want)
-	}
+	assertEqual(t, "export filter", channel.Export.Name, "bgp_verizon_export_policy")
+	assertEqual(t, "next hop", channel.NextHop.Value, "self")
 	if channel.NextHop.Origin != configmap.OriginInherited {
 		t.Errorf("next hop origin = %v, want OriginInherited", channel.NextHop.Origin)
 	}
@@ -243,15 +177,11 @@ func assertIPV4ChannelOverrides(t *testing.T, channel configmap.Channel) {
 
 func assertInheritedIPV6Channel(t *testing.T, channel configmap.Channel) {
 	t.Helper()
-	if got, want := channel.Family, "ipv6"; got != want {
-		t.Errorf("inherited channel family = %q, want %q", got, want)
-	}
+	assertEqual(t, "inherited channel family", channel.Family, "ipv6")
 	if channel.Import.Origin != configmap.OriginInherited || channel.Import.Mode != configmap.FilterAll {
 		t.Errorf("inherited import = %v (%v), want FilterAll from the template", channel.Import.Mode, channel.Import.Origin)
 	}
-	if got, want := channel.Import.InheritedFrom, "verizon"; got != want {
-		t.Errorf("inherited import template = %q, want %q", got, want)
-	}
+	assertEqual(t, "inherited import template", channel.Import.InheritedFrom, "verizon")
 	if channel.Export.Origin != configmap.OriginInherited || channel.Export.Mode != configmap.FilterNone {
 		t.Errorf("inherited export = %v (%v), want FilterNone from the template", channel.Export.Mode, channel.Export.Origin)
 	}
@@ -259,36 +189,24 @@ func assertInheritedIPV6Channel(t *testing.T, channel configmap.Channel) {
 
 func assertKeepFiltered(t *testing.T, channel configmap.Channel) {
 	t.Helper()
-	if got, want := len(channel.Unsupported), 1; got != want {
-		t.Fatalf("channel unsupported = %d, want %d: %v", got, want, channel.Unsupported)
-	}
+	requireEqual(t, "channel unsupported", len(channel.Unsupported), 1)
 	kept := findUnsupported(t, channel.Unsupported, "import keep filtered on")
 	if kept.Origin != configmap.OriginLocal {
 		t.Errorf("import keep filtered origin = %v, want OriginLocal", kept.Origin)
 	}
-	if got, want := kept.Span.Start.Line, 29; got != want {
-		t.Errorf("import keep filtered line = %d, want %d", got, want)
-	}
-	if got, want := kept.Reason, "birdy does not model import keep filtered"; got != want {
-		t.Errorf("import keep filtered reason = %q, want %q", got, want)
-	}
+	assertEqual(t, "import keep filtered line", kept.Span.Start.Line, 29)
+	assertEqual(t, "import keep filtered reason", kept.Reason, "birdy does not model import keep filtered")
 }
 
 func assertPeerUnsupported(t *testing.T, peer configmap.BGPSession) {
 	t.Helper()
-	if got, want := len(peer.Unsupported), 2; got != want {
-		t.Fatalf("peer unsupported = %d, want %d: %v", got, want, peer.Unsupported)
-	}
+	requireEqual(t, "peer unsupported", len(peer.Unsupported), 2)
 	localAS := findUnsupported(t, peer.Unsupported, "local as OWNAS")
 	if localAS.Origin != configmap.OriginInherited {
 		t.Errorf("local as origin = %v, want OriginInherited", localAS.Origin)
 	}
-	if got, want := localAS.InheritedFrom, "verizon"; got != want {
-		t.Errorf("local as template = %q, want %q", got, want)
-	}
-	if got, want := localAS.Span.Start.Line, 10; got != want {
-		t.Errorf("local as line = %d, want %d", got, want)
-	}
+	assertEqual(t, "local as template", localAS.InheritedFrom, "verizon")
+	assertEqual(t, "local as line", localAS.Span.Start.Line, 10)
 	_ = findUnsupported(t, peer.Unsupported, "deterministic med on")
 }
 
@@ -297,32 +215,20 @@ func assertTemplate(t *testing.T, template configmap.BGPSession) {
 	if template.Multihop.Origin != configmap.OriginLocal {
 		t.Errorf("template multihop origin = %v, want OriginLocal", template.Multihop.Origin)
 	}
-	if got, want := len(template.Unsupported), 2; got != want {
-		t.Errorf("template unsupported = %d, want %d", got, want)
-	}
+	assertEqual(t, "template unsupported", len(template.Unsupported), 2)
 }
 
 func assertStaticRoutes(t *testing.T, projection *configmap.Projection) {
 	t.Helper()
-	if got, want := len(projection.StaticRoutes), 2; got != want {
-		t.Fatalf("static routes = %d, want %d", got, want)
-	}
+	requireEqual(t, "static routes", len(projection.StaticRoutes), 2)
 	via := projection.StaticRoutes[0]
 	if via.Protocol != "STATIC4" || via.Family != "ipv4" {
 		t.Errorf("route protocol/family = %q/%q, want STATIC4/ipv4", via.Protocol, via.Family)
 	}
-	if got, want := via.Prefix.Value, "203.0.113.0/24"; got != want {
-		t.Errorf("route prefix = %q, want %q", got, want)
-	}
-	if got, want := via.Action.Value, "via"; got != want {
-		t.Errorf("route action = %q, want %q", got, want)
-	}
-	if got, want := via.NextHop.Value, "192.0.2.2"; got != want {
-		t.Errorf("route next hop = %q, want %q", got, want)
-	}
-	if got, want := via.Table.Value, "T_CUSTOMER"; got != want {
-		t.Errorf("route table = %q, want %q", got, want)
-	}
+	assertEqual(t, "route prefix", via.Prefix.Value, "203.0.113.0/24")
+	assertEqual(t, "route action", via.Action.Value, "via")
+	assertEqual(t, "route next hop", via.NextHop.Value, "192.0.2.2")
+	assertEqual(t, "route table", via.Table.Value, "T_CUSTOMER")
 	if via.Table.Origin != configmap.OriginUnsupported {
 		t.Errorf("route table origin = %v, want OriginUnsupported", via.Table.Origin)
 	}
@@ -330,16 +236,12 @@ func assertStaticRoutes(t *testing.T, projection *configmap.Projection) {
 	if reject.Action.Origin != configmap.OriginUnsupported {
 		t.Errorf("reject action origin = %v, want OriginUnsupported", reject.Action.Origin)
 	}
-	if got, want := reject.Action.Reason, "birdy's static route model has no reject action; use blackhole, unreachable or prohibit"; got != want {
-		t.Errorf("reject reason = %q, want %q", got, want)
-	}
+	assertEqual(t, "reject reason", reject.Action.Reason, "birdy's static route model has no reject action; use blackhole, unreachable or prohibit")
 }
 
 func assertRPKIServer(t *testing.T, projection *configmap.Projection) {
 	t.Helper()
-	if got, want := len(projection.RPKIServers), 1; got != want {
-		t.Fatalf("RPKI servers = %d, want %d", got, want)
-	}
+	requireEqual(t, "RPKI servers", len(projection.RPKIServers), 1)
 	server := projection.RPKIServers[0]
 	if server.Host.Value != "192.0.2.10" || server.Port.Value != "3323" {
 		t.Errorf("RPKI remote = %q port %q, want 192.0.2.10 port 3323", server.Host.Value, server.Port.Value)
@@ -347,69 +249,44 @@ func assertRPKIServer(t *testing.T, projection *configmap.Projection) {
 	if server.Retry.Value != "90" || server.Refresh.Value != "900" || server.Expire.Value != "172800" {
 		t.Errorf("RPKI timers = %q/%q/%q, want 90/900/172800", server.Retry.Value, server.Refresh.Value, server.Expire.Value)
 	}
-	if got, want := findUnsupported(t, server.Unsupported, "roa4").Span.Start.Line, 10; got != want {
-		t.Errorf("roa4 line = %d, want %d", got, want)
-	}
+	assertEqual(t, "roa4 line", findUnsupported(t, server.Unsupported, "roa4").Span.Start.Line, 10)
 	_ = findUnsupported(t, server.Unsupported, "protocol rpki")
 }
 
 func assertBMPStation(t *testing.T, projection *configmap.Projection) {
 	t.Helper()
-	if got, want := len(projection.BMPStations), 1; got != want {
-		t.Fatalf("BMP stations = %d, want %d", got, want)
-	}
+	requireEqual(t, "BMP stations", len(projection.BMPStations), 1)
 	station := projection.BMPStations[0]
 	if station.Address.Value != "192.0.2.20" || station.Port.Value != "1790" {
 		t.Errorf("BMP station = %q port %q, want 192.0.2.20 port 1790", station.Address.Value, station.Port.Value)
 	}
-	if got, want := station.PrePolicy.Value, "pre_policy"; got != want {
-		t.Errorf("BMP pre-policy = %q, want %q", got, want)
-	}
+	assertEqual(t, "BMP pre-policy", station.PrePolicy.Value, "pre_policy")
 	if station.PostPolicy.Origin != 0 {
 		t.Errorf("BMP post-policy origin = %v, want unset", station.PostPolicy.Origin)
 	}
-	if got, want := station.TxBufferLimit.Value, "64"; got != want {
-		t.Errorf("BMP tx buffer limit = %q, want %q", got, want)
-	}
+	assertEqual(t, "BMP tx buffer limit", station.TxBufferLimit.Value, "64")
 	_ = findUnsupported(t, station.Unsupported, "protocol bmp")
 }
 
 func assertTopLevelUnsupported(t *testing.T, projection *configmap.Projection) {
 	t.Helper()
-	if got, want := len(projection.Unsupported), 3; got != want {
-		t.Fatalf("unsupported = %d, want %d: %v", got, want, projection.Unsupported)
-	}
+	requireEqual(t, "unsupported", len(projection.Unsupported), 3)
 	logEntry := findUnsupported(t, projection.Unsupported, "log stderr all")
-	if got, want := logEntry.Span.Start.Line, 2; got != want {
-		t.Errorf("log line = %d, want %d", got, want)
-	}
-	if got, want := logEntry.Reason, "birdy has no log settings in its model"; got != want {
-		t.Errorf("log reason = %q, want %q", got, want)
-	}
+	assertEqual(t, "log line", logEntry.Span.Start.Line, 2)
+	assertEqual(t, "log reason", logEntry.Reason, "birdy has no log settings in its model")
 	tableEntry := findUnsupported(t, projection.Unsupported, "table master4")
-	if got, want := tableEntry.Span.Start.Line, 3; got != want {
-		t.Errorf("table line = %d, want %d", got, want)
-	}
+	assertEqual(t, "table line", tableEntry.Span.Start.Line, 3)
 	ospf := findUnsupported(t, projection.Unsupported, "protocol ospf v2 core")
-	if got, want := ospf.Span.Start.Line, 21; got != want {
-		t.Errorf("ospf line = %d, want %d", got, want)
-	}
+	assertEqual(t, "ospf line", ospf.Span.Start.Line, 21)
 	if ospf.Kind != configmap.UnsupportedBlock {
 		t.Errorf("ospf kind = %v, want UnsupportedBlock", ospf.Kind)
 	}
-	if got, want := ospf.Reason, "birdy does not model this protocol type"; got != want {
-		t.Errorf("ospf reason = %q, want %q", got, want)
-	}
+	assertEqual(t, "ospf reason", ospf.Reason, "birdy does not model this protocol type")
 }
 
 func projectSingleFile(t *testing.T, src string) *configmap.Projection {
 	t.Helper()
-	root := t.TempDir()
-	writeConfigFiles(t, root, map[string]string{"bird.conf": src})
-	parsed := birdcfg.ParseConfigTree(root, "/bird.conf")
-	if len(parsed.Diagnostics) != 0 {
-		t.Fatalf("ParseConfigTree reported %v", parsed.Diagnostics)
-	}
+	parsed, _ := parseConfigFiles(t, birdConf(src))
 	return configmap.ProjectConfig(parsed)
 }
 
@@ -465,5 +342,19 @@ func assertStrings(t *testing.T, label string, got, want []string) {
 		if got[at] != want[at] {
 			t.Errorf("%s[%d] = %q, want %q", label, at, got[at], want[at])
 		}
+	}
+}
+
+func assertEqual[T comparable](t *testing.T, label string, got, want T) {
+	t.Helper()
+	if got != want {
+		t.Errorf("%s = %v, want %v", label, got, want)
+	}
+}
+
+func requireEqual[T comparable](t *testing.T, label string, got, want T) {
+	t.Helper()
+	if got != want {
+		t.Fatalf("%s = %v, want %v", label, got, want)
 	}
 }

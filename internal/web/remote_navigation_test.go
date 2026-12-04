@@ -16,7 +16,7 @@ import (
 func assertRemoteNavOffered(t *testing.T, body string) {
 	t.Helper()
 	for _, section := range remoteNavSections() {
-		nav := navSection(t, body, section.open)
+		nav := sectionOf(t, body, section.open, "</nav>")
 		for _, href := range section.hrefs {
 			if got := strings.Count(nav, `href="`+href+`"`); got != 1 {
 				t.Errorf("the %s links to %s %d times, want exactly 1", section.name, href, got)
@@ -25,13 +25,15 @@ func assertRemoteNavOffered(t *testing.T, body string) {
 	}
 }
 
-func navSection(t *testing.T, body, open string) string {
+// A renamed section has to fail here: an empty string would satisfy every check
+// that only looks for absence.
+func sectionOf(t *testing.T, body, open, close string) string {
 	t.Helper()
 	start := strings.Index(body, open)
 	if start < 0 {
 		t.Fatalf("the page has no %s section", open)
 	}
-	end := strings.Index(body[start:], "</nav>")
+	end := strings.Index(body[start:], close)
 	if end < 0 {
 		t.Fatalf("%s is never closed", open)
 	}
@@ -150,7 +152,7 @@ func TestRemoteSelectionPinsRemoteNavigation(t *testing.T) {
 		t.Run(page.name, func(t *testing.T) {
 			body := env.do(t, http.MethodGet, page.path).Body.String()
 			for _, section := range remoteNavSections() {
-				got := anchorLinks(navSection(t, body, section.open))
+				got := anchorLinks(sectionOf(t, body, section.open, "</nav>"))
 				slices.Sort(got)
 				if !slices.Equal(got, section.hrefs) {
 					t.Errorf("the %s offers %v, want exactly %v", section.name, got, section.hrefs)
@@ -178,7 +180,7 @@ func TestRemoteSidebarFollowsTableRows(t *testing.T) {
 		t.Helper()
 		for _, page := range pages {
 			body := env.do(t, http.MethodGet, page.path).Body.String()
-			sidebar := navSection(t, body, `<nav class="sidebar-nav">`)
+			sidebar := sectionOf(t, body, `<nav class="sidebar-nav">`, "</nav>")
 			for _, href := range []string{`href="/rpki"`, `href="/bmp"`} {
 				if got := strings.Contains(sidebar, href); got != want {
 					t.Errorf("the sidebar on %s offers %s: %v, want %v", page.path, href, got, want)
@@ -190,7 +192,7 @@ func TestRemoteSidebarFollowsTableRows(t *testing.T) {
 			if got := strings.Contains(body, ">Protect</div>"); got != want {
 				t.Errorf("the sidebar on %s shows the Protect label: %v, want %v", page.path, got, want)
 			}
-			palette := navSection(t, body, `<nav class="command-list">`)
+			palette := sectionOf(t, body, `<nav class="command-list">`, "</nav>")
 			if !strings.Contains(palette, `href="/lg"`) {
 				t.Errorf("the command palette on %s does not offer the looking glass", page.path)
 			}
@@ -243,7 +245,7 @@ func TestRemoteLinkGateFollowsOneDestination(t *testing.T) {
 				{"sidebar", `<nav class="sidebar-nav">`},
 				{"command palette", `<nav class="command-list">`},
 			} {
-				nav := navSection(t, body, section.open)
+				nav := sectionOf(t, body, section.open, "</nav>")
 				if strings.Contains(nav, tc.hidden) {
 					t.Errorf("the %s on a remote page still offers %s after its row was removed", section.name, tc.hidden)
 				}
@@ -268,26 +270,12 @@ func TestRemoteSelectionKeepsLocalNavigation(t *testing.T) {
 
 var libraryTabs = []string{"/library/prefix-sets", "/library/as-sets", "/library/communities", "/library/static-routes"}
 
-func subnavSection(t *testing.T, body string) string {
-	t.Helper()
-	const open = `<div class="subnav">`
-	start := strings.Index(body, open)
-	if start < 0 {
-		t.Fatalf("the page has no %s strip", open)
-	}
-	end := strings.Index(body[start:], "</div>")
-	if end < 0 {
-		t.Fatalf("%s is never closed", open)
-	}
-	return body[start : start+end]
-}
-
 func TestRemoteLibraryPagesPinTheLibraryTabs(t *testing.T) {
 	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
 
 	for _, page := range libraryTabs {
 		t.Run(page, func(t *testing.T) {
-			nav := subnavSection(t, env.do(t, http.MethodGet, page).Body.String())
+			nav := sectionOf(t, env.do(t, http.MethodGet, page).Body.String(), `<div class="subnav">`, "</div>")
 			for _, tab := range libraryTabs {
 				if got := strings.Count(nav, `href="`+tab+`"`); got != 1 {
 					t.Errorf("the tab strip links to %s %d times, want exactly 1", tab, got)

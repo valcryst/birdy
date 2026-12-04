@@ -40,7 +40,7 @@ func failingBirdBinary(t *testing.T, output string) string {
 func newApplyAPIEnv(t *testing.T, readOnly bool) *testEnv {
 	t.Helper()
 	env := newTestEnv(t, readOnly)
-	applyIdentity(t, env)
+	withIdentity(t, env)
 	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken(apiApplyToken)); err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ func (t *applyCommandTarget) recorded() (applies []federation.ApplyCommand, conf
 func newCentralWithTargets(t *testing.T, readOnly bool, targets ...*applyCommandTarget) (*testEnv, []int64) {
 	t.Helper()
 	env := newTestEnv(t, readOnly)
-	applyIdentity(t, env)
+	withIdentity(t, env)
 	ids := make([]int64, 0, len(targets))
 	for i, target := range targets {
 		id, err := env.store.CreateInstance(fmt.Sprintf("Router %d", i+1), target.server.URL, remoteTargetToken)

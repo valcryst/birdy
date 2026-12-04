@@ -58,10 +58,7 @@ func TestCheckVerdictSeparatesWarningsFromErrors(t *testing.T) {
 func TestConfigCheckSkipsCheckerThatIsNotBird3(t *testing.T) {
 	root := t.TempDir()
 	writeConfigFile(t, root, "bird.conf", "protocol device {\n  scan time 10;\n}\n")
-	flags := configTargetFlags{
-		Target: configTarget{Root: root, Entry: "bird.conf"},
-		Binary: fakeBirdBinary(t, "2.0.7", "exit 0"),
-	}
+	flags := birdFlags(t, root, "2.0.7", "exit 0")
 
 	var out bytes.Buffer
 	err := runConfigCheck(context.Background(), flags, &out)
@@ -108,10 +105,7 @@ protocol bgp AO {
   shift
 done
 exit 0`
-	flags := configTargetFlags{
-		Target: configTarget{Root: root, Entry: "bird.conf"},
-		Binary: fakeBirdBinary(t, "3.3.4", checkScript),
-	}
+	flags := birdFlags(t, root, "3.3.4", checkScript)
 
 	var out bytes.Buffer
 	if err := runConfigCheck(context.Background(), flags, &out); err != nil {
@@ -151,10 +145,7 @@ protocol bgp AO {
 	checkScript := `echo 'bird: <FATAL> bird.conf:5:3 syntax error near "session-secret"'
 echo 'bird: <FATAL> bird.conf:12:14 syntax error near "session-secret-ao"'
 exit 1`
-	flags := configTargetFlags{
-		Target: configTarget{Root: root, Entry: "bird.conf"},
-		Binary: fakeBirdBinary(t, "3.3.4", checkScript),
-	}
+	flags := birdFlags(t, root, "3.3.4", checkScript)
 
 	var out bytes.Buffer
 	err := runConfigCheck(context.Background(), flags, &out)
@@ -200,6 +191,14 @@ exit 1`
 	}
 	if !strings.Contains(got, "check: failed (1 error)\n") {
 		t.Errorf("output = %q, want a failed verdict", got)
+	}
+}
+
+func birdFlags(t *testing.T, root, version, checkScript string) configTargetFlags {
+	t.Helper()
+	return configTargetFlags{
+		Target: configTarget{Root: root, Entry: "bird.conf"},
+		Binary: fakeBirdBinary(t, version, checkScript),
 	}
 }
 

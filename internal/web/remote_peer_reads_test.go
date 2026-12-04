@@ -265,7 +265,7 @@ func TestRemotePeersListLinksNamesThatShadowLocalRoutes(t *testing.T) {
 	}
 	for _, shadowed := range []string{`href="/peers/new"`, `href="/peers/seed"`, `href="/peers/templates"`} {
 		// The command palette is left out: it offers the peer template page to a remote view on purpose.
-		if strings.Contains(strings.Replace(body, navSection(t, body, `<nav class="command-list">`), "", 1), shadowed) {
+		if strings.Contains(strings.Replace(body, sectionOf(t, body, `<nav class="command-list">`, "</nav>"), "", 1), shadowed) {
 			t.Errorf("remote peers list links the local route %q", shadowed)
 		}
 	}

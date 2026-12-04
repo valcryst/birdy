@@ -257,18 +257,18 @@ protocol bgp AS702_SR3_V4 from verizon {
 	}
 }
 
-func TestAdaptivePeerChannelFilterKeepsTheOptionsBesideIt(t *testing.T) {
-	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfOwnChannel)
-	adoptValidAdaptiveConfig(t, env)
-
-	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor":    {"10.77.3.3"},
-		"ipv4_import": {"all"},
-		"ipv4_export": {"filter verizon_out"},
-	})
-	assertSeeOther(t, rec, "save")
-	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", `filter verizon_in { accept; }
+// A form save rewrites only the channel direction it was given: the statements
+// beside it and the other channel variant keep their bytes.
+func TestAdaptivePeerChannelFilterEditsOnlyTheGivenDirection(t *testing.T) {
+	tests := []struct {
+		name, config, want string
+		form               url.Values
+	}{
+		{
+			name:   "options beside the changed import stay",
+			config: adaptivePeerConfOwnChannel,
+			form:   url.Values{"neighbor": {"10.77.3.3"}, "ipv4_import": {"all"}, "ipv4_export": {"filter verizon_out"}},
+			want: `filter verizon_in { accept; }
 filter verizon_out { accept; }
 
 template bgp verizon {
@@ -289,8 +289,66 @@ protocol bgp AS702_SR3_V4 from verizon {
     export filter verizon_out;
   };
 }
-`)
-	assertPeerFileUnchanged(t, env, adaptivePeerConfOwnChannel)
+`,
+		},
+		{
+			name:   "the multicast variant is left alone",
+			config: adaptivePeerConfMulticastFirst,
+			form:   url.Values{"neighbor": {"10.77.3.3"}, "ipv4_import": {"filter verizon_in"}},
+			want: `filter verizon_in { accept; }
+
+template bgp verizon {
+  local as 197269;
+  multihop 2;
+}
+
+protocol bgp AS702_SR3_V4 from verizon {
+  neighbor 10.77.3.3 as 702;
+  ipv4 multicast {
+    import none;
+    export none;
+  };
+  ipv4 {
+    import filter verizon_in;
+    export none;
+  };
+}
+`,
+		},
+		{
+			name:   "a local statement over an inline template filter",
+			config: adaptivePeerConfLocalOverInlineTemplate,
+			form:   url.Values{"neighbor": {"10.77.3.3"}, "ipv4_import": {"none"}},
+			want: `template bgp verizon {
+  local as 197269;
+  ipv4 {
+    import filter { accept; };
+    export none;
+  };
+}
+
+protocol bgp AS702_SR3_V4 from verizon {
+  neighbor 10.77.3.3 as 702;
+  ipv4 {
+    import none;
+  };
+}
+`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			writeAdaptiveFile(t, peerFile(env), test.config)
+			adoptValidAdaptiveConfig(t, env)
+
+			rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", test.form)
+
+			assertSeeOther(t, rec, "save")
+			assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", test.want)
+			assertPeerFileUnchanged(t, env, test.config)
+		})
+	}
 }
 
 func TestAdaptivePeerChannelFilterRefusesUnknownFilterWithTheUpdaterBlocker(t *testing.T) {
@@ -382,50 +440,6 @@ func assertChannelFilterLocked(t *testing.T, tc lockedChannelCase, staged bool) 
 		t.Errorf("draft = revision %d %+v, want the staged draft untouched", draft.Revision, draft.Changes.Peers)
 	}
 	assertPeerFileUnchanged(t, env, tc.config)
-}
-
-func TestAdaptivePeerChannelFilterEditsALocalValueOverAnInlineTemplate(t *testing.T) {
-	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfLocalOverInlineTemplate)
-	adoptValidAdaptiveConfig(t, env)
-
-	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor":    {"10.77.3.3"},
-		"ipv4_import": {"none"},
-	})
-	assertSeeOther(t, rec, "save")
-	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", "import none;")
-}
-
-func TestAdaptivePeerChannelFilterChangesOnlyTheUnicastChannel(t *testing.T) {
-	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfMulticastFirst)
-	adoptValidAdaptiveConfig(t, env)
-
-	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor":    {"10.77.3.3"},
-		"ipv4_import": {"filter verizon_in"},
-	})
-	assertSeeOther(t, rec, "save")
-	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", `filter verizon_in { accept; }
-
-template bgp verizon {
-  local as 197269;
-  multihop 2;
-}
-
-protocol bgp AS702_SR3_V4 from verizon {
-  neighbor 10.77.3.3 as 702;
-  ipv4 multicast {
-    import none;
-    export none;
-  };
-  ipv4 {
-    import filter verizon_in;
-    export none;
-  };
-}
-`)
 }
 
 func TestAdaptivePeerChannelFilterEditsTheIPv6ChannelAndLeavesIPv4Alone(t *testing.T) {

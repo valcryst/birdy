@@ -40,10 +40,7 @@ protocol bgp LEGACY {
   ipv4 { import all; export all; };
 }
 `)
-	flags := configTargetFlags{
-		Target: configTarget{Root: root, Entry: "bird.conf"},
-		Binary: fakeBirdBinary(t, "3.3.4", "exit 0"),
-	}
+	flags := birdFlags(t, root, "3.3.4", "exit 0")
 
 	var out bytes.Buffer
 	if err := runConfigMigrate(context.Background(), flags, &out); err != nil {
@@ -95,10 +92,7 @@ func TestConfigMigrateDoesNotReportSuccessWithoutMatchingChecker(t *testing.T) {
   ipv4 { import all; export all; };
 }
 `)
-	flags := configTargetFlags{
-		Target: configTarget{Root: root, Entry: "bird.conf"},
-		Binary: fakeBirdBinary(t, "2.0.7", "exit 0"),
-	}
+	flags := birdFlags(t, root, "2.0.7", "exit 0")
 
 	var out bytes.Buffer
 	err := runConfigMigrate(context.Background(), flags, &out)

@@ -41,7 +41,7 @@ func TestBuildFileSetKeepsLogicalOrderAndConfigRelativePaths(t *testing.T) {
 	wantPaths := []string{
 		"bird.conf", "01.conf", "static.conf", "bgp.d/verizon.conf", "bgp.d/versatel.conf", "channels/6.conf",
 	}
-	gotPaths := make([]string, 0, len(set.Files))
+	var gotPaths []string
 	for _, file := range set.Files {
 		gotPaths = append(gotPaths, file.Path)
 	}
@@ -57,43 +57,40 @@ func TestBuildFileSetKeepsLogicalOrderAndConfigRelativePaths(t *testing.T) {
 	if got, want := set.Files[4].Content, writerVersatelConf; got != want {
 		t.Errorf("content of %s = %q, want %q", set.Files[4].Path, got, want)
 	}
-	wantChanged := []bool{false, false, false, false, false, false}
-	gotChanged := make([]bool, len(set.Files))
-	for i, file := range set.Files {
-		gotChanged[i] = file.Changed()
-	}
-	if !slices.Equal(gotChanged, wantChanged) {
-		t.Errorf("changed = %v, want %v", gotChanged, wantChanged)
+	if changed := changedPaths(set); changed != nil {
+		t.Errorf("changed = %v, want none without edits", changed)
 	}
 }
 
 func TestBuildFileSetRefusesAPathItCannotAnchor(t *testing.T) {
 	configDir, parsed := newWriterCorpus(t)
+	tests := []struct {
+		name      string
+		configDir string
+		want      string
+		wantIs    error
+	}{
+		{name: "file above the config directory", configDir: filepath.Join(configDir, "bgp.d"), wantIs: birdcfg.ErrPathOutsideConfigDir},
+		{name: "relative config directory", configDir: "etc/bird", want: `config directory "etc/bird" is not absolute`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			set, err := birdcfg.BuildFileSet(parsed, tt.configDir, nil)
 
-	t.Run("file above the config directory", func(t *testing.T) {
-		set, err := birdcfg.BuildFileSet(parsed, filepath.Join(configDir, "bgp.d"), nil)
-
-		if !errors.Is(err, birdcfg.ErrPathOutsideConfigDir) {
-			t.Fatalf("BuildFileSet error = %v, want ErrPathOutsideConfigDir", err)
-		}
-		if set != nil {
-			t.Errorf("BuildFileSet returned %v, want no set", set.Files)
-		}
-	})
-
-	t.Run("relative config directory", func(t *testing.T) {
-		set, err := birdcfg.BuildFileSet(parsed, "etc/bird", nil)
-
-		if err == nil {
-			t.Fatal("BuildFileSet with a relative config directory error = nil, want a refusal")
-		}
-		if got, want := err.Error(), `config directory "etc/bird" is not absolute`; !strings.Contains(got, want) {
-			t.Errorf("BuildFileSet error = %q, want it to contain %q", got, want)
-		}
-		if set != nil {
-			t.Errorf("BuildFileSet returned %v, want no set", set.Files)
-		}
-	})
+			if err == nil {
+				t.Fatal("BuildFileSet error = nil, want a refusal")
+			}
+			if tt.wantIs != nil && !errors.Is(err, tt.wantIs) {
+				t.Errorf("BuildFileSet error = %v, want %v", err, tt.wantIs)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("BuildFileSet error = %q, want it to contain %q", err, tt.want)
+			}
+			if set != nil {
+				t.Errorf("BuildFileSet returned %v, want no set", set.Files)
+			}
+		})
+	}
 }
 
 func TestParseExpandsIncludesAtTheIncludeSite(t *testing.T) {
@@ -112,13 +109,8 @@ func TestParseExpandsIncludesAtTheIncludeSite(t *testing.T) {
 	if got := set.Files[3].Content; got != wantEdited {
 		t.Errorf("content of %s = %q, want %q", set.Files[3].Path, got, wantEdited)
 	}
-	wantChanged := []bool{false, false, false, true, false, false}
-	gotChanged := make([]bool, len(set.Files))
-	for i, file := range set.Files {
-		gotChanged[i] = file.Changed()
-	}
-	if !slices.Equal(gotChanged, wantChanged) {
-		t.Errorf("changed = %v, want %v", gotChanged, wantChanged)
+	if got, want := changedPaths(set), []string{"bgp.d/verizon.conf"}; !slices.Equal(got, want) {
+		t.Errorf("changed = %v, want %v", got, want)
 	}
 
 	candidate := set.Parse()
@@ -145,60 +137,49 @@ func TestParseExpandsIncludesAtTheIncludeSite(t *testing.T) {
 	}
 }
 
-func TestParseReportsACandidateThatNoLongerParses(t *testing.T) {
-	configDir, parsed := newWriterCorpus(t)
-	verizon := parsed.Files[3]
-	end := birdcfg.Position{Offset: len(verizon.Source.Text)}
+// A candidate that fails to parse or resolve must report the diagnostic and no
+// logical text, so nothing downstream validates a half-read config.
+func TestParseReportsAFailingCandidate(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(parsed *birdcfg.ParsedConfig) birdcfg.Edit
+		want string
+	}{
+		{
+			name: "syntax error",
+			edit: func(parsed *birdcfg.ParsedConfig) birdcfg.Edit {
+				verizon := parsed.Files[3]
+				end := birdcfg.Position{Offset: len(verizon.Source.Text)}
+				return birdcfg.Edit{Span: birdcfg.Span{File: verizon.Source.Path, Start: end, End: end}, Text: "}"}
+			},
+			want: "bgp.d/verizon.conf:4:1: syntax error: unexpected \"}\"",
+		},
+		{
+			name: "unresolvable include",
+			edit: func(parsed *birdcfg.ParsedConfig) birdcfg.Edit {
+				return birdcfg.Edit{Span: parsed.Root.Nodes[1].Span, Text: `include "/etc/bird/other.conf";`}
+			},
+			want: "bird.conf:2:1: include error: no candidate file for \"/etc/bird/other.conf\"",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			configDir, parsed := newWriterCorpus(t)
+			set, err := birdcfg.BuildFileSet(parsed, configDir, []birdcfg.Edit{tt.edit(parsed)})
+			if err != nil {
+				t.Fatalf("BuildFileSet: %v", err)
+			}
 
-	set, err := birdcfg.BuildFileSet(parsed, configDir, []birdcfg.Edit{
-		{Span: birdcfg.Span{File: verizon.Source.Path, Start: end, End: end}, Text: "}"},
-	})
-	if err != nil {
-		t.Fatalf("BuildFileSet: %v", err)
-	}
+			candidate := set.Parse()
 
-	candidate := set.Parse()
-
-	want := []string{
-		filepath.Join(configDir, "bgp.d/verizon.conf") + `:4:1: syntax error: unexpected "}"`,
-	}
-	got := make([]string, 0, len(candidate.Diagnostics))
-	for _, diag := range candidate.Diagnostics {
-		got = append(got, diag.String())
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("diagnostics = %v, want %v", got, want)
-	}
-	if candidate.Logical != "" {
-		t.Errorf("logical config = %q, want none for a candidate with a syntax error", candidate.Logical)
-	}
-}
-
-func TestParseReportsAnIncludeTheCandidateCannotResolve(t *testing.T) {
-	configDir, parsed := newWriterCorpus(t)
-	include := parsed.Root.Nodes[1]
-
-	set, err := birdcfg.BuildFileSet(parsed, configDir, []birdcfg.Edit{
-		{Span: include.Span, Text: `include "/etc/bird/other.conf";`},
-	})
-	if err != nil {
-		t.Fatalf("BuildFileSet: %v", err)
-	}
-
-	candidate := set.Parse()
-
-	want := []string{
-		filepath.Join(configDir, "bird.conf") + `:2:1: include error: no candidate file for "/etc/bird/other.conf"`,
-	}
-	got := make([]string, 0, len(candidate.Diagnostics))
-	for _, diag := range candidate.Diagnostics {
-		got = append(got, diag.String())
-	}
-	if !slices.Equal(got, want) {
-		t.Errorf("diagnostics = %v, want %v", got, want)
-	}
-	if candidate.Logical != "" {
-		t.Errorf("logical config = %q, want none while %q is unresolved", candidate.Logical, `include "/etc/bird/other.conf";`)
+			want := []string{configDir + "/" + tt.want}
+			if got := diagnosticStrings(candidate); !slices.Equal(got, want) {
+				t.Errorf("diagnostics = %v, want %v", got, want)
+			}
+			if candidate.Logical != "" {
+				t.Errorf("logical config = %q, want none", candidate.Logical)
+			}
+		})
 	}
 }
 
@@ -226,11 +207,7 @@ func TestParseStopsAnIncludeCycle(t *testing.T) {
 	want := []string{
 		filepath.Join(configDir, "a.conf") + `: include error: include cycle: "a.conf" is already open`,
 	}
-	got := make([]string, 0, len(candidate.Diagnostics))
-	for _, diag := range candidate.Diagnostics {
-		got = append(got, diag.String())
-	}
-	if !slices.Equal(got, want) {
+	if got := diagnosticStrings(candidate); !slices.Equal(got, want) {
 		t.Errorf("diagnostics = %v, want %v", got, want)
 	}
 }
@@ -259,4 +236,22 @@ func includeNodeOf(pattern string, includes ...*birdcfg.File) *birdcfg.Node {
 		Head:    []birdcfg.Token{{Text: "include"}, {Text: strconv.Quote(pattern)}},
 		Include: includes,
 	}
+}
+
+func changedPaths(set *birdcfg.FileSet) []string {
+	var paths []string
+	for _, file := range set.Files {
+		if file.Changed() {
+			paths = append(paths, file.Path)
+		}
+	}
+	return paths
+}
+
+func diagnosticStrings(candidate *birdcfg.Candidate) []string {
+	var out []string
+	for _, diag := range candidate.Diagnostics {
+		out = append(out, diag.String())
+	}
+	return out
 }

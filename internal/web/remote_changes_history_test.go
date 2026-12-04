@@ -1,7 +1,6 @@
 package web
 
 import (
-	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -32,20 +31,10 @@ func seedLocalApplyHistory(t *testing.T, env *testEnv) {
 	}
 }
 
-func applyIdentity(t *testing.T, env *testEnv) {
-	t.Helper()
-	if err := env.store.SaveSettings(store.Settings{
-		RouterID: "192.0.2.1", LocalASN: sql.NullInt64{Int64: 65551, Valid: true},
-		BirdSocketPath: "/run/bird/bird.ctl", ListenAddr: "127.0.0.1:8080",
-	}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func newCentralApplyEnv(t *testing.T, targetURL string) *remoteSelectionEnv {
 	t.Helper()
 	env := newTestEnv(t, false)
-	applyIdentity(t, env)
+	withIdentity(t, env)
 	if _, err := env.store.CreatePeer(store.Peer{
 		Name: localCandidatePeer, Role: store.RoleUpstream, NeighborIP: "192.0.2.9",
 		RemoteASN: 64500, Enabled: true, Password: localCandidateSecret,
@@ -425,7 +414,7 @@ func TestRemoteHistoryRowsAreNotLinks(t *testing.T) {
 // raw diagnostics and the version's message stay where they were written.
 func TestInstanceTokenReadsTheLocalApplyState(t *testing.T) {
 	env := newTestEnv(t, false)
-	applyIdentity(t, env)
+	withIdentity(t, env)
 	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("apply-read")); err != nil {
 		t.Fatal(err)
 	}

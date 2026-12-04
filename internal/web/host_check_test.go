@@ -141,45 +141,101 @@ func TestAllowedHostsRejectsWhatIsNotAName(t *testing.T) {
 	}
 }
 
-// Other birdy instances read the dashboard API with a bearer token, often by
-// host name. Rebinding cannot supply that token, so those calls skip the check —
-// but a Bearer header on any other route earns nothing.
-func TestHostCheckLetsTokenReadsThrough(t *testing.T) {
-	env := applyReady(t)
-	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
-		t.Fatal(err)
+// tokenRead addresses birdy by a name no test lists, so only the token exemption
+// can turn the would-be 403 into an answer.
+func (env *testEnv) tokenRead(path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Host = "birdy-sr3:8080"
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	for _, path := range []string{"/api/dashboard", "/api/events"} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Host = "router1.example.net:8080"
-		req.Header.Set("Authorization", "Bearer remote-secret")
-		rec := httptest.NewRecorder()
-		env.srv.ServeHTTP(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Errorf("token read of %s by name: code=%d, want 200", path, rec.Code)
-		}
+	if fetchSite != "" {
+		req.Header.Set("Sec-Fetch-Site", fetchSite)
 	}
-	// A bad token by name is still a 401, never a fall-back to the cookie.
-	req := httptest.NewRequest(http.MethodGet, "/api/dashboard", nil)
-	req.Host = "rebind.attacker.example"
-	req.Header.Set("Authorization", "Bearer guess")
-	req.AddCookie(env.cookie)
+	if withCookie {
+		req.AddCookie(env.cookie)
+	}
 	rec := httptest.NewRecorder()
 	env.srv.ServeHTTP(rec, req)
-	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("a wrong token by name: code=%d, want 401", rec.Code)
-	}
+	return rec
+}
 
-	form := url.Values{"username": {"admin"}, "password": {goodPassword}}
-	login := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
-	login.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	login.Header.Set("Authorization", "Bearer anything")
-	login.Host = "rebind.attacker.example"
-	lrec := httptest.NewRecorder()
-	env.srv.ServeHTTP(lrec, login)
-	if lrec.Code != http.StatusForbidden {
-		t.Errorf("a Bearer header must not exempt the login form: code=%d, want 403", lrec.Code)
+// Other birdy instances read birdy's API with a bearer token, often by host name.
+// Rebinding cannot supply that token, so those calls skip the check. Only on those
+// paths, only with a token, and never on a browser's request.
+func TestHostCheckLetsTokenReadsThrough(t *testing.T) {
+	plain := func(t *testing.T) *testEnv { return newTestEnv(t, false) }
+	groups := []struct {
+		name       string
+		env        func(*testing.T) *testEnv
+		paths      []string
+		envelope   string
+		neighbours []string
+	}{
+		{
+			name: "dashboard and timeline", env: plain,
+			paths: []string{"/api/dashboard", "/api/events"},
+		},
+		{
+			name: "change state and history", env: applyReady,
+			paths:      []string{"/api/changes", "/api/changes/history"},
+			neighbours: []string{"/api/changes/status", "/api/changes/history/3", "/api/changesx", "/api/changes/historyx"},
+		},
+		{
+			name: "rpki and bmp", env: plain,
+			paths:      []string{"/api/rpki", "/api/bmp"},
+			neighbours: []string{"/api/rpki/extra", "/api/rpkix", "/api/bmp/extra", "/api/bmpx"},
+		},
+		{
+			name: "looking glass", env: plain,
+			paths:      []string{"/api/lg?type=protocol&target=edge_v4"},
+			envelope:   `"type":"protocol"`,
+			neighbours: []string{"/api/lg/extra", "/api/lgx"},
+		},
 	}
+	for _, group := range groups {
+		t.Run(group.name, func(t *testing.T) {
+			env := group.env(t)
+			if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
+				t.Fatal(err)
+			}
+			for _, path := range group.paths {
+				if rec := env.tokenRead(path, "remote-secret", "", false); rec.Code != http.StatusOK {
+					t.Errorf("token read of %s by an unlisted name: %d %s", path, rec.Code, rec.Body)
+				} else if group.envelope != "" && !strings.Contains(rec.Body.String(), group.envelope) {
+					t.Errorf("%s by an unlisted name: body %s, want it to carry %s", path, rec.Body, group.envelope)
+				}
+				if rec := env.tokenRead(path, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
+					t.Errorf("a browser token read of %s by an unlisted name: %d, want 403", path, rec.Code)
+				}
+				if rec := env.tokenRead(path, "", "", true); rec.Code != http.StatusForbidden {
+					t.Errorf("a session read of %s by an unlisted name: %d, want 403", path, rec.Code)
+				}
+				// A bad token is a 401, never a fall-back to the cookie.
+				if rec := env.tokenRead(path, "guess", "", true); rec.Code != http.StatusUnauthorized {
+					t.Errorf("a wrong token for %s by name: %d, want 401", path, rec.Code)
+				}
+			}
+			for _, neighbour := range group.neighbours {
+				if rec := env.tokenRead(neighbour, "remote-secret", "", false); rec.Code != http.StatusForbidden {
+					t.Errorf("%s by an unlisted name: %d, want 403", neighbour, rec.Code)
+				}
+			}
+		})
+	}
+	t.Run("the login form", func(t *testing.T) {
+		env := plain(t)
+		form := url.Values{"username": {"admin"}, "password": {goodPassword}}
+		login := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+		login.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		login.Header.Set("Authorization", "Bearer anything")
+		login.Host = "rebind.attacker.example"
+		rec := httptest.NewRecorder()
+		env.srv.ServeHTTP(rec, login)
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("a Bearer header must not exempt the login form: code=%d, want 403", rec.Code)
+		}
+	})
 }
 
 func TestHostCheckLetsModelTokenReadsThrough(t *testing.T) {
@@ -187,23 +243,6 @@ func TestHostCheckLetsModelTokenReadsThrough(t *testing.T) {
 	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
 		t.Fatal(err)
 	}
-	get := func(path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Host = "birdy-sr3:8080"
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		if fetchSite != "" {
-			req.Header.Set("Sec-Fetch-Site", fetchSite)
-		}
-		if withCookie {
-			req.AddCookie(env.cookie)
-		}
-		rec := httptest.NewRecorder()
-		env.srv.ServeHTTP(rec, req)
-		return rec
-	}
-
 	// Spelled out rather than read off modelCollections, so a collection that loses its exemption fails here by name.
 	type modelRead struct{ path, envelope string }
 	reads := []modelRead{
@@ -215,7 +254,7 @@ func TestHostCheckLetsModelTokenReadsThrough(t *testing.T) {
 		{"/api/model/peer-templates", `"templates"`},
 	}
 	for _, route := range reads {
-		rec := get(route.path, "remote-secret", "", false)
+		rec := env.tokenRead(route.path, "remote-secret", "", false)
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), route.envelope) {
 			t.Errorf("%s by an unlisted name: %d %s", route.path, rec.Code, rec.Body)
 		}
@@ -232,103 +271,18 @@ func TestHostCheckLetsModelTokenReadsThrough(t *testing.T) {
 	}
 
 	const modelPath = "/api/model/policies"
-	if rec := get(modelPath, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
+	if rec := env.tokenRead(modelPath, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
 		t.Errorf("a browser token read by an unlisted name: %d, want 403", rec.Code)
 	}
-	if rec := get(modelPath, "", "", true); rec.Code != http.StatusForbidden {
+	if rec := env.tokenRead(modelPath, "", "", true); rec.Code != http.StatusForbidden {
 		t.Errorf("a session read by an unlisted name: %d, want 403", rec.Code)
 	}
-	if rec := get(modelPath, "guess", "", true); rec.Code != http.StatusUnauthorized {
+	if rec := env.tokenRead(modelPath, "guess", "", true); rec.Code != http.StatusUnauthorized {
 		t.Errorf("a wrong token by name: %d, want 401", rec.Code)
 	}
 	for _, path := range []string{"/api/model/policies/extra", "/api/snapshot/download"} {
-		if rec := get(path, "remote-secret", "", false); rec.Code != http.StatusForbidden {
+		if rec := env.tokenRead(path, "remote-secret", "", false); rec.Code != http.StatusForbidden {
 			t.Errorf("%s by an unlisted name: %d, want 403", path, rec.Code)
-		}
-	}
-}
-
-func TestHostCheckLetsLookingGlassTokenReadsThrough(t *testing.T) {
-	env := newTestEnv(t, false)
-	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
-		t.Fatal(err)
-	}
-	get := func(path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Host = "birdy-sr3:8080"
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		if fetchSite != "" {
-			req.Header.Set("Sec-Fetch-Site", fetchSite)
-		}
-		if withCookie {
-			req.AddCookie(env.cookie)
-		}
-		rec := httptest.NewRecorder()
-		env.srv.ServeHTTP(rec, req)
-		return rec
-	}
-
-	const path = "/api/lg?type=protocol&target=edge_v4"
-	if rec := get(path, "remote-secret", "", false); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"type":"protocol"`) {
-		t.Errorf("token read of %s by an unlisted name: %d %s", path, rec.Code, rec.Body)
-	}
-	if rec := get(path, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
-		t.Errorf("a browser token read by an unlisted name: %d, want 403", rec.Code)
-	}
-	if rec := get(path, "", "", true); rec.Code != http.StatusForbidden {
-		t.Errorf("a session read by an unlisted name: %d, want 403", rec.Code)
-	}
-	if rec := get(path, "guess", "", true); rec.Code != http.StatusUnauthorized {
-		t.Errorf("a wrong token by name: %d, want 401", rec.Code)
-	}
-	for _, neighbour := range []string{"/api/lg/extra", "/api/lgx"} {
-		if rec := get(neighbour, "remote-secret", "", false); rec.Code != http.StatusForbidden {
-			t.Errorf("%s by an unlisted name: %d, want 403", neighbour, rec.Code)
-		}
-	}
-}
-
-func TestHostCheckLetsProtectTokenReadsThrough(t *testing.T) {
-	env := newTestEnv(t, false)
-	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
-		t.Fatal(err)
-	}
-	get := func(path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Host = "birdy-sr3:8080"
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		if fetchSite != "" {
-			req.Header.Set("Sec-Fetch-Site", fetchSite)
-		}
-		if withCookie {
-			req.AddCookie(env.cookie)
-		}
-		rec := httptest.NewRecorder()
-		env.srv.ServeHTTP(rec, req)
-		return rec
-	}
-
-	for _, path := range []string{"/api/rpki", "/api/bmp"} {
-		if rec := get(path, "remote-secret", "", false); rec.Code != http.StatusOK {
-			t.Errorf("token read of %s by an unlisted name: %d %s", path, rec.Code, rec.Body)
-		}
-		if rec := get(path, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
-			t.Errorf("a browser token read of %s by an unlisted name: %d, want 403", path, rec.Code)
-		}
-		if rec := get(path, "", "", true); rec.Code != http.StatusForbidden {
-			t.Errorf("a session read of %s by an unlisted name: %d, want 403", path, rec.Code)
-		}
-		if rec := get(path, "guess", "", true); rec.Code != http.StatusUnauthorized {
-			t.Errorf("a wrong token for %s by name: %d, want 401", path, rec.Code)
-		}
-	}
-	for _, neighbour := range []string{"/api/rpki/extra", "/api/rpkix", "/api/bmp/extra", "/api/bmpx"} {
-		if rec := get(neighbour, "remote-secret", "", false); rec.Code != http.StatusForbidden {
-			t.Errorf("%s by an unlisted name: %d, want 403", neighbour, rec.Code)
 		}
 	}
 }
@@ -359,49 +313,6 @@ func TestHostCheckMetricsScrapeByName(t *testing.T) {
 	env.srv.ServeHTTP(brec, browser)
 	if brec.Code != http.StatusForbidden || strings.Contains(brec.Body.String(), "birdy_up") {
 		t.Fatalf("a browser fetch of /metrics by an unknown name: code=%d", brec.Code)
-	}
-}
-
-func TestHostCheckLetsApplyTokenReadsThrough(t *testing.T) {
-	env := applyReady(t)
-	if err := env.store.SaveInstanceAPITokenHash(store.HashInstanceAPIToken("remote-secret")); err != nil {
-		t.Fatal(err)
-	}
-	get := func(path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Host = "birdy-sr3:8080"
-		if token != "" {
-			req.Header.Set("Authorization", "Bearer "+token)
-		}
-		if fetchSite != "" {
-			req.Header.Set("Sec-Fetch-Site", fetchSite)
-		}
-		if withCookie {
-			req.AddCookie(env.cookie)
-		}
-		rec := httptest.NewRecorder()
-		env.srv.ServeHTTP(rec, req)
-		return rec
-	}
-
-	for _, path := range []string{"/api/changes", "/api/changes/history"} {
-		if rec := get(path, "remote-secret", "", false); rec.Code != http.StatusOK {
-			t.Errorf("token read of %s by an unlisted name: %d %s", path, rec.Code, rec.Body)
-		}
-		if rec := get(path, "remote-secret", "cross-site", false); rec.Code != http.StatusForbidden {
-			t.Errorf("a browser token read of %s by an unlisted name: %d, want 403", path, rec.Code)
-		}
-		if rec := get(path, "", "", true); rec.Code != http.StatusForbidden {
-			t.Errorf("a session read of %s by an unlisted name: %d, want 403", path, rec.Code)
-		}
-		if rec := get(path, "guess", "", true); rec.Code != http.StatusUnauthorized {
-			t.Errorf("a wrong token for %s by name: %d, want 401", path, rec.Code)
-		}
-	}
-	for _, neighbour := range []string{"/api/changes/status", "/api/changes/history/3", "/api/changesx", "/api/changes/historyx"} {
-		if rec := get(neighbour, "remote-secret", "", false); rec.Code != http.StatusForbidden {
-			t.Errorf("%s by an unlisted name: %d, want 403", neighbour, rec.Code)
-		}
 	}
 }
 

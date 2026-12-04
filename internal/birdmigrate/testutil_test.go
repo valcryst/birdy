@@ -3,6 +3,7 @@ package birdmigrate_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,11 +40,28 @@ func migrateSource(t *testing.T, source string) (*birdmigrate.Result, string) {
 	return result, result.FileSet.Files[0].Content
 }
 
-func assertCandidateParses(t *testing.T, result *birdmigrate.Result) {
+// assertMigration migrates src and requires the exact output, the exact rule list
+// and, for wantDiag, one matching diagnostic; "" for want means unchanged and ""
+// for wantDiag means no diagnostics at all.
+func assertMigration(t *testing.T, src, want string, wantRules []birdmigrate.Rule, wantDiag string) {
 	t.Helper()
-	candidate := result.FileSet.Parse()
-	if len(candidate.Diagnostics) != 0 {
-		t.Fatalf("migrated candidate reported %v", candidate.Diagnostics)
+	result, got := migrateSource(t, src)
+	if want == "" {
+		want = src
+	}
+	if got != want {
+		t.Errorf("migrated config = %q, want %q", got, want)
+	}
+	if rules := changeRules(result.Report); !slices.Equal(rules, wantRules) {
+		t.Errorf("rules = %v, want %v", rules, wantRules)
+	}
+	if wantDiag != "" {
+		assertDiagnosticContains(t, result.Report, wantDiag)
+	} else if len(result.Report.Diagnostics) != 0 {
+		t.Errorf("diagnostics = %v, want none", diagnosticMessages(result.Report))
+	}
+	if candidate := result.FileSet.Parse(); len(candidate.Diagnostics) != 0 {
+		t.Errorf("migrated candidate reported %v", candidate.Diagnostics)
 	}
 }
 
