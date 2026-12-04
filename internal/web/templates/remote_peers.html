@@ -10,15 +10,23 @@
 	<div class="main">
 		{{template "topbar" .}}
 		<div class="page">
-			<div class="page-header"><div><h1>Peers: {{.InstanceName}}</h1><p class="page-sub">Live sessions on the selected instance. Open a session for its details and routes, read-only.</p></div></div>
+			<div class="page-header"><div><h1>Peers: {{.InstanceName}}</h1><p class="page-sub">Live sessions on the selected instance. Open a session for its details and routes, read-only.{{if .NeighborEdit}} The pencil opens the neighbor that router's config files declare, staged as a pending draft there.{{end}}</p></div></div>
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 			{{if .PollErr}}
 			<div class="card card-danger"><div class="card-body error-text">Could not read the remote sessions: {{.PollErr}}</div></div>
 			{{else}}
 			<div class="card table-scroll"><table>
-				<thead><tr><th>Session</th><th>State</th><th>Table</th><th>Imported</th><th>Exported</th></tr></thead>
+				<thead><tr><th>Session</th><th>State</th><th>Table</th><th>Imported</th><th>Exported</th>{{if .NeighborEdit}}<th class="num">Neighbor</th>{{end}}</tr></thead>
 				<tbody data-search-target>
-					{{range .Sessions}}<tr><td class="mono"><a href="/peer/{{.Name}}">{{.Name}}</a></td><td>{{sessionBadge .Up .BGPState}}</td><td class="mono">{{.Table}}</td>{{if .HasCounts}}<td>{{comma .Imported}}</td><td>{{comma .Exported}}</td>{{else}}<td>&mdash;</td><td>&mdash;</td>{{end}}</tr>
-					{{else}}<tr><td colspan="5">No BGP sessions reported.</td></tr>{{end}}
+					{{range .Sessions}}
+					<tr>
+						<td class="mono"><a href="/peer/{{.Name}}">{{.Name}}</a></td>
+						<td>{{sessionBadge .Up .BGPState}}</td>
+						<td class="mono">{{.Table}}</td>
+						{{if .HasCounts}}<td>{{comma .Imported}}</td><td>{{comma .Exported}}</td>{{else}}<td>&mdash;</td><td>&mdash;</td>{{end}}
+						{{if $.NeighborEdit}}<td class="row-actions"><a class="icon-action a-primary" href="/peers/{{.Name}}/edit" title="Change the neighbor of {{.Name}} in the target's config files" aria-label="Edit the neighbor of {{.Name}}">{{template "icon-edit"}}</a></td>{{end}}
+					</tr>
+					{{else}}<tr><td colspan="{{if .NeighborEdit}}6{{else}}5{{end}}">No BGP sessions reported.</td></tr>{{end}}
 				</tbody>
 			</table></div>
 			{{end}}

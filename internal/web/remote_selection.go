@@ -30,6 +30,8 @@ func remotePagePatterns() []string {
 		"GET /timeline",
 		"GET /peers",
 		"GET /peers/{name}",
+		"GET /peers/{name}/edit",
+		"POST /peers/{name}/edit",
 		"GET /peer/{name}",
 		"GET /sessions/{name}",
 		"GET /api/dashboard",
@@ -92,8 +94,23 @@ func (s *Server) handleRemoteSelection(w http.ResponseWriter, r *http.Request, n
 	next(w, r)
 }
 
+type remotePeersView struct {
+	DashboardView
+	remoteState
+	// NeighborEdit gates the pencil on the target's own state; this instance's
+	// --read-only covers its own BIRD only.
+	NeighborEdit bool
+	Flash        string
+}
+
 func (s *Server) handleRemotePeers(w http.ResponseWriter, r *http.Request) {
-	v := s.selectedDashboardView(r)
+	v := remotePeersView{DashboardView: s.selectedDashboardView(r), remoteState: remoteState{Remote: true}}
 	v.Active, v.ReadOnly = "peers", true
+	v.Flash = s.flashMsg(w, r)
+	// A failed session read already says the target is unreachable; asking it for
+	// its capabilities as well would only add a second failure to the same page.
+	if v.PollErr == "" {
+		v.NeighborEdit = s.remoteNeighborEditOffered(r, selectedInstanceID(r))
+	}
 	render(w, s.log, "remote_peers.html", v)
 }

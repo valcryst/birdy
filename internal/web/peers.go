@@ -192,6 +192,10 @@ func (s *Server) handlePeerNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePeerEdit(w http.ResponseWriter, r *http.Request) {
+	if selectedInstanceID(r) != 0 {
+		s.handleRemoteModelPeer(w, r)
+		return
+	}
 	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
 		return
 	} else if adaptive {
@@ -289,6 +293,16 @@ func (s *Server) applyTemplate(p *store.Peer) (importIDs, exportIDs []int64, err
 }
 
 func (s *Server) handlePeerSave(w http.ResponseWriter, r *http.Request) {
+	if selectedInstanceID(r) != 0 {
+		s.handleRemoteModelPeerSave(w, r)
+		return
+	}
+	// The switcher can move to Local while a neighbor page is open; its form still
+	// names the target, so the local peer of the same name must not take the change.
+	if remotePinnedFormOnLocalSelection(r) {
+		s.flashRedirect(w, r, "/peers", remoteModelPeerPinChanged, true)
+		return
+	}
 	// A peer save in adaptive mode is a draft against the operator's files, whether it
 	// edits an existing block or stages a new one.
 	if adaptive, ok := s.adaptiveConfigMode(w); !ok {

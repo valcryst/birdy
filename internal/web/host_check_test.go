@@ -404,3 +404,55 @@ func TestHostCheckLetsApplyTokenReadsThrough(t *testing.T) {
 		}
 	}
 }
+
+func TestHostCheckLetsPeerContractThrough(t *testing.T) {
+	env := modelPeerEnv(t)
+	send := func(method, path, token, fetchSite string, withCookie bool) *httptest.ResponseRecorder {
+		body := ""
+		if method == http.MethodPut {
+			body = `{"neighbor":"10.77.3.4"}`
+		}
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Host = "birdy-sr3:8080"
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		if fetchSite != "" {
+			req.Header.Set("Sec-Fetch-Site", fetchSite)
+		}
+		if withCookie {
+			req.AddCookie(env.cookie)
+		}
+		rec := httptest.NewRecorder()
+		env.srv.ServeHTTP(rec, req)
+		return rec
+	}
+
+	const path = "/api/model/peers/AS702_SR3_V4"
+	if rec := send(http.MethodGet, path, modelPeerToken, "", false); rec.Code != http.StatusOK {
+		t.Errorf("token read of %s by an unlisted name: %d %s", path, rec.Code, rec.Body)
+	}
+	if rec := send(http.MethodPut, path, modelPeerToken, "", false); rec.Code != http.StatusOK {
+		t.Errorf("token change of %s by an unlisted name: %d %s", path, rec.Code, rec.Body)
+	}
+
+	if rec := send(http.MethodGet, path, modelPeerToken, "cross-site", false); rec.Code != http.StatusForbidden {
+		t.Errorf("a browser token read of %s by an unlisted name: %d, want 403", path, rec.Code)
+	}
+	if rec := send(http.MethodGet, path, "", "", true); rec.Code != http.StatusForbidden {
+		t.Errorf("a session read of %s by an unlisted name: %d, want 403", path, rec.Code)
+	}
+	if rec := send(http.MethodGet, path, "guess", "", false); rec.Code != http.StatusUnauthorized {
+		t.Errorf("a wrong token for %s by name: %d, want 401", path, rec.Code)
+	}
+	for _, method := range []string{http.MethodPost, http.MethodDelete, http.MethodPatch} {
+		if rec := send(method, path, modelPeerToken, "", false); rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s by an unlisted name: %d, want 403", method, path, rec.Code)
+		}
+	}
+	for _, deeper := range []string{path + "/edit", path + "/", "/api/model/peers/", "/api/model/peers"} {
+		if rec := send(http.MethodGet, deeper, modelPeerToken, "", false); rec.Code != http.StatusForbidden {
+			t.Errorf("%s by an unlisted name: %d, want 403", deeper, rec.Code)
+		}
+	}
+}

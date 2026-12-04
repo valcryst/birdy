@@ -1,0 +1,63 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - peer {{.Name}} on {{.InstanceName}}</title>
+	{{template "head" .}}
+</head>
+<body data-remote="true">
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">Remote peer</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current mono">{{.Name}}</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1 class="mono">{{.Name}}</h1>
+					<div class="page-sub">Neighbor on {{.InstanceName}}. A change is staged as that router's pending draft; its config files and BIRD see nothing until an apply there is confirmed.</div>
+				</div>
+				<div class="page-header-actions">
+					{{if .ConfigMode}}<span class="badge">{{.ConfigMode}}</span>{{end}}
+					{{if .Version}}<span class="badge">v{{.Version}}</span>{{end}}
+					{{if .ReadOnly}}<span class="badge badge-warning">read-only</span>{{end}}
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}No change offered</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+
+			<div class="card">
+				<div class="card-header"><span class="card-title">Neighbor address</span></div>
+				<div class="card-body">
+					{{if .CanSave}}
+					<form method="post" action="/peers/{{.Name}}/edit">
+						<input type="hidden" name="instance" value="{{.InstanceID}}">
+						<div class="field">
+							<label for="neighbor">Neighbor address</label>
+							<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required>
+							<div class="hint">Saving stages this address in the target's pending draft. Review it under <a href="/changes">Changes</a> on that router and apply it there.</div>
+						</div>
+						<button type="submit" class="btn btn-primary">Save pending change on {{.InstanceName}}</button>
+						<a class="btn" href="/peers">Cancel</a>
+					</form>
+					{{else}}
+					<div class="kv" style="margin:0">
+						<dt>Neighbor</dt><dd class="mono">{{if .Neighbor}}{{.Neighbor}}{{else}}no address of its own{{end}}</dd>
+					</div>
+					{{end}}
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+</body>
+</html>

@@ -54,7 +54,9 @@ func (s *Server) hostAllowed(r *http.Request) bool {
 //   - The apply contract, with a bearer token and the exact method each path
 //     serves: the capabilities and preview reads, and the three commands. The
 //     method is part of the test so an exemption cannot carry over to a route
-//     that happens to share the path.
+//     that happens to share the path. The adaptive peer contract takes the same
+//     test: its read and its one-field change, and no other method on a name the
+//     central picked.
 //   - /metrics and /healthz, unless the request comes from a browser. Prometheus
 //     and health checkers commonly use the router's name and send no Fetch
 //     Metadata; current browsers (Chrome, Firefox, Safari 16.4+) send Sec-Fetch-*
@@ -75,11 +77,27 @@ func hostCheckExempt(r *http.Request) bool {
 	case "/metrics", "/healthz":
 		return !fromBrowser(r)
 	}
+	if modelPeerContract(r) {
+		_, ok := bearerToken(r)
+		return ok && !fromBrowser(r)
+	}
 	if modelTokenPathSet[r.URL.Path] || tokenPeerRead(r.URL.Path) {
 		_, ok := bearerToken(r)
 		return ok && !fromBrowser(r)
 	}
 	return false
+}
+
+// modelPeerContract matches the adaptive peer contract of one peer: its read and
+// its change, and no other method on the path. The name is the caller's, so this is
+// a shape rather than a table row; a slash in the name would address another route,
+// so a name that holds one is not this contract.
+func modelPeerContract(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodPut {
+		return false
+	}
+	rest, ok := strings.CutPrefix(r.URL.Path, "/api/model/peers/")
+	return ok && rest != "" && !strings.Contains(rest, "/")
 }
 
 // modelTokenPathSet is the exact set of model reads a bearer token may call by

@@ -247,12 +247,15 @@ func TestRemotePeerDetailExplainsAnUnavailableTarget(t *testing.T) {
 func TestRemotePeersListLinksNamesThatShadowLocalRoutes(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	render(&nopHeaderWriter{&buf}, log, "remote_peers.html", DashboardView{
-		Active:         "peers",
-		ReadOnly:       true,
-		InstanceRemote: true,
-		InstanceName:   "Edge 7",
-		Sessions:       []protoRow{{Name: "new"}, {Name: "seed"}, {Name: "templates"}, {Name: "edge_v4"}},
+	render(&nopHeaderWriter{&buf}, log, "remote_peers.html", remotePeersView{
+		DashboardView: DashboardView{
+			Active:         "peers",
+			ReadOnly:       true,
+			InstanceRemote: true,
+			InstanceName:   "Edge 7",
+			Sessions:       []protoRow{{Name: "new"}, {Name: "seed"}, {Name: "templates"}, {Name: "edge_v4"}},
+		},
+		remoteState: remoteState{Remote: true},
 	})
 	body := buf.String()
 	for _, name := range []string{"new", "seed", "templates", "edge_v4"} {
