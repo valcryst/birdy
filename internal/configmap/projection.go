@@ -83,9 +83,22 @@ type BGPSession struct {
 	Channels    []Channel
 	Unsupported []UnsupportedConstruct
 
+	// InheritanceProblem is empty when the values above are the ones BIRD uses:
+	// the session names no template, or exactly one that itself inherits nothing.
+	// Otherwise it says why they may be incomplete (template missing, defined
+	// twice, itself declared "from" another template, or a head birdy does not
+	// read), and a caller that must not write on a guess keeps the session
+	// read-only. It is a verdict only; birdy still merges the one named template.
+	InheritanceProblem string
+
 	// head keeps the statement's tokens for a template diagnostic, whose text
 	// is the protocol's own head.
 	head string
+
+	// policyHidden is set when an include directly in the peer or its template
+	// may hide a channel or a policy statement; it keeps the channel verdicts
+	// unreliable even for a channel the session does not list.
+	policyHidden *UnsupportedConstruct
 }
 
 // FilterMode is what a channel's import or export option says.
@@ -130,6 +143,12 @@ type Channel struct {
 	Export      ChannelFilter
 	NextHop     ModelValue
 	ImportLimit ModelValue
+
+	// ImportPolicy and ExportPolicy judge the effective policy statement of each
+	// direction; Import and Export carry the value, these say whether birdy may
+	// treat it as the whole truth.
+	ImportPolicy PolicyBlock
+	ExportPolicy PolicyBlock
 
 	Unsupported []UnsupportedConstruct
 }

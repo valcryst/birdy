@@ -21,10 +21,11 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 		return nil, err
 	}
 	builder := &draftBuilder{
-		index:   index,
-		claimed: make(map[string]bool),
-		appends: make(map[*birdcfg.File][]string),
-		inserts: make(map[insertAnchor][]string),
+		index:      index,
+		projection: ProjectConfig(parsed),
+		claimed:    make(map[string]bool),
+		appends:    make(map[*birdcfg.File][]string),
+		inserts:    make(map[insertAnchor][]string),
 	}
 	builder.applyRouterID(draft.RouterID)
 	builder.applyPeers(draft.Peers)
@@ -44,7 +45,12 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 // draftBuilder collects the edits and the refusals of one draft, so no rubric has
 // to know how another one writes.
 type draftBuilder struct {
-	index   *configIndex
+	index *configIndex
+
+	// projection is read for the effective view of a peer, template included,
+	// so a write never rests on the peer's own statements alone.
+	projection *Projection
+
 	claimed map[string]bool
 	edits   []birdcfg.Edit
 	blocked []DraftBlocker
@@ -162,13 +168,31 @@ func (u *draftBuilder) replaceSpan(ref blockRef, span birdcfg.Span, text, object
 	return true
 }
 
-// resolveFilter reports whether the config declares the one filter a channel may
-// reference, and records why the reference cannot be written otherwise.
-func (u *draftBuilder) resolveFilter(object, field, name string) bool {
+// projectedSession returns the projection of the peer or template block a node
+// is, matched by the node's span.
+func (u *draftBuilder) projectedSession(node *birdcfg.Node) (BGPSession, bool) {
+	for _, sessions := range [][]BGPSession{u.projection.Peers, u.projection.PeerTemplates} {
+		for _, session := range sessions {
+			if session.Span == node.Span {
+				return session, true
+			}
+		}
+	}
+	return BGPSession{}, false
+}
+
+// resolveFilter reports whether the config declares the one filter a channel
+// may reference from the reading position limit, and records why the reference
+// cannot be written otherwise. BIRD resolves a filter name where the statement
+// stands, so the filter has to come first in the order BIRD reads the files.
+func (u *draftBuilder) resolveFilter(limit int, object, field, name string) bool {
 	refs := u.index.blocks(declaration{kind: declareFilter, name: name})
 	switch len(refs) {
 	case 1:
-		return true
+		if u.index.readsBefore(refs[0].node, limit) {
+			return true
+		}
+		u.block(object, field, reasonFilterForward, refs[0].node.Span)
 	case 0:
 		u.block(object, field, reasonFilterMissing, birdcfg.Span{})
 	default:

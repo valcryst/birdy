@@ -39,7 +39,9 @@ func headKey(node *birdcfg.Node) string {
 
 // isBlock reports whether the statement owns a {...} block. NodeKind names a
 // declaration rather than its shape (a protocol is NodeProtocol whether it has
-// braces or not), so the source is the honest answer.
+// braces or not), so the source is the honest answer. An empty block followed by
+// a comment before its terminator reads as no block on purpose: the updater then
+// refuses the rewrite because of the comment instead of editing around it.
 func isBlock(src string, node *birdcfg.Node) bool {
 	if len(node.Body) > 0 {
 		return true

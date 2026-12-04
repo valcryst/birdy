@@ -57,6 +57,22 @@ type ChannelFilterRef struct {
 	Name string
 }
 
+// CanonicalText spells the reference the way a channel option takes it ("all",
+// "none" or "filter NAME"), the text the config is written with and a form shows.
+// It does not validate: a mode or name ApplyDraft would refuse is spelled as
+// given, and a mode that is no reference yields an empty string.
+func (r ChannelFilterRef) CanonicalText() string {
+	switch r.Mode {
+	case FilterAll:
+		return "all"
+	case FilterNone:
+		return "none"
+	case FilterNamed:
+		return "filter " + r.Name
+	}
+	return ""
+}
+
 // SetDraft replaces the entry list without allowing a change of set kind.
 type SetDraft struct {
 	Name    string

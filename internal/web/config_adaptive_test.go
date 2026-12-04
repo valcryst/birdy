@@ -32,11 +32,14 @@ func localDrafts(t *testing.T, env *testEnv) *configdraft.InstanceDrafts {
 	return drafts
 }
 
-const adaptivePeerConf = `template bgp verizon {
+const adaptivePeerConf = `filter verizon_in { accept; }
+
+template bgp verizon {
   local as 197269;
   multihop 2;
   ipv4 {
     import filter verizon_in;
+    export none;
   };
 }
 
@@ -44,8 +47,6 @@ protocol bgp AS702_SR3_V4 from verizon {
   source address 10.77.3.1;
   neighbor 10.77.3.3 as 702;
 }
-
-filter verizon_in { accept; }
 `
 
 // adaptiveClient is the fakeClient plus the BIRD 3 write contract, so the adaptive

@@ -151,6 +151,7 @@ type adaptivePeerFormView struct {
 	Multihop         string
 	MultihopOrigin   string
 	MultihopEditable bool
+	ChannelFilters   []adaptiveChannelFilterField
 	DraftView        string
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
@@ -276,7 +277,7 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 }
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
-	return change.Neighbor == nil && change.Multihop == nil && change.Password == nil
+	return change.Neighbor == nil && change.Multihop == nil && change.Password == nil && len(change.Channels) == 0
 }
 
 // adaptivePeerChangeFromForm reads the fields one edit may write into the change
@@ -306,6 +307,11 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 		}
 		change.Multihop = multihop
 	}
+	channels, valid := adaptiveChannelFilterChanges(r, v)
+	if !valid {
+		return change, false
+	}
+	change.Channels = channels
 	if password := r.FormValue("password"); password != "" {
 		change.Password = &password
 	}
@@ -374,6 +380,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	if change.Multihop != nil {
 		message += fmt.Sprintf(" multihop %d", *change.Multihop)
 	}
+	message += adaptiveChannelAudit(change.Channels)
 	return message
 }
 
@@ -454,14 +461,16 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 		v.Draft = &status
 	}
 	v.DraftView = status.ViewToken
+	active := adaptiveActivePeerDraft(staged, status, name)
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
-	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, adaptiveStagedMultihop(staged, status, name), peer.Unsupported)
+	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
 	if v.Why == "" {
 		v.Why = adaptivePeerRefusal(state, v.Draft)
 	}
 	v.CanSave = v.Why == ""
 	v.NeighborEditable = v.CanSave && local
 	v.MultihopEditable = v.CanSave && multihop
+	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
 
@@ -539,6 +548,16 @@ func (s *Server) adaptiveStoredDraft(source adaptiveConfig) (adaptiveDraftStatus
 		}
 	}
 	return status, staged, true, nil
+}
+
+// adaptiveActivePeerDraft is the one peer entry both the multihop and the channel
+// fields may show as staged. A resolved or stale draft stages nothing an apply
+// would write, so it yields the zero entry instead of standing in for the files.
+func adaptiveActivePeerDraft(staged map[string]configmap.PeerDraft, status adaptiveDraftStatus, name string) configmap.PeerDraft {
+	if !status.Pending || status.Stale {
+		return configmap.PeerDraft{}
+	}
+	return staged[name]
 }
 
 // mergePeerDraft replaces this peer's change in a pending draft and keeps every

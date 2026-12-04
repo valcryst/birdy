@@ -43,11 +43,32 @@ func (p *Projection) projectBGPSession(src string, node *birdcfg.Node, isTemplat
 	for _, child := range node.Body {
 		projectSessionOption(src, child, &session)
 	}
+	session.hidePolicies()
+	problem := headInheritanceProblem(statementWords(node), isTemplate)
 	if isTemplate {
+		session.InheritanceProblem = problem
 		p.PeerTemplates = append(p.PeerTemplates, session)
 		return
 	}
+	if problem != "" {
+		reportTemplateProblem(&session, problem)
+	}
 	p.Peers = append(p.Peers, session)
+}
+
+// headInheritanceProblem accepts "protocol bgp NAME", "protocol bgp NAME from
+// TEMPLATE" and a template head without a parent; anything else may hide values
+// birdy does not see.
+func headInheritanceProblem(words []string, isTemplate bool) string {
+	switch {
+	case len(words) == 3:
+		return ""
+	case isTemplate:
+		return reasonTemplateParent
+	case len(words) == 5 && words[3] == "from":
+		return ""
+	}
+	return reasonTemplateHead
 }
 
 func bgpIdentity(node *birdcfg.Node, isTemplate bool) (name, template string, ok bool) {
@@ -69,6 +90,10 @@ func bgpIdentity(node *birdcfg.Node, isTemplate bool) (name, template string, ok
 }
 
 func projectSessionOption(src string, node *birdcfg.Node, session *BGPSession) {
+	if node.Kind == birdcfg.NodeInclude && session.policyHidden == nil {
+		construct := unsupportedOption(src, node, reasonPolicyInclude)
+		session.policyHidden = &construct
+	}
 	key := headKey(node)
 	if key == "ipv4" || key == "ipv6" {
 		projectPeerChannel(src, node, session)
@@ -142,24 +167,32 @@ func projectLocal(src string, node *birdcfg.Node, session *BGPSession) {
 	}
 	reason := ""
 	for at := 1; at < len(words); at++ {
-		switch {
-		case words[at] == "as":
-			reason = reasonLocalAS
-		case words[at] == "port":
-			if reason == "" {
-				reason = reasonLocalPort
-			}
-		case tokens[at].Kind == birdcfg.TokenIPv4 || tokens[at].Kind == birdcfg.TokenIPv6:
-			takeValue(&session.SourceAddress, ModelValue{Value: tokens[at].Text, Origin: OriginLocal, Span: tokens[at].Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
-		default:
-			if reason == "" {
-				reason = reasonNotModeled
-			}
+		switch word := projectLocalWord(src, node, tokens[at], session); {
+		case word == reasonLocalAS:
+			reason = word
+		case reason == "":
+			reason = word
 		}
 	}
 	if reason != "" {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reason))
 	}
+}
+
+// projectLocalWord takes a source address and returns the reason any other word
+// of a local statement is not modeled; "as" outranks the rest, which the caller
+// applies.
+func projectLocalWord(src string, node *birdcfg.Node, token birdcfg.Token, session *BGPSession) string {
+	switch {
+	case token.Text == "as":
+		return reasonLocalAS
+	case token.Text == "port":
+		return reasonLocalPort
+	case token.Kind == birdcfg.TokenIPv4 || token.Kind == birdcfg.TokenIPv6:
+		takeValue(&session.SourceAddress, ModelValue{Value: token.Text, Origin: OriginLocal, Span: token.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+		return ""
+	}
+	return reasonNotModeled
 }
 
 func projectInterface(src string, node *birdcfg.Node, session *BGPSession) {
@@ -248,6 +281,16 @@ func projectRRClient(src string, node *birdcfg.Node, session *BGPSession) {
 	takeValue(&session.RRClient, ModelValue{Origin: OriginLocal, Span: node.Span}, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 }
 
+// hidePolicies applies a session-level include to every channel the session lists.
+func (s *BGPSession) hidePolicies() {
+	if s.policyHidden == nil {
+		return
+	}
+	for at := range s.Channels {
+		s.Channels[at].hidePolicy(*s.policyHidden)
+	}
+}
+
 func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged := peer
 	name := template.Name
@@ -265,6 +308,13 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged.GTSM = inheritValue(peer.GTSM, template.GTSM, name)
 	merged.RRClient = inheritValue(peer.RRClient, template.RRClient, name)
 	merged.Channels = mergeChannels(peer.Channels, template.Channels, name)
+	if merged.policyHidden == nil && template.policyHidden != nil {
+		inherited := *template.policyHidden
+		inherited.Origin = OriginInherited
+		inherited.InheritedFrom = name
+		merged.policyHidden = &inherited
+	}
+	merged.hidePolicies()
 	merged.Unsupported = make([]UnsupportedConstruct, 0, len(peer.Unsupported)+len(template.Unsupported))
 	merged.Unsupported = append(merged.Unsupported, peer.Unsupported...)
 	merged.Unsupported = append(merged.Unsupported, inheritedConstructs(template.Unsupported, name)...)
@@ -317,6 +367,8 @@ func mergeChannel(local, inherited Channel, template string) Channel {
 	merged.Export = inheritFilter(local.Export, inherited.Export, template)
 	merged.NextHop = inheritValue(local.NextHop, inherited.NextHop, template)
 	merged.ImportLimit = inheritValue(local.ImportLimit, inherited.ImportLimit, template)
+	merged.ImportPolicy = inheritPolicy(local.ImportPolicy, inherited.ImportPolicy, template)
+	merged.ExportPolicy = inheritPolicy(local.ExportPolicy, inherited.ExportPolicy, template)
 	merged.Unsupported = make([]UnsupportedConstruct, 0, len(local.Unsupported)+len(inherited.Unsupported))
 	merged.Unsupported = append(merged.Unsupported, local.Unsupported...)
 	merged.Unsupported = append(merged.Unsupported, inheritedConstructs(inherited.Unsupported, template)...)

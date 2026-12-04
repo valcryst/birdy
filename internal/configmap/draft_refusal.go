@@ -79,6 +79,7 @@ const (
 	reasonSwitchValue         = "the option carries a value birdy does not model"
 	reasonTemplateSetsOption  = "the template this peer declares from sets the same option"
 	reasonFilterMissing       = "the config has no filter with this name"
+	reasonFilterForward       = "the filter is declared after this protocol, and BIRD resolves a filter name only above the statement that uses it"
 	reasonFilterInUse         = "a channel of the config still names this filter"
 	reasonChannelFamily       = "the channel is neither ipv4 nor ipv6"
 	reasonChannelFilterRef    = "the filter reference is neither all, none nor a filter name"

@@ -17,6 +17,10 @@ type channelEdit struct {
 	block    blockRef
 	hasBlock bool
 	added    []string
+
+	// readLimit is the reading position every statement of the channel is
+	// written at, see configIndex.statementLimit.
+	readLimit int
 }
 
 func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
@@ -33,8 +37,18 @@ func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
 }
 
 func (p *peerUpdate) applyChannel(draft ChannelDraft) {
-	channel := channelEdit{peer: p, family: draft.Family}
-	channel.block, channel.hasBlock = p.localChannel(draft.Family)
+	channel := channelEdit{peer: p, family: draft.Family, readLimit: p.builder.index.statementLimit(p.ref.node)}
+	if !channel.directionsWritable(draft) {
+		return
+	}
+	blocks := p.localChannels(draft.Family)
+	if len(blocks) > 1 {
+		p.builder.block(p.object, "channel "+draft.Family, reasonDuplicateOption, blocks[1].node.Span)
+		return
+	}
+	if len(blocks) == 1 {
+		channel.block, channel.hasBlock = blocks[0], true
+	}
 	if !channel.setFilter("import", draft.Import) {
 		return
 	}
@@ -47,13 +61,17 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	channel.write()
 }
 
-func (p *peerUpdate) localChannel(family string) (blockRef, bool) {
+// localChannels returns the peer's blocks for a family. Only a head that is the
+// family word alone counts: "ipv4 multicast" and the other variants are channels
+// of their own that a unicast draft must never edit.
+func (p *peerUpdate) localChannels(family string) []blockRef {
+	var blocks []blockRef
 	for _, child := range p.ref.node.Body {
-		if headKey(child) == family {
-			return blockRef{file: p.ref.file, node: child}, true
+		if words := statementWords(child); len(words) == 1 && words[0] == family {
+			blocks = append(blocks, blockRef{file: p.ref.file, node: child})
 		}
 	}
-	return blockRef{}, false
+	return blocks
 }
 
 // write schedules the statements the draft adds. A peer's own channel block takes
@@ -103,77 +121,84 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 		c.peer.builder.block(c.peer.object, field, problem, birdcfg.Span{})
 		return false
 	}
-	if ref.Mode == FilterNamed && !c.peer.builder.resolveFilter(c.peer.object, field, ref.Name) {
+	if ref.Mode == FilterNamed && !c.peer.builder.resolveFilter(c.readLimit, c.peer.object, field, ref.Name) {
 		return false
 	}
 	statement := direction + " " + text + ";"
-	switch nodes := c.filterStatements(direction); len(nodes) {
-	case 0:
-		c.added = append(c.added, statement)
-	case 1:
-		if isBlock(c.block.source(), nodes[0]) {
-			c.peer.builder.block(c.peer.object, field, reasonInlineFilter, nodes[0].Span)
-			return false
-		}
+	if nodes := c.policyStatements(direction); len(nodes) != 0 {
 		c.peer.rewrite(nodes[0], statement, field)
-	default:
-		c.peer.builder.block(c.peer.object, field, reasonDuplicateOption, nodes[1].Span)
+		return true
+	}
+	c.added = append(c.added, statement)
+	return true
+}
+
+// directionsWritable checks the directions a draft changes, and only those: the
+// peer's template chain has to resolve, and the statement BIRD applies, the
+// channel's own or the template's, has to be a plain all, none or filter NAME.
+// An override written on a guess could contradict what the config says elsewhere.
+func (c *channelEdit) directionsWritable(draft ChannelDraft) bool {
+	writable := true
+	if draft.Import != nil {
+		writable = c.directionWritable("import") && writable
+	}
+	if draft.Export != nil {
+		writable = c.directionWritable("export") && writable
+	}
+	return writable
+}
+
+func (c *channelEdit) directionWritable(direction string) bool {
+	builder := c.peer.builder
+	field := c.family + " " + direction
+	session, ok := builder.projectedSession(c.peer.ref.node)
+	if !ok {
+		builder.block(c.peer.object, field, reasonBlockNoBody, c.peer.ref.node.Span)
+		return false
+	}
+	if session.InheritanceProblem != "" {
+		builder.block(c.peer.object, field, session.InheritanceProblem, session.Span)
+		return false
+	}
+	if verdict := session.channelPolicy(c.family, direction); verdict.Issue != PolicyIssueNone {
+		builder.block(c.peer.object, field, verdict.Construct.Reason, verdict.Construct.Span)
 		return false
 	}
 	return true
 }
 
-func (c *channelEdit) filterStatements(direction string) []*birdcfg.Node {
+// policyStatements returns the statements of the channel's own block that set the
+// direction's policy; policyWritable has already ruled out every form but one
+// plain statement.
+func (c *channelEdit) policyStatements(direction string) []*birdcfg.Node {
 	if !c.hasBlock {
 		return nil
 	}
 	var nodes []*birdcfg.Node
 	for _, child := range c.block.node.Body {
-		if headKey(child) == direction && isFilterOption(c.block.source(), child) {
+		if statement := classifyDirectionStatement(child); statement.direction == direction && statement.form != formNotPolicy {
 			nodes = append(nodes, child)
 		}
 	}
 	return nodes
 }
 
-// isFilterOption tells the filter reference apart from the import statements
-// beside it, "import limit" and "import keep filtered".
-func isFilterOption(src string, node *birdcfg.Node) bool {
-	words := statementWords(node)
-	if len(words) < 2 {
-		return false
-	}
-	switch words[1] {
-	case "all", "none":
-		return len(words) == 2
-	case "filter":
-		return true
-	}
-	return false
-}
-
-// filterOptionText spells a filter reference the way an option takes it, or names
-// why the reference cannot be written.
+// filterOptionText returns the option text of a filter reference, or names why
+// the reference cannot be written.
 func filterOptionText(ref ChannelFilterRef) (string, string) {
 	switch ref.Mode {
-	case FilterAll:
-		return filterKeyword("all", ref.Name)
-	case FilterNone:
-		return filterKeyword("none", ref.Name)
 	case FilterNamed:
 		if problem := validateDraftValue(valueWord, ref.Name); problem != "" {
 			return "", problem
 		}
-		return "filter " + ref.Name, ""
-	}
-	return "", reasonChannelFilterRef
-}
-
-func filterKeyword(keyword, name string) (string, string) {
-	if name != "" {
+	case FilterAll, FilterNone:
+		if ref.Name != "" {
+			return "", reasonChannelFilterRef
+		}
+	default:
 		return "", reasonChannelFilterRef
 	}
-	return keyword, ""
+	return ref.CanonicalText(), ""
 }
 
 // setLimit writes the channel's import limit. The option takes an action behind the

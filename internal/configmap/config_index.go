@@ -46,6 +46,14 @@ type configIndex struct {
 	decls    map[declaration][]blockRef
 	routerID []blockRef
 	uses     map[string]int
+
+	// order numbers the top-level statements in the order BIRD reads them, an
+	// include read where it stands.
+	order map[*birdcfg.Node]int
+
+	// fileEnd is the position behind the last statement of a file, an include
+	// of that file counted.
+	fileEnd map[*birdcfg.File]int
 }
 
 // newConfigIndex indexes one parsed config. A config with diagnostics has no
@@ -63,7 +71,11 @@ func newConfigIndex(parsed *birdcfg.ParsedConfig) (*configIndex, error) {
 		files: parsed.Files,
 		decls: make(map[declaration][]blockRef),
 		uses:  make(map[string]int),
+		order: make(map[*birdcfg.Node]int),
+
+		fileEnd: make(map[*birdcfg.File]int),
 	}
+	index.numberStatements(parsed.Files[0])
 	for _, file := range parsed.Files {
 		index.collectNameUses(file)
 		for _, node := range file.Nodes {
@@ -71,6 +83,43 @@ func newConfigIndex(parsed *birdcfg.ParsedConfig) (*configIndex, error) {
 		}
 	}
 	return index, nil
+}
+
+func (i *configIndex) numberStatements(file *birdcfg.File) {
+	for _, node := range file.Nodes {
+		if node.Kind != birdcfg.NodeInclude {
+			i.order[node] = len(i.order)
+			continue
+		}
+		for _, included := range node.Include {
+			i.numberStatements(included)
+		}
+	}
+	i.fileEnd[file] = len(i.order)
+}
+
+// statementLimit is the reading position of a statement a new statement is
+// written inside of, or -1 when the walk never reached it, which nothing reads
+// before.
+func (i *configIndex) statementLimit(node *birdcfg.Node) int {
+	if at, ok := i.order[node]; ok {
+		return at
+	}
+	return -1
+}
+
+// endOfFileLimit is the reading position of a block appended to a file.
+func (i *configIndex) endOfFileLimit(file *birdcfg.File) int {
+	if at, ok := i.fileEnd[file]; ok {
+		return at
+	}
+	return -1
+}
+
+// readsBefore reports whether BIRD reads a statement before a reading position.
+func (i *configIndex) readsBefore(node *birdcfg.Node, limit int) bool {
+	at, ok := i.order[node]
+	return ok && at < limit
 }
 
 // collectNameUses counts the identifier tokens of one file. A reference to a

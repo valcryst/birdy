@@ -138,14 +138,23 @@ func (p *Projection) resolvePeerTemplates() {
 		case 0:
 			reportTemplateProblem(peer, reasonTemplateMissing)
 		case 1:
-			*peer = mergePeerWithTemplate(*peer, p.PeerTemplates[matches[0]])
+			template := p.PeerTemplates[matches[0]]
+			*peer = mergePeerWithTemplate(*peer, template)
+			if template.InheritanceProblem != "" {
+				reportTemplateProblem(peer, reasonTemplateChain)
+			}
 		default:
 			reportTemplateProblem(peer, reasonTemplateDuplicate)
 		}
 	}
 }
 
+// reportTemplateProblem keeps the first reason in InheritanceProblem, the one
+// closest to the peer's own head, and lists every reason as unsupported.
 func reportTemplateProblem(peer *BGPSession, reason string) {
+	if peer.InheritanceProblem == "" {
+		peer.InheritanceProblem = reason
+	}
 	peer.Unsupported = append(peer.Unsupported, UnsupportedConstruct{
 		Kind:   UnsupportedStatement,
 		Text:   peer.head,

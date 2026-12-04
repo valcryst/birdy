@@ -16,11 +16,14 @@ const adaptivePeerConfBareMultihop = `protocol bgp AS702_SR3_V4 {
 }
 `
 
-const adaptivePeerConfDirect = `template bgp verizon {
+const adaptivePeerConfDirect = `filter verizon_in { accept; }
+
+template bgp verizon {
   local as 197269;
   multihop 2;
   ipv4 {
     import filter verizon_in;
+    export none;
   };
 }
 
@@ -28,8 +31,6 @@ protocol bgp AS702_SR3_V4 from verizon {
   neighbor 10.77.3.3 as 702;
   direct;
 }
-
-filter verizon_in { accept; }
 `
 
 const adaptivePeerConfHexMultihop = `protocol bgp AS702_SR3_V4 {
@@ -121,7 +122,7 @@ func TestAdaptivePeerMultihopShowsThePendingDraftValue(t *testing.T) {
 func TestAdaptivePeerMultihopSaveOfTheHexValueStagesNoOverride(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfHexMultihop)
-	adoptAdaptiveConfig(t, env)
+	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	if want := `id="multihop" name="multihop" class="mono" value="0x2" autocomplete="off">`; !strings.Contains(page, want) {
@@ -149,7 +150,7 @@ func TestAdaptivePeerMultihopStaysReadOnlyWhenUnsupported(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := localPeerEnv(t)
 			writeAdaptiveFile(t, peerFile(env), tc.config)
-			adoptAdaptiveConfig(t, env)
+			adoptValidAdaptiveConfig(t, env)
 
 			page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 			for _, want := range []string{

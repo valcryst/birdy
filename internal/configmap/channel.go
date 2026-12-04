@@ -9,6 +9,7 @@ func parseChannel(src string, node *birdcfg.Node) (Channel, bool) {
 	}
 	channel := Channel{Family: words[0], Span: node.Span}
 	for _, child := range node.Body {
+		channel.notePolicy(src, child)
 		projectChannelOption(src, child, &channel)
 	}
 	return channel, true
@@ -45,7 +46,7 @@ func projectChannelTable(src string, node *birdcfg.Node, channel *Channel) {
 }
 
 func projectImport(src string, node *birdcfg.Node, channel *Channel) {
-	if filter, ok := filterFromOption(src, node); ok {
+	if filter, ok := filterFromOption(node); ok {
 		if filter.Mode == FilterInline {
 			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonInlineFilter))
 		}
@@ -66,7 +67,7 @@ func projectImport(src string, node *birdcfg.Node, channel *Channel) {
 }
 
 func projectExport(src string, node *birdcfg.Node, channel *Channel) {
-	if filter, ok := filterFromOption(src, node); ok {
+	if filter, ok := filterFromOption(node); ok {
 		if filter.Mode == FilterInline {
 			channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonInlineFilter))
 		}
@@ -77,20 +78,14 @@ func projectExport(src string, node *birdcfg.Node, channel *Channel) {
 }
 
 // filterFromOption reads the "all", "none", "filter NAME" and inline "filter
-// { ... }" shapes an import or export option can take.
-func filterFromOption(src string, node *birdcfg.Node) (ChannelFilter, bool) {
-	args := statementWords(node)[1:]
-	switch {
-	case len(args) == 1 && args[0] == "all":
-		return ChannelFilter{Mode: FilterAll, Origin: OriginLocal, Span: node.Span}, true
-	case len(args) == 1 && args[0] == "none":
-		return ChannelFilter{Mode: FilterNone, Origin: OriginLocal, Span: node.Span}, true
-	case len(args) == 1 && args[0] == "filter" && isBlock(src, node):
-		return ChannelFilter{Mode: FilterInline, Origin: OriginUnsupported, Reason: reasonInlineFilter, Span: node.Span}, true
-	case len(args) == 2 && args[0] == "filter":
-		return ChannelFilter{Mode: FilterNamed, Name: args[1], Origin: OriginLocal, Span: node.Span}, true
+// { ... }" shapes an import or export option can take, through the classifier the
+// updater uses.
+func filterFromOption(node *birdcfg.Node) (ChannelFilter, bool) {
+	statement := classifyDirectionStatement(node)
+	if statement.form != formModeled && statement.form != formInline {
+		return ChannelFilter{}, false
 	}
-	return ChannelFilter{}, false
+	return statement.filter, true
 }
 
 func projectNextHop(src string, node *birdcfg.Node, channel *Channel) {

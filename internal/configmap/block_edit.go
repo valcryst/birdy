@@ -168,18 +168,38 @@ func lastBodyNode(node *birdcfg.Node) *birdcfg.Node {
 	return node.Body[len(node.Body)-1]
 }
 
-// closingBraceOffset is where the last closing brace of a statement stands, or -1
-// when the statement has none.
+// closingBraceOffset is where the closing brace of a statement stands, or -1 when
+// the statement does not end in one. It reads the statement's tokens instead of
+// searching the bytes, because a brace inside a trailing comment or string would
+// otherwise be taken for the real one and a new statement written into the comment.
 func closingBraceOffset(src string, node *birdcfg.Node) int {
 	start, end := node.Span.Start.Offset, node.Span.End.Offset
 	if start < 0 || end > len(src) || end < start {
 		return -1
 	}
-	at := strings.LastIndexByte(src[start:end], '}')
-	if at < 0 {
+	tokens, _ := birdcfg.LexConfigText(node.Span.File, src[start:end])
+	tokens = withoutTrailing(tokens, func(token birdcfg.Token) bool {
+		return token.Kind == birdcfg.TokenEOF || isTerminator(token)
+	})
+	if len(tokens) == 0 {
 		return -1
 	}
-	return start + at
+	last := tokens[len(tokens)-1]
+	if last.Kind != birdcfg.TokenPunctuation || last.Text != "}" {
+		return -1
+	}
+	return start + last.Span.Start.Offset
+}
+
+func isTerminator(token birdcfg.Token) bool {
+	return token.Kind == birdcfg.TokenPunctuation && token.Text == ";"
+}
+
+func withoutTrailing(tokens []birdcfg.Token, drop func(birdcfg.Token) bool) []birdcfg.Token {
+	for len(tokens) > 0 && drop(tokens[len(tokens)-1]) {
+		tokens = tokens[:len(tokens)-1]
+	}
+	return tokens
 }
 
 func lineStartOffset(src string, offset int) int {

@@ -88,11 +88,3 @@ func adaptiveUnsupportedMultihop(constructs []configmap.UnsupportedConstruct, va
 	}
 	return configmap.UnsupportedConstruct{}, false
 }
-
-// A resolved or stale draft stages nothing an apply would write.
-func adaptiveStagedMultihop(staged map[string]configmap.PeerDraft, status adaptiveDraftStatus, name string) *int64 {
-	if !status.Pending || status.Stale {
-		return nil
-	}
-	return staged[name].Multihop
-}

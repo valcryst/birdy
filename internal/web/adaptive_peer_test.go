@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -16,20 +18,21 @@ import (
 // adaptivePeerConfInherited puts the neighbor statement into the template, which
 // is the shape a draft cannot rewrite: it would have to copy the address into the
 // peer and drop the inheritance.
-const adaptivePeerConfInherited = `template bgp verizon {
+const adaptivePeerConfInherited = `filter verizon_in { accept; }
+
+template bgp verizon {
   local as 197269;
   multihop 2;
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import filter verizon_in;
+    export none;
   };
 }
 
 protocol bgp AS702_SR3_V4 from verizon {
   source address 10.77.3.1;
 }
-
-filter verizon_in { accept; }
 `
 
 // localPeerEnv is newAdaptiveEnv with the store-backed draft source New wires by
@@ -53,11 +56,14 @@ func peerFile(env *testEnv) string {
 	return filepath.Join(filepath.Dir(env.confPath), "bgp.d", "verizon.conf")
 }
 
-const adaptivePeerConfWithPassword = `template bgp verizon {
+const adaptivePeerConfWithPassword = `filter verizon_in { accept; }
+
+template bgp verizon {
   local as 197269;
   multihop 2;
   ipv4 {
     import filter verizon_in;
+    export none;
   };
 }
 
@@ -66,14 +72,28 @@ protocol bgp AS702_SR3_V4 from verizon {
   neighbor 10.77.3.3 as 702;
   password "old-secret";
 }
-
-filter verizon_in { accept; }
 `
 
 // A password must not be written beside TCP-AO keys.
 const adaptivePeerConfKeys = `protocol bgp AS702_SR3_V4 {
+  local as 197269;
   neighbor 10.77.3.3 as 702;
+  ipv4 {
+    import none;
+    export none;
+  };
   keys { key { id 1; secret "ao-secret"; }; };
+  authentication ao;
+}
+`
+
+const adaptivePeerConfWithoutTemplate = `protocol bgp AS702_SR3_V4 {
+  local as 197269;
+  neighbor 10.77.3.3 as 702;
+  ipv4 {
+    import none;
+    export none;
+  };
 }
 `
 
@@ -106,7 +126,7 @@ func TestAdaptivePeerPasswordSaveStagesADraftWithoutEchoingIt(t *testing.T) {
 	env := localPeerEnv(t)
 	const newPassword = "s3cret-transit"
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfWithPassword)
-	adoptAdaptiveConfig(t, env)
+	adoptValidAdaptiveConfig(t, env)
 
 	if page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String(); strings.Contains(page, "old-secret") {
 		t.Fatal("the edit form echoed the stored password")
@@ -234,8 +254,8 @@ func TestAdaptivePeerCreateRefusesABlockWithoutATemplate(t *testing.T) {
 // stage, and an empty required select would only hide that.
 func TestAdaptivePeerCreateStaysReadOnlyWithoutATemplate(t *testing.T) {
 	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), "filter verizon_in { accept; }\n")
-	adoptAdaptiveConfig(t, env)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfWithoutTemplate)
+	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/new", nil).Body.String()
 	if !strings.Contains(page, "The config declares no template bgp block") {
@@ -258,6 +278,14 @@ func adoptAdaptiveConfig(t *testing.T, env *testEnv) {
 	if err := env.store.SetAppliedConfigHash(baseline.LogicalHash); err != nil {
 		t.Fatalf("set applied hash: %v", err)
 	}
+}
+
+// adoptValidAdaptiveConfig adopts the files and, when BIRDY_TEST_BIRD_BINARY names a
+// checker, first requires that BIRD parses them. Without it the parse check is skipped.
+func adoptValidAdaptiveConfig(t *testing.T, env *testEnv) {
+	t.Helper()
+	assertBirdParses(t, env.confPath)
+	adoptAdaptiveConfig(t, env)
 }
 
 func adoptedLogicalHash(t *testing.T, env *testEnv) string {
@@ -314,7 +342,10 @@ func assertSeeOther(t *testing.T, rec *httptest.ResponseRecorder, what string) {
 	}
 }
 
-func assertAdaptiveCandidateFile(t *testing.T, env *testEnv, changes configmap.Draft, path string, want ...string) {
+// writtenCandidateContent builds the candidate the writer makes of changes and returns
+// the content of one file. With BIRDY_TEST_BIRD_BINARY set, the whole candidate must
+// also pass bird -p, so a fixture or an edit BIRD would reject fails here.
+func writtenCandidateContent(t *testing.T, env *testEnv, changes configmap.Draft, path string) string {
 	t.Helper()
 	source, err := env.srv.readAdaptiveConfig()
 	if err != nil {
@@ -324,24 +355,55 @@ func assertAdaptiveCandidateFile(t *testing.T, env *testEnv, changes configmap.D
 	if err != nil || len(blockers) != 0 {
 		t.Fatalf("adaptiveEdits = (%v, %v), want a writable candidate", blockers, err)
 	}
+	dir := t.TempDir()
+	content, found := "", false
 	for _, file := range candidate.set.Files {
-		if file.Path != path {
-			continue
+		writeAdaptiveFile(t, filepath.Join(dir, filepath.FromSlash(file.Path)), file.Content)
+		if file.Path == path {
+			content, found = file.Content, true
 		}
-		for _, text := range want {
-			if !strings.Contains(file.Content, text) {
-				t.Errorf("candidate file %s:\n%s\nwant it to hold:\n%s", path, file.Content, text)
-			}
+	}
+	if !found {
+		t.Fatalf("the candidate does not write %s", path)
+	}
+	assertBirdParses(t, filepath.Join(dir, filepath.Base(env.confPath)))
+	return content
+}
+
+func assertAdaptiveCandidateFile(t *testing.T, env *testEnv, changes configmap.Draft, path string, want ...string) {
+	t.Helper()
+	content := writtenCandidateContent(t, env, changes, path)
+	for _, text := range want {
+		if !strings.Contains(content, text) {
+			t.Errorf("candidate file %s:\n%s\nwant it to hold:\n%s", path, content, text)
 		}
+	}
+}
+
+func assertAdaptiveCandidateExact(t *testing.T, env *testEnv, changes configmap.Draft, path, want string) {
+	t.Helper()
+	if got := writtenCandidateContent(t, env, changes, path); got != want {
+		t.Errorf("candidate file %s:\n%s\nwant:\n%s", path, got, want)
+	}
+}
+
+// assertBirdParses runs bird -p over the entry file when BIRDY_TEST_BIRD_BINARY
+// names a checker, the variable the render integration tests use.
+func assertBirdParses(t *testing.T, entry string) {
+	t.Helper()
+	bin := os.Getenv("BIRDY_TEST_BIRD_BINARY")
+	if bin == "" {
 		return
 	}
-	t.Fatalf("the candidate does not write %s", path)
+	if out, err := exec.Command(bin, "-p", "-c", entry).CombinedOutput(); err != nil {
+		t.Fatalf("bird -p rejected %s: %v\n%s", filepath.Base(entry), err, out)
+	}
 }
 
 func TestAdaptivePeerPasswordSaveRefusesAnotherAuthenticationForm(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfKeys)
-	adoptAdaptiveConfig(t, env)
+	adoptValidAdaptiveConfig(t, env)
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.3"},

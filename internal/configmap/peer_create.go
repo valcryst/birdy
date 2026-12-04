@@ -34,7 +34,7 @@ func (u *draftBuilder) createPeer(draft PeerDraft) {
 	if !ok {
 		return
 	}
-	channels, ok := u.newPeerChannels(draft)
+	channels, ok := u.newPeerChannels(draft, u.index.endOfFileLimit(file))
 	if !ok {
 		return
 	}
@@ -92,10 +92,10 @@ func (u *draftBuilder) neighborStatement(draft PeerDraft) (string, bool) {
 	return "neighbor " + *draft.Neighbor + " as " + as + ";", true
 }
 
-func (u *draftBuilder) newPeerChannels(draft PeerDraft) ([]string, bool) {
+func (u *draftBuilder) newPeerChannels(draft PeerDraft, readLimit int) ([]string, bool) {
 	channels := make([]string, 0, len(draft.Channels))
 	for _, channel := range draft.Channels {
-		text, ok := u.newPeerChannel(draft, channel)
+		text, ok := u.newPeerChannel(draft, channel, readLimit)
 		if !ok {
 			return nil, false
 		}
@@ -107,12 +107,12 @@ func (u *draftBuilder) newPeerChannels(draft PeerDraft) ([]string, bool) {
 // newPeerChannel renders one channel of a new peer. A channel without options stays
 // the bare "ipv4;" declaration, which is how the config states a session that takes
 // every default.
-func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft) (string, bool) {
+func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft, readLimit int) (string, bool) {
 	if channel.Family != "ipv4" && channel.Family != "ipv6" {
 		u.block("peer "+draft.Name, "channel", reasonChannelFamily, birdcfg.Span{})
 		return "", false
 	}
-	edit := channelEdit{peer: &peerUpdate{builder: u, object: "peer " + draft.Name}, family: channel.Family}
+	edit := channelEdit{peer: &peerUpdate{builder: u, object: "peer " + draft.Name}, family: channel.Family, readLimit: readLimit}
 	if !edit.setFilter("import", channel.Import) {
 		return "", false
 	}
