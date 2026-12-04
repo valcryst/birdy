@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
-	"strconv"
 	"strings"
 
 	"github.com/floreabogdan/birdy/internal/configdraft"
@@ -49,44 +48,32 @@ func (s *Server) adaptiveConfigMode(w http.ResponseWriter) (adaptive, ok bool) {
 	return mode == store.ConfigModeAdaptive, true
 }
 
-// adaptivePeersView is the peers page in adaptive mode: the protocols the files
-// declare, the statements each block and its template carry, and what birdy's
-// model cannot.
 type adaptivePeersView struct {
 	Active   string
 	ReadOnly bool
 	Flash    string
 	// Err stops the table: a config that cannot be parsed has no peers to show.
-	Err string
-	// Ownership is the relationship between the files on disk and the baseline
-	// birdy adopted, in the same vocabulary the native pages use.
+	Err       string
 	Ownership string
-	// CanEdit reports whether a peer change can be stored at all.
-	CanEdit bool
-	Peers   []adaptivePeerRow
-	// Draft is the change an apply would write, so the page says whether one is
-	// already pending.
-	Draft    *adaptiveDraftStatus
-	DraftErr string
+	CanEdit   bool
+	Peers     []adaptivePeerRow
+	Draft     *adaptiveDraftStatus
+	DraftErr  string
 }
 
 // Adaptive switches peers.html off the model table. Adaptive mode keeps no model
 // rows, so the native table would be empty.
 func (v adaptivePeersView) Adaptive() bool { return true }
 
-// adaptivePeerRow is one peer the files declare, as the list shows it.
 type adaptivePeerRow struct {
-	Name  string
-	Where string
-	// Template names the template the peer declares from, empty for none.
+	Name     string
+	Where    string
 	Template string
-	// Fields are the statements the block and its template supply, in form order.
 	Fields   []adaptiveField
 	Channels []string
 	// Unsupported is read-only: birdy's model has no field for it and the draft
 	// updater cannot write it exactly.
 	Unsupported []adaptiveConstruct
-	// PendingEdit reports a stored draft that already changes this peer.
 	PendingEdit bool
 }
 
@@ -100,7 +87,6 @@ type adaptiveField struct {
 	Where  string
 }
 
-// adaptiveConstruct is a block or statement birdy's model cannot carry.
 type adaptiveConstruct struct {
 	Text   string
 	Reason string
@@ -108,7 +94,6 @@ type adaptiveConstruct struct {
 	Where  string
 }
 
-// adaptiveDraftStatus is the stored draft as the peer pages show it.
 type adaptiveDraftStatus struct {
 	Revision int64
 	// Pending is false once an apply wrote the draft: it then waits for a confirm
@@ -119,8 +104,6 @@ type adaptiveDraftStatus struct {
 	Stale bool
 }
 
-// handleAdaptivePeersList shows the peers the config files declare. It reads the
-// files and nothing else: no model row, no daemon query, no write.
 func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request) {
 	v := adaptivePeersView{Active: "peers", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
@@ -151,21 +134,15 @@ func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request)
 	render(w, s.log, "peers.html", v)
 }
 
-// adaptivePeerFormView is the edit page of one peer: the fields a draft can write
-// and everything around them that the page will not touch.
 type adaptivePeerFormView struct {
-	Active   string
-	ReadOnly bool
-	Flash    string
-	Name     string
-	// Where is the peer block's own position in the file.
-	Where    string
-	Template string
-	Neighbor string
-	// NeighborOrigin says where the shown address comes from and, when it is not
-	// the peer's own statement, why the field cannot be rewritten.
-	NeighborOrigin string
-	// NeighborEditable reports whether the address may be saved as a draft change.
+	Active           string
+	ReadOnly         bool
+	Flash            string
+	Name             string
+	Where            string
+	Template         string
+	Neighbor         string
+	NeighborOrigin   string
 	NeighborEditable bool
 	Multihop         string
 	MultihopOrigin   string
@@ -175,25 +152,21 @@ type adaptivePeerFormView struct {
 	PasswordOrigin string
 	// CanSave reports whether the files allow a draft at all. A field flag may still
 	// be false, and a save then carries only the fields it can.
-	CanSave bool
-	// Why explains a save that cannot happen at all, in one sentence.
-	Why string
-	// Err stops the form: the files could not be read.
+	CanSave     bool
+	Why         string
 	Err         string
 	Fields      []adaptiveField
 	Channels    []string
 	Unsupported []adaptiveConstruct
 	Draft       *adaptiveDraftStatus
 	Errs        map[string]string
-	// Blockers are the updater's refusals, one literal each.
-	Blockers []string
+	Blockers    []string
 }
 
 // errAdaptivePeerMissing reports a name the config files do not declare. The page
 // answers 404, the way a name the model does not hold does.
 var errAdaptivePeerMissing = errors.New("adaptive peer not found")
 
-// handleAdaptivePeerEdit renders one peer's own neighbor statement.
 func (s *Server) handleAdaptivePeerEdit(w http.ResponseWriter, r *http.Request) {
 	v, err := s.adaptivePeerForm(r.PathValue("name"))
 	switch {
@@ -261,7 +234,7 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request) {
 		render(w, s.log, "adaptive_peer_form.html", v)
 		return
 	}
-	if change.Neighbor == nil && change.Multihop == nil && change.Password == nil {
+	if adaptivePeerFormChangesNothing(change) {
 		s.flashRedirect(w, r, "/peers", "The form changed nothing on "+name+"; nothing was saved.", false)
 		return
 	}
@@ -279,6 +252,10 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request) {
 	s.flashRedirect(w, r, "/peers", fmt.Sprintf(
 		"Saved a pending change to %s (draft revision %d). Review it under Changes and apply it there.",
 		name, outcome.Revision), false)
+}
+
+func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
+	return change.Neighbor == nil && change.Multihop == nil && change.Password == nil
 }
 
 // adaptivePeerChangeFromForm reads the fields one edit may write into the change
@@ -314,41 +291,6 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 	return change, true
 }
 
-// Blank and the shown value yield no change: saving an inherited number must not turn
-// it into a local statement, and saving a local one must not drop it. A changed value
-// must be decimal digits in BIRD's range.
-func adaptiveMultihopDraft(shown, typed string) (*int64, string) {
-	typed = strings.TrimSpace(typed)
-	if typed == "" || typed == strings.TrimSpace(shown) {
-		return nil, ""
-	}
-	value, err := strconv.ParseInt(typed, 10, 64)
-	if err != nil || value < 1 || value > 255 {
-		return nil, "A multihop value must be a whole number between 1 and 255."
-	}
-	if current, ok := parseHopCount(shown); ok && current == value {
-		return nil, ""
-	}
-	return &value, ""
-}
-
-// parseHopCount reads the decimal or hex spelling BIRD accepts. The model keeps the
-// source text, so a hex hop count is compared by value rather than spelling.
-func parseHopCount(text string) (int64, bool) {
-	text = strings.TrimSpace(text)
-	if value, err := strconv.ParseInt(text, 10, 64); err == nil {
-		return value, true
-	}
-	if len(text) > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'X') {
-		if value, err := strconv.ParseInt(text[2:], 16, 64); err == nil {
-			return value, true
-		}
-	}
-	return 0, false
-}
-
-// adaptiveSaveOutcome is what one peer save reports: the stored revision, the read
-// failure that stops the page, or the reason and refusals the form shows instead.
 type adaptiveSaveOutcome struct {
 	Err      string
 	Why      string
@@ -431,8 +373,7 @@ func adaptivePeerChanges(drafts configDraftEditor, source adaptiveConfig, change
 	return mergePeerDraft(current.Changes, change), "", nil
 }
 
-// adaptiveDraftBlockers returns the updater's refusals for one change set. Nothing
-// is written either way: the candidate is built in memory.
+// Nothing is written either way: the candidate is built in memory.
 func (s *Server) adaptiveDraftBlockers(source adaptiveConfig, changes configmap.Draft) ([]string, error) {
 	_, blockers, err := s.adaptiveEdits(source.parsed, changes)
 	if err != nil {
@@ -486,65 +427,6 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	return v, nil
 }
 
-// A resolved or stale draft stages nothing an apply would write, so its number must
-// not stand in for the files'.
-func adaptiveStagedMultihop(staged map[string]configmap.PeerDraft, status adaptiveDraftStatus, name string) *int64 {
-	if !status.Pending || status.Stale {
-		return nil
-	}
-	return staged[name].Multihop
-}
-
-// Birdy rewrites only the numeric statement. Direct and the other unsupported shapes
-// set the same hop count field, so the input stays read-only even when the model
-// projects no number; a staged value must not suggest otherwise.
-func adaptivePeerMultihopValue(v *adaptivePeerFormView, value configmap.ModelValue, staged *int64, unsupported []configmap.UnsupportedConstruct) bool {
-	if construct, found := adaptiveUnsupportedMultihop(unsupported, value.Origin == configmap.OriginLocal); found {
-		v.MultihopOrigin = adaptiveMultihopRefusal(construct)
-		return false
-	}
-	if staged != nil {
-		v.Multihop = strconv.FormatInt(*staged, 10)
-		v.MultihopOrigin = "Staged in the pending draft; the same number or an empty field changes nothing."
-		return true
-	}
-	switch value.Origin {
-	case configmap.OriginLocal:
-		v.Multihop = value.Value
-		v.MultihopOrigin = "Stated in this peer block (" + value.Span.String() + "). An empty field keeps it."
-	case configmap.OriginInherited:
-		v.Multihop = value.Value
-		v.MultihopOrigin = "Comes from template " + value.InheritedFrom + " (" + value.Span.String() +
-			"); a number typed here overrides it, an empty field keeps the inherited value."
-	default:
-		v.MultihopOrigin = "The block states no multihop of its own; a number typed here adds one."
-	}
-	return true
-}
-
-func adaptiveMultihopRefusal(construct configmap.UnsupportedConstruct) string {
-	if words := strings.Fields(construct.Text); len(words) != 0 && words[0] == "direct" {
-		return "The session is direct; birdy does not rewrite that statement, so the hop count stays read-only."
-	}
-	return "The multihop statement is one birdy cannot rewrite: " + construct.Reason
-}
-
-// adaptiveUnsupportedMultihop finds a statement birdy cannot rewrite that sets the
-// same hop count; BIRD folds direct and multihop into that one field. A template's
-// statement stops mattering once the peer states its own value.
-func adaptiveUnsupportedMultihop(constructs []configmap.UnsupportedConstruct, valueIsLocal bool) (configmap.UnsupportedConstruct, bool) {
-	for _, construct := range constructs {
-		if valueIsLocal && construct.Origin != configmap.OriginLocal {
-			continue
-		}
-		words := strings.Fields(construct.Text)
-		if len(words) != 0 && (words[0] == "multihop" || words[0] == "direct") {
-			return construct, true
-		}
-	}
-	return configmap.UnsupportedConstruct{}, false
-}
-
 // adaptivePeerNeighborValue fills the form's edit field from the peer's neighbor
 // statement and names where the shown address comes from. It reports whether the
 // address is the peer's own statement, which is the only one a draft can rewrite.
@@ -565,8 +447,8 @@ func adaptivePeerNeighborValue(v *adaptivePeerFormView, value configmap.ModelVal
 	return false
 }
 
-// adaptivePeerPasswordOrigin names where the block's password comes from. It reads
-// the statement's position and origin, never its value: the secret stays in the file.
+// Reads the statement's position and origin, never its value: the secret stays in
+// the file.
 func adaptivePeerPasswordOrigin(peer configmap.BGPSession) string {
 	switch peer.Password.Origin {
 	case configmap.OriginLocal:
@@ -578,8 +460,6 @@ func adaptivePeerPasswordOrigin(peer configmap.BGPSession) string {
 	return "The block states no password of its own."
 }
 
-// adaptivePeerRefusal names what stops a save, or "" when the peer's own address
-// can be rewritten.
 func adaptivePeerRefusal(state authorship, draft *adaptiveDraftStatus) string {
 	switch {
 	case state != authOwned:
@@ -688,7 +568,6 @@ func adaptivePeerByName(source adaptiveConfig, name string) (peer configmap.BGPS
 		" more than once, so no draft can address it. Nothing can be saved for this peer."
 }
 
-// adaptivePeerRowOf renders one peer for the list.
 func adaptivePeerRowOf(peer configmap.BGPSession) adaptivePeerRow {
 	row := adaptivePeerRow{
 		Name:        peer.Name,
@@ -732,8 +611,7 @@ func adaptiveFieldsOf(peer configmap.BGPSession) []adaptiveField {
 	return out
 }
 
-// adaptiveFieldOf renders one statement with its provenance. A bare switch has no
-// text of its own, so its presence is its value.
+// A bare switch has no text of its own, so its presence is its value.
 func adaptiveFieldOf(label string, value configmap.ModelValue, isFlag bool) adaptiveField {
 	field := adaptiveField{Label: label, Value: value.Value, Where: value.Span.String()}
 	if isFlag && value.Origin != 0 {
@@ -771,8 +649,7 @@ func adaptiveConstructsOf(constructs []configmap.UnsupportedConstruct) []adaptiv
 	return out
 }
 
-// isAddress reports whether text is one IPv4 or IPv6 address, the shape the draft
-// updater writes into a neighbor statement.
+// The draft updater writes only a single address into a neighbor statement.
 func isAddress(text string) bool {
 	_, err := netip.ParseAddr(text)
 	return err == nil

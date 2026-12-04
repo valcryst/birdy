@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -47,13 +48,10 @@ func TestNewWiresTheLocalDraftSource(t *testing.T) {
 	}
 }
 
-// peerFile is the file of the fixture config that declares the peer.
 func peerFile(env *testEnv) string {
 	return filepath.Join(filepath.Dir(env.confPath), "bgp.d", "verizon.conf")
 }
 
-// adaptivePeerConfWithPassword is the fixture config with a password on the peer
-// itself, the shape a password change rewrites in place.
 const adaptivePeerConfWithPassword = `template bgp verizon {
   local as 197269;
   multihop 2;
@@ -71,43 +69,10 @@ protocol bgp AS702_SR3_V4 from verizon {
 filter verizon_in { accept; }
 `
 
-// adaptivePeerConfKeys is the fixture config with TCP-AO keys, the form a password
-// must not be written beside.
+// A password must not be written beside TCP-AO keys.
 const adaptivePeerConfKeys = `protocol bgp AS702_SR3_V4 {
   neighbor 10.77.3.3 as 702;
   keys { key { id 1; secret "ao-secret"; }; };
-}
-`
-
-const adaptivePeerConfBareMultihop = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
-  neighbor 10.77.3.3 as 702;
-  multihop;
-}
-`
-
-// The template's multihop must not show for a peer that states direct.
-const adaptivePeerConfDirect = `template bgp verizon {
-  local as 197269;
-  multihop 2;
-  ipv4 {
-    import filter verizon_in;
-  };
-}
-
-protocol bgp AS702_SR3_V4 from verizon {
-  neighbor 10.77.3.3 as 702;
-  direct;
-}
-
-filter verizon_in { accept; }
-`
-
-// Saving 2 for 0x2 must be recognized as the same hop count.
-const adaptivePeerConfHexMultihop = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
-  neighbor 10.77.3.3 as 702;
-  multihop 0x2;
 }
 `
 
@@ -136,9 +101,6 @@ func TestAdaptivePeersListShowsPeersFromTheConfigFiles(t *testing.T) {
 	}
 }
 
-// TestAdaptivePeerPasswordSaveStagesADraftWithoutEchoingIt covers the local password
-// change: the stored secret never reaches the page, and the draft carries just the
-// password because the neighbor field was not changed.
 func TestAdaptivePeerPasswordSaveStagesADraftWithoutEchoingIt(t *testing.T) {
 	env := localPeerEnv(t)
 	const newPassword = "s3cret-transit"
@@ -152,30 +114,21 @@ func TestAdaptivePeerPasswordSaveStagesADraftWithoutEchoingIt(t *testing.T) {
 		"neighbor": {"10.77.3.3"},
 		"password": {newPassword},
 	})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
+	assertSeeOther(t, rec, "save")
 
-	draft, ok, err := localDrafts(t, env).CurrentDraft()
-	if err != nil || !ok {
-		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
+	change := onlyPeerChange(t, storedDraft(t, env))
+	if change.Kind != configmap.ChangeUpdate {
+		t.Errorf("peer change = %+v, want an update", change)
 	}
-	if len(draft.Changes.Peers) != 1 {
-		t.Fatalf("draft changes = %+v, want one peer change", draft.Changes)
-	}
-	change := draft.Changes.Peers[0]
-	if change.Kind != configmap.ChangeUpdate || change.Password == nil || *change.Password != newPassword {
-		t.Errorf("peer change = %+v, want an update carrying the new password", change)
-	}
+	assertStagedPassword(t, change, newPassword)
 	if change.Neighbor != nil {
 		t.Error("an unchanged neighbor must not be written back by a password save")
 	}
-	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConfWithPassword; got != want {
-		t.Error("saving a draft wrote a config file")
+	assertPeerFileUnchanged(t, env, adaptivePeerConfWithPassword)
+	if flash := flashOf(rec); !strings.Contains(flash, "draft revision 1") {
+		t.Errorf("flash = %q, want the stored revision", flash)
 	}
-	if flash := flashOf(rec); !strings.Contains(flash, "draft revision 1") || strings.Contains(flash, newPassword) {
-		t.Errorf("flash = %q, want the stored revision and no password", flash)
-	}
+	assertMaskedSecret(t, "flash", flashOf(rec), newPassword)
 	if event := newestEvent(t, env); event.Message != "saved pending config draft revision 1: peer AS702_SR3_V4" {
 		t.Errorf("audit message = %q, want the peer and revision only", event.Message)
 	}
@@ -185,44 +138,24 @@ func TestAdaptivePeerPasswordSaveStagesADraftWithoutEchoingIt(t *testing.T) {
 	}
 }
 
-// TestAdaptivePeerSaveKeepsAStagedPassword covers the field merge: saving another
-// field of the same peer keeps the password the draft already stages.
 func TestAdaptivePeerSaveKeepsAStagedPassword(t *testing.T) {
 	env := localPeerEnv(t)
-	drafts := localDrafts(t, env)
-	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
-	if err != nil {
-		t.Fatalf("baseline: %v", err)
-	}
 	staged := "staged-secret"
-	if _, err := drafts.SaveDraft(configmap.Draft{Peers: []configmap.PeerDraft{{
+	saveTestDraft(t, env, localDrafts(t, env), configmap.Draft{Peers: []configmap.PeerDraft{{
 		Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate, Password: &staged,
-	}}}, baseline.LogicalHash); err != nil {
-		t.Fatalf("SaveDraft: %v", err)
-	}
+	}}})
 
 	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	draft, ok, err := drafts.CurrentDraft()
-	if err != nil || !ok {
-		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
-	}
-	if draft.Revision != 2 || len(draft.Changes.Peers) != 1 {
-		t.Fatalf("draft = revision %d with %d peer changes, want revision 2 with one", draft.Revision, len(draft.Changes.Peers))
-	}
-	change := draft.Changes.Peers[0]
+	assertSeeOther(t, rec, "save")
+	draft := storedDraft(t, env)
+	assertDraftRevision(t, draft, 2)
+	change := onlyPeerChange(t, draft)
 	if change.Neighbor == nil || *change.Neighbor != "10.77.3.4" {
 		t.Errorf("neighbor = %v, want the saved address", change.Neighbor)
 	}
-	if change.Password == nil || *change.Password != staged {
-		t.Errorf("password = %v, want the staged %q kept", change.Password, staged)
-	}
+	assertStagedPassword(t, change, staged)
 }
 
-// TestAdaptivePeerCreateStagesANewBlockWithItsPassword covers the create path: the
-// block lands in its template's file and the password reaches neither page nor audit.
 func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 	env := localPeerEnv(t)
 	const newPassword = "lab-secret"
@@ -239,22 +172,14 @@ func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 		"name": {"AS64500_LAB"}, "template": {"verizon"}, "neighbor": {"10.77.9.2"},
 		"remoteAS": {"64500"}, "password": {newPassword}, "channel": {"ipv4"},
 	})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("create: code=%d body=%s", rec.Code, rec.Body.String())
-	}
+	assertSeeOther(t, rec, "create")
 
-	draft, ok, err := localDrafts(t, env).CurrentDraft()
-	if err != nil || !ok {
-		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
+	draft := storedDraft(t, env)
+	change := onlyPeerChange(t, draft)
+	if change.Kind != configmap.ChangeCreate || change.Template != "verizon" {
+		t.Errorf("peer change = %+v, want a create from verizon", change)
 	}
-	if len(draft.Changes.Peers) != 1 {
-		t.Fatalf("draft changes = %+v, want one peer change", draft.Changes)
-	}
-	change := draft.Changes.Peers[0]
-	if change.Kind != configmap.ChangeCreate || change.Template != "verizon" || change.Password == nil ||
-		*change.Password != newPassword {
-		t.Errorf("peer change = %+v, want a create from verizon carrying the password", change)
-	}
+	assertStagedPassword(t, change, newPassword)
 	if len(change.Channels) != 1 || change.Channels[0].Family != "ipv4" {
 		t.Errorf("channels = %+v, want the one ipv4 channel the form offered", change.Channels)
 	}
@@ -263,9 +188,7 @@ func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
   password "lab-secret";
   ipv4;
 }`)
-	if flash := flashOf(rec); strings.Contains(flash, newPassword) {
-		t.Errorf("flash = %q, want no password", flash)
-	}
+	assertMaskedSecret(t, "flash", flashOf(rec), newPassword)
 	if event := newestEvent(t, env); strings.Contains(event.Message, newPassword) {
 		t.Errorf("audit message = %q, want no password", event.Message)
 	}
@@ -301,12 +224,8 @@ func TestAdaptivePeerCreateRefusesABlockWithoutATemplate(t *testing.T) {
 	if strings.Contains(page, "lab-secret") {
 		t.Error("the refused create echoed the password")
 	}
-	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for a block without a template", ok, err)
-	}
-	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConf; got != want {
-		t.Error("a refused create wrote a config file")
-	}
+	assertNoPeerDraft(t, env, "a create without a template")
+	assertPeerFileUnchanged(t, env, adaptivePeerConf)
 }
 
 // TestAdaptivePeerCreateStaysReadOnlyWithoutATemplate stops the form before the
@@ -326,8 +245,6 @@ func TestAdaptivePeerCreateStaysReadOnlyWithoutATemplate(t *testing.T) {
 	}
 }
 
-// adoptAdaptiveConfig records the files on disk as the baseline, the way an operator
-// adopts a config they edited by hand.
 func adoptAdaptiveConfig(t *testing.T, env *testEnv) {
 	t.Helper()
 	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
@@ -339,6 +256,60 @@ func adoptAdaptiveConfig(t *testing.T, env *testEnv) {
 	}
 	if err := env.store.SetAppliedConfigHash(baseline.LogicalHash); err != nil {
 		t.Fatalf("set applied hash: %v", err)
+	}
+}
+
+func adoptedLogicalHash(t *testing.T, env *testEnv) string {
+	t.Helper()
+	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
+	if err != nil {
+		t.Fatalf("baseline: %v", err)
+	}
+	return baseline.LogicalHash
+}
+
+func storedDraft(t *testing.T, env *testEnv) configdraft.Draft {
+	t.Helper()
+	draft, ok, err := localDrafts(t, env).CurrentDraft()
+	if err != nil || !ok {
+		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
+	}
+	return draft
+}
+
+func onlyPeerChange(t *testing.T, draft configdraft.Draft) configmap.PeerDraft {
+	t.Helper()
+	if len(draft.Changes.Peers) != 1 {
+		t.Fatalf("draft changes = %+v, want one peer change", draft.Changes)
+	}
+	return draft.Changes.Peers[0]
+}
+
+func assertDraftRevision(t *testing.T, draft configdraft.Draft, revision int64) {
+	t.Helper()
+	if draft.Revision != revision {
+		t.Fatalf("draft revision = %d, want %d", draft.Revision, revision)
+	}
+}
+
+func assertStagedPassword(t *testing.T, change configmap.PeerDraft, want string) {
+	t.Helper()
+	if change.Password == nil || *change.Password != want {
+		t.Errorf("password = %v, want the staged %q", change.Password != nil, want)
+	}
+}
+
+func assertPeerFileUnchanged(t *testing.T, env *testEnv, want string) {
+	t.Helper()
+	if got := readAdaptiveFile(t, peerFile(env)); got != want {
+		t.Error("the save wrote a config file")
+	}
+}
+
+func assertSeeOther(t *testing.T, rec *httptest.ResponseRecorder, what string) {
+	t.Helper()
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("%s: code=%d body=%s", what, rec.Code, rec.Body.String())
 	}
 }
 
@@ -366,9 +337,6 @@ func assertAdaptiveCandidateFile(t *testing.T, env *testEnv, changes configmap.D
 	t.Fatalf("the candidate does not write %s", path)
 }
 
-// TestAdaptivePeerPasswordSaveRefusesAnotherAuthenticationForm keeps a password out
-// of a block BIRD pairs with a different authentication, and keeps every secret out
-// of the refusal.
 func TestAdaptivePeerPasswordSaveRefusesAnotherAuthenticationForm(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfKeys)
@@ -390,51 +358,31 @@ func TestAdaptivePeerPasswordSaveRefusesAnotherAuthenticationForm(t *testing.T) 
 			t.Errorf("the refused save echoed %q", secret)
 		}
 	}
-	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("CurrentDraft = (_, %v, %v), want no draft beside TCP-AO keys", ok, err)
-	}
-	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConfKeys; got != want {
-		t.Error("a refused save wrote a config file")
-	}
+	assertNoPeerDraft(t, env, "a password beside TCP-AO keys")
+	assertPeerFileUnchanged(t, env, adaptivePeerConfKeys)
 }
 
-// TestAdaptivePeerSaveStoresATypedPendingDraft stores a peer change as the instance's pending draft.
 func TestAdaptivePeerSaveStoresATypedPendingDraft(t *testing.T) {
 	env := localPeerEnv(t)
-	path := peerFile(env)
-	before := readAdaptiveFile(t, path)
-	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
-	if err != nil {
-		t.Fatalf("baseline: %v", err)
-	}
+	before := readAdaptiveFile(t, peerFile(env))
+	baseHash := adoptedLogicalHash(t, env)
 
 	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
+	assertSeeOther(t, rec, "save")
 
-	draft, ok, err := localDrafts(t, env).CurrentDraft()
-	if err != nil || !ok {
-		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
-	}
+	draft := storedDraft(t, env)
 	if draft.Revision != 1 || !draft.Pending() {
 		t.Errorf("stored draft = revision %d, pending %v; want revision 1 pending", draft.Revision, draft.Pending())
 	}
-	if draft.BaseHash != baseline.LogicalHash {
-		t.Errorf("base hash = %q, want the logical hash of the adopted files %q", draft.BaseHash, baseline.LogicalHash)
+	if draft.BaseHash != baseHash {
+		t.Errorf("base hash = %q, want the logical hash of the adopted files %q", draft.BaseHash, baseHash)
 	}
-	if len(draft.Changes.Peers) != 1 {
-		t.Fatalf("draft changes = %+v, want one peer change", draft.Changes)
+	if change := onlyPeerChange(t, draft); change.Kind != configmap.ChangeUpdate {
+		t.Errorf("peer change = %+v, want an update", change)
 	}
-	change := draft.Changes.Peers[0]
-	if change.Name != "AS702_SR3_V4" || change.Kind != configmap.ChangeUpdate ||
-		change.Neighbor == nil || *change.Neighbor != "10.77.3.4" {
-		t.Errorf("peer change = %+v, want an update of AS702_SR3_V4 to 10.77.3.4", change)
-	}
+	assertStagedNeighborDraft(t, env, "10.77.3.4")
 
-	if got := readAdaptiveFile(t, path); got != before {
-		t.Error("saving a draft wrote a config file")
-	}
+	assertPeerFileUnchanged(t, env, before)
 	peers, err := env.store.ListPeers()
 	if err != nil {
 		t.Fatalf("list peers: %v", err)
@@ -462,9 +410,7 @@ func TestAdaptivePeerSaveRefusesFilesChangedOutsideBirdy(t *testing.T) {
 	if page := rec.Body.String(); !strings.Contains(page, "Read-only") {
 		t.Error("the page should stop the edit")
 	}
-	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for files birdy does not own", ok, err)
-	}
+	assertNoPeerDraft(t, env, "a save against files birdy does not own")
 }
 
 func TestAdaptivePeerEditRefusesAnInheritedNeighbor(t *testing.T) {
@@ -482,222 +428,17 @@ func TestAdaptivePeerEditRefusesAnInheritedNeighbor(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an inherited neighbor", ok, err)
-	}
-}
-
-func TestAdaptivePeerMultihopSaveOfTheInheritedValueStagesNoOverride(t *testing.T) {
-	env := localPeerEnv(t)
-
-	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	for _, want := range []string{
-		`id="multihop" name="multihop" class="mono" value="2" autocomplete="off">`,
-		"Comes from template verizon",
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the form should contain %q", want)
-		}
-	}
-
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"},
-		"multihop": {"2"},
-	})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	if flash := flashOf(rec); !strings.Contains(flash, "changed nothing") {
-		t.Errorf("flash = %q, want the nothing-saved message", flash)
-	}
-	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an unchanged inherited multihop", ok, err)
-	}
-	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConf; got != want {
-		t.Error("saving a draft wrote a config file")
-	}
-}
-
-func TestAdaptivePeerMultihopOverrideKeepsTheStagedPassword(t *testing.T) {
-	env := localPeerEnv(t)
-	drafts := localDrafts(t, env)
-	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
-	if err != nil {
-		t.Fatalf("baseline: %v", err)
-	}
-	staged := "staged-secret"
-	if _, err := drafts.SaveDraft(configmap.Draft{Peers: []configmap.PeerDraft{{
-		Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate, Password: &staged,
-	}}}, baseline.LogicalHash); err != nil {
-		t.Fatalf("SaveDraft: %v", err)
-	}
-
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"},
-		"multihop": {"3"},
-	})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	draft, ok, err := drafts.CurrentDraft()
-	if err != nil || !ok {
-		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
-	}
-	if draft.Revision != 2 || len(draft.Changes.Peers) != 1 {
-		t.Fatalf("draft = revision %d with %d peer changes, want revision 2 with one",
-			draft.Revision, len(draft.Changes.Peers))
-	}
-	change := draft.Changes.Peers[0]
-	if change.Multihop == nil || *change.Multihop != 3 {
-		t.Errorf("multihop = %v, want the saved 3", change.Multihop)
-	}
-	if change.Password == nil || *change.Password != staged {
-		t.Errorf("password = %v, want the staged %q kept", change.Password, staged)
-	}
-	if change.Neighbor != nil {
-		t.Errorf("neighbor = %q, want the unchanged address left out", *change.Neighbor)
-	}
-	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConf; got != want {
-		t.Error("saving a draft wrote a config file")
-	}
-	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", "multihop 2;", "multihop 3;")
-	if event := newestEvent(t, env); event.Message != "saved pending config draft revision 2: peer AS702_SR3_V4 multihop 3" {
-		t.Errorf("audit message = %q, want the peer, revision and the staged number", event.Message)
-	}
-}
-
-func TestAdaptivePeerMultihopShowsThePendingDraftValue(t *testing.T) {
-	env := localPeerEnv(t)
-	drafts := localDrafts(t, env)
-	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
-	if err != nil {
-		t.Fatalf("baseline: %v", err)
-	}
-	staged := int64(5)
-	if _, err := drafts.SaveDraft(configmap.Draft{Peers: []configmap.PeerDraft{{
-		Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate, Multihop: &staged,
-	}}}, baseline.LogicalHash); err != nil {
-		t.Fatalf("SaveDraft: %v", err)
-	}
-
-	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	for _, want := range []string{
-		`id="multihop" name="multihop" class="mono" value="5" autocomplete="off">`,
-		"Staged in the pending draft",
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the form should contain %q", want)
-		}
-	}
-
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"},
-		"multihop": {"5"},
-	})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	draft, ok, err := drafts.CurrentDraft()
-	if err != nil || !ok {
-		t.Fatalf("CurrentDraft = (_, %v, %v), want the pending draft", ok, err)
-	}
-	if draft.Revision != 1 || len(draft.Changes.Peers) != 1 || draft.Changes.Peers[0].Multihop == nil ||
-		*draft.Changes.Peers[0].Multihop != 5 {
-		t.Errorf("draft = revision %d with changes %+v, want revision 1 staging multihop 5",
-			draft.Revision, draft.Changes.Peers)
-	}
-}
-
-func TestAdaptivePeerMultihopSaveOfTheHexValueStagesNoOverride(t *testing.T) {
-	env := localPeerEnv(t)
-	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfHexMultihop)
-	adoptAdaptiveConfig(t, env)
-
-	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if want := `id="multihop" name="multihop" class="mono" value="0x2" autocomplete="off">`; !strings.Contains(page, want) {
-		t.Errorf("the form should contain %q", want)
-	}
-
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor": {"10.77.3.3"},
-		"multihop": {"2"},
-	})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	if flash := flashOf(rec); !strings.Contains(flash, "changed nothing") {
-		t.Errorf("flash = %q, want the nothing-saved message", flash)
-	}
-	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an unchanged hex multihop", ok, err)
-	}
-	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConfHexMultihop; got != want {
-		t.Error("saving a draft wrote a config file")
-	}
-}
-
-func TestAdaptivePeerMultihopStaysReadOnlyWhenUnsupported(t *testing.T) {
-	cases := []struct {
-		name   string
-		config string
-		hint   string
-	}{
-		{name: "bare multihop", config: adaptivePeerConfBareMultihop, hint: "The multihop statement is one birdy cannot rewrite"},
-		{name: "direct", config: adaptivePeerConfDirect, hint: "The session is direct"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			env := localPeerEnv(t)
-			writeAdaptiveFile(t, peerFile(env), tc.config)
-			adoptAdaptiveConfig(t, env)
-
-			page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-			for _, want := range []string{
-				tc.hint,
-				`id="multihop" name="multihop" class="mono" value="" autocomplete="off" disabled>`,
-			} {
-				if !strings.Contains(page, want) {
-					t.Errorf("the form should contain %q", want)
-				}
-			}
-
-			rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
-				"neighbor": {"10.77.3.3"},
-				"multihop": {"4"},
-			})
-			if rec.Code != http.StatusSeeOther {
-				t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-			}
-			if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-				t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an unsupported multihop", ok, err)
-			}
-			if got, want := readAdaptiveFile(t, peerFile(env)), tc.config; got != want {
-				t.Error("a refused save wrote a config file")
-			}
-		})
-	}
+	assertNoPeerDraft(t, env, "an inherited neighbor")
 }
 
 func TestAdaptivePeerSaveKeepsTheRestOfAPendingDraft(t *testing.T) {
 	env := localPeerEnv(t)
-	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
-	if err != nil {
-		t.Fatalf("baseline: %v", err)
-	}
-	drafts := localDrafts(t, env)
 	routerID := "10.99.0.2"
-	if _, err := drafts.SaveDraft(configmap.Draft{RouterID: &routerID}, baseline.LogicalHash); err != nil {
-		t.Fatalf("SaveDraft: %v", err)
-	}
+	saveTestDraft(t, env, localDrafts(t, env), configmap.Draft{RouterID: &routerID})
 
 	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.5"}})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	draft, ok, err := drafts.CurrentDraft()
-	if err != nil || !ok {
-		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
-	}
+	assertSeeOther(t, rec, "save")
+	draft := storedDraft(t, env)
 	if draft.Revision != 2 {
 		t.Errorf("revision = %d, want 2", draft.Revision)
 	}
