@@ -11,14 +11,21 @@ import (
 )
 
 // adaptiveSessionEnv adopts conf as the peer file and has the last poll read the
-// peer's session, which is what the actions and the command require.
+// peer's session as established, the state most of these tests start from.
 func adaptiveSessionEnv(t *testing.T, conf string) *testEnv {
+	t.Helper()
+	return adaptiveSessionWith(t, conf,
+		birdc.ProtocolSummary{Name: "AS702_SR3_V4", Proto: "BGP", State: "up", Since: "2026-12-04", Info: "Established"})
+}
+
+// adaptiveSessionWith is adaptiveSessionEnv for a test that needs another session
+// state than established.
+func adaptiveSessionWith(t *testing.T, conf string, summary birdc.ProtocolSummary) *testEnv {
 	t.Helper()
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), conf)
 	adoptValidAdaptiveConfig(t, env)
-	env.fc.protocols = append(env.fc.protocols,
-		birdc.ProtocolSummary{Name: "AS702_SR3_V4", Proto: "BGP", State: "up", Since: "2026-12-04", Info: "Established"})
+	env.fc.protocols = append(env.fc.protocols, summary)
 	env.srv.poller.Run(cancelledCtx())
 	return env
 }
@@ -76,20 +83,6 @@ func TestAdaptivePeerSessionActionsSwitchBothDirections(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := adaptiveSessionEnv(t, adaptivePeerConf)
 
-			page := env.do(t, "GET", "/peers", nil).Body.String()
-			for _, want := range []string{
-				"do=peer-session-disable",
-				"do=peer-session-enable",
-				`data-post="/peers/AS702_SR3_V4/disable"`,
-				`data-post="/peers/AS702_SR3_V4/enable"`,
-				`data-confirm="Disable AS702_SR3_V4 in BIRD now?`,
-				`data-confirm="Enable AS702_SR3_V4 in BIRD now?`,
-			} {
-				if !strings.Contains(page, want) {
-					t.Errorf("the row should offer %q for a session the poll read", want)
-				}
-			}
-
 			// The warning is its own page and the command is a POST: a GET must never
 			// switch a session.
 			confirm := env.do(t, "GET", "/confirm?do="+tc.confirmDo+"&target=AS702_SR3_V4", nil)
@@ -141,9 +134,56 @@ func TestAdaptivePeerSessionActionsSwitchBothDirections(t *testing.T) {
 	}
 }
 
-// The actions follow the session BIRD runs, not what the files declare: an
-// unresolved template or the block's own disabled statement must not take one
-// direction away.
+// The row offers one direction, the way the native toggle does, and BIRD's
+// administrative state decides which: a protocol BIRD runs can be shut, a switched-off
+// one started, whether or not the session is established.
+func TestAdaptivePeerSessionsOfferOneDirection(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		summary  birdc.ProtocolSummary
+		offered  string
+		withheld string
+	}{
+		{
+			name:     "an established session",
+			summary:  birdc.ProtocolSummary{Name: "AS702_SR3_V4", Proto: "BGP", State: "up", Since: "2026-12-04", Info: "Established"},
+			offered:  "disable",
+			withheld: "enable",
+		},
+		{
+			name:     "an enabled session that is not established",
+			summary:  birdc.ProtocolSummary{Name: "AS702_SR3_V4", Proto: "BGP", State: "start", Since: "2026-12-04", Info: "Active"},
+			offered:  "disable",
+			withheld: "enable",
+		},
+		{
+			name:     "a protocol BIRD switched off after an error",
+			summary:  birdc.ProtocolSummary{Name: "AS702_SR3_V4", Proto: "BGP", State: "down", Since: "2026-12-04", Info: "Automatic shutdown: Route limit exceeded"},
+			offered:  "enable",
+			withheld: "disable",
+		},
+		{
+			name:     "a session switched off in BIRD",
+			summary:  birdc.ProtocolSummary{Name: "AS702_SR3_V4", Proto: "BGP", State: "down", Since: "2026-12-04"},
+			offered:  "enable",
+			withheld: "disable",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := adaptiveSessionWith(t, adaptivePeerConf, tc.summary).do(t, "GET", "/peers", nil).Body.String()
+			if want := `data-post="/peers/AS702_SR3_V4/` + tc.offered + `"`; !strings.Contains(page, want) {
+				t.Errorf("the row lacks %q for the session the poll read", want)
+			}
+			if unwanted := `data-post="/peers/AS702_SR3_V4/` + tc.withheld + `"`; strings.Contains(page, unwanted) {
+				t.Errorf("the row still offers %q for the state BIRD reported", unwanted)
+			}
+		})
+	}
+}
+
+// The direction follows the session BIRD runs, not what the files declare: a block
+// that is switched off, or one birdy cannot resolve through its template, must not
+// withdraw the direction the running session calls for.
 func TestAdaptivePeerSessionActionsDoNotReadTheFiles(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -159,10 +199,11 @@ func TestAdaptivePeerSessionActionsDoNotReadTheFiles(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			env := adaptiveSessionEnv(t, tc.conf)
 			page := env.do(t, "GET", "/peers", nil).Body.String()
-			for _, want := range []string{"do=peer-session-enable", "do=peer-session-disable"} {
-				if !strings.Contains(page, want) {
-					t.Errorf("the row lacks %q although the poll read the session", want)
-				}
+			if !strings.Contains(page, "do=peer-session-disable") {
+				t.Error("the row lacks the direction the running session calls for")
+			}
+			if strings.Contains(page, "do=peer-session-enable") {
+				t.Error("the row offers a direction the block's own statements must not add")
 			}
 		})
 	}

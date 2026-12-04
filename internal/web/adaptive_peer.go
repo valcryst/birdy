@@ -84,10 +84,13 @@ type adaptivePeerRow struct {
 	LiveHref     string
 	ConfigHref   string
 	PendingEdit  bool
-	// SessionSwitchable offers both run-time directions for a session the last poll
-	// read. The files cannot say which one is current: a run-time switch leaves
-	// them untouched.
+	// SessionSwitchable offers a run-time switch for a session the last poll read
+	// under this exact name; SessionEnabled picks which direction it offers.
 	SessionSwitchable bool
+	// SessionEnabled is BIRD's administrative answer, not the block's: a run-time
+	// switch leaves the files untouched. A protocol it will not start rests at "down";
+	// one it runs reads "start" until the session establishes.
+	SessionEnabled bool
 }
 
 // adaptiveField is one statement as the config writes it. Origin is "local",
@@ -150,6 +153,7 @@ func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request)
 				row.LiveHref = adaptiveSessionHref(peer.Name)
 				// The link exists exactly where the session can be addressed by name.
 				row.SessionSwitchable = row.LiveHref != ""
+				row.SessionEnabled = row.Live.State != "down"
 			}
 		}
 		if _, changed := staged[peer.Name]; changed {
