@@ -47,7 +47,7 @@ func (s *Server) checkDrift(lastAlerted *string) {
 	defer s.applyMu.Unlock()
 
 	settings, ok, err := s.store.GetSettings()
-	if err != nil || !ok || settings.AppliedConfigHash == "" {
+	if err != nil || !ok {
 		// birdy owns nothing yet (read-only viewer, or never applied). Re-arm so a
 		// later adopt/apply followed by a drift alerts cleanly.
 		*lastAlerted = ""
@@ -56,6 +56,14 @@ func (s *Server) checkDrift(lastAlerted *string) {
 	// During an armed apply the previous config is intentionally on disk while the
 	// new one lives in memory; that is not drift.
 	if _, pending, perr := s.store.PendingConfigVersion(); perr == nil && pending {
+		return
+	}
+	if settings.ConfigMode == store.ConfigModeAdaptive {
+		s.checkAdaptiveDrift(settings, lastAlerted)
+		return
+	}
+	if settings.AppliedConfigHash == "" {
+		*lastAlerted = ""
 		return
 	}
 
@@ -84,4 +92,35 @@ func (s *Server) checkDrift(lastAlerted *string) {
 		msg = "The BIRD config birdy applied is gone from disk. Review it under Changes."
 	}
 	s.emitEvent(store.EventConfigDrift, "", msg)
+}
+
+// checkAdaptiveDrift alerts when the operator's files no longer add up to the
+// baseline birdy adopted. The authorship guard only fires on Apply; this is the
+// proactive half, and it compares the logical hash rather than bird.conf alone
+// because an include can be edited on its own.
+func (s *Server) checkAdaptiveDrift(settings store.Settings, lastAlerted *string) {
+	if settings.ConfigBaseline.Empty() {
+		*lastAlerted = ""
+		return
+	}
+	source, err := s.readAdaptiveConfig()
+	if err != nil {
+		if *lastAlerted == "unparsable" {
+			return
+		}
+		*lastAlerted = "unparsable"
+		s.emitEvent(store.EventConfigDrift, "", "The BIRD config files birdy adopted can no longer be parsed. They were edited"+
+			" outside birdy; review them under Changes.")
+		return
+	}
+	if source.current.LogicalHash == settings.ConfigBaseline.LogicalHash {
+		*lastAlerted = "" // in sync, so re-arm for a future drift
+		return
+	}
+	if source.current.LogicalHash == *lastAlerted {
+		return
+	}
+	*lastAlerted = source.current.LogicalHash
+	s.emitEvent(store.EventConfigDrift, "", "The BIRD config files on disk no longer match what birdy adopted. They were"+
+		" edited outside birdy. Review them under Changes.")
 }

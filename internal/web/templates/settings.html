@@ -104,6 +104,7 @@
 								<dt>BIRD socket</dt><dd>{{.Settings.BirdSocketPath}}</dd>
 								<dt>Listen address</dt><dd>{{.Settings.ListenAddr}}</dd>
 								<dt>Mode</dt><dd>{{if .ReadOnly}}<span class="badge badge-warning">read-only</span>{{else}}<span class="badge badge-success">read-write</span>{{end}}</dd>
+								<dt>Config mode</dt><dd>{{if .AdaptiveMode}}<span class="badge">adaptive</span> your own config files are the source of truth{{else if .ConfigMode}}<span class="badge">native</span> birdy renders the whole config{{end}}<div class="hint">Set when the router was initialized and changed only by a local admin command; this page shows it.</div></dd>
 							</dl>
 						</div>
 					</div>
@@ -111,7 +112,7 @@
 					<div class="card">
 						<div class="card-header">Database snapshots</div>
 						<div class="card-body">
-							<p class="text-muted">birdy's entire state (settings, sessions, users, the event timeline) lives in one SQLite file. A fresh, consistent snapshot is taken nightly and can also be downloaded on demand below. The <strong>backup bundle</strong> also includes the rendered config, so you have an off-box copy of both.</p>
+							<p class="text-muted">birdy's entire state (settings, sessions, users, the event timeline) lives in one SQLite file. A fresh, consistent snapshot is taken nightly and can also be downloaded on demand below. The <strong>backup bundle</strong> also includes {{if .AdaptiveMode}}nothing of your config files: they are yours, and the database does not hold them{{else}}the rendered config, so you have an off-box copy of both{{end}}.</p>
 							<p class="form-actions" style="margin-top:0">
 								<a class="btn btn-primary" href="/api/backup/download">Download backup bundle</a>
 								<a class="btn" href="/api/snapshot/download">Database only</a>
@@ -328,6 +329,17 @@
 			</section>
 
 			<section data-tab-panel="advanced" {{if ne .Tab "advanced"}}hidden{{end}} class="tab-panel">
+				{{if .AdaptiveMode}}
+				<div class="card panel-info">
+					<div class="panel-head">{{template "icon-terminal"}}Raw configuration</div>
+					<div class="card-body">
+						<p style="margin-top:0">birdy runs in <strong>adaptive mode</strong>: your own config files are the source of truth and birdy
+						edits them in place. A block appended to a rendered config does not exist here, so this editor is locked.</p>
+						<p class="text-muted" style="margin-bottom:0">Add the statements to the files themselves. birdy reads them, keeps them byte for byte
+						and only rewrites the statements a change targets.</p>
+					</div>
+				</div>
+				{{else}}
 				<div class="card {{if .RawErr}}panel-danger{{else}}panel-warning{{end}}">
 					<div class="panel-head settings-help">{{template "icon-terminal"}}Raw configuration {{template "help-button" "settings-raw-help"}}</div>
 					<div popover id="settings-raw-help" class="section-help" aria-label="About raw configuration">
@@ -356,6 +368,7 @@
 						</form>
 					</div>
 				</div>
+				{{end}}
 			</section>
 		</div>
 	</div>

@@ -356,12 +356,19 @@ func findCookie(cookies []*http.Cookie, name string) *http.Cookie {
 // to make a store call fail where no input can.
 func sabotageDB(t *testing.T, env *testEnv, stmt string) {
 	t.Helper()
+	sabotageDBArgs(t, env, stmt)
+}
+
+// sabotageDBArgs is sabotageDB with bind values, for a statement that has to carry
+// text only the config files know.
+func sabotageDBArgs(t *testing.T, env *testEnv, stmt string, args ...any) {
+	t.Helper()
 	db, err := sql.Open("sqlite", filepath.Join(filepath.Dir(env.confPath), "birdy.db")+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec(stmt); err != nil {
+	if _, err := db.Exec(stmt, args...); err != nil {
 		t.Fatal(err)
 	}
 }

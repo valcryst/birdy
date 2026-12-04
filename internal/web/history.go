@@ -24,13 +24,26 @@ type configVersionRow struct {
 	Size      int       `json:"size"`
 	SHA256    string    `json:"sha256"`
 	Message   string    `json:"message"`
+	// Mode is empty for a row a remote instance reported: those carry no mode, and
+	// guessing native would put a mode on the row that the target never claimed.
+	Mode string `json:"mode,omitempty"`
 }
 
 func configVersionRowOf(v store.ConfigVersion) configVersionRow {
 	return configVersionRow{
 		ID: v.ID, CreatedAt: v.CreatedAt, Status: v.Status,
-		Size: v.Size, SHA256: v.SHA256, Message: v.Message,
+		Size: v.Size, SHA256: v.SHA256, Message: v.Message, Mode: versionModeOf(v),
 	}
+}
+
+// versionModeOf is the mode a stored version ran in. Versions from before modes
+// existed read as native, which is what they were.
+func versionModeOf(v store.ConfigVersion) string {
+	mode, err := store.ParseConfigMode(v.Mode)
+	if err != nil {
+		return v.Mode
+	}
+	return mode
 }
 
 type historyView struct {
@@ -50,12 +63,16 @@ type versionView struct {
 	Active   string
 	ReadOnly bool
 	Version  store.ConfigVersion
+	Mode     string   // native | adaptive: the writer that produced the stored config
 	Lines    []string // masked config, split for the numbered gutter
 	Hunks    []birdconf.Hunk
 	Added    int
 	Removed  int
-	OnDisk   bool // whether this version's text matches the file on disk now
+	OnDisk   bool // whether this version's text matches the config on disk now
 	Pending  bool // a pending apply blocks re-applying an old version
+	// ReapplyBlocked is why re-applying this version is not offered, or "" when it
+	// is. An adaptive version has no rendered file set to write back.
+	ReapplyBlocked string
 }
 
 // This instance's versions never stand in for a target that cannot answer.
@@ -165,30 +182,82 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
+	render(w, s.log, "version.html", s.buildVersionView(v))
+}
 
+// buildVersionView renders one stored version beside the config on disk now, in the
+// mode that reads it.
+func (s *Server) buildVersionView(v store.ConfigVersion) versionView {
 	// Mask before anything reaches the browser: a stored version holds the real
 	// session passwords that were written to disk.
 	masked := birdconf.MaskPasswords(v.ConfigText)
-
 	view := versionView{
-		Active: "changes", ReadOnly: s.readOnly, Version: v,
+		Active: "changes", ReadOnly: s.readOnly, Version: v, Mode: versionModeOf(v),
 		Lines: strings.Split(strings.TrimSuffix(masked, "\n"), "\n"),
 	}
 	if _, ok, err := s.store.PendingConfigVersion(); err == nil && ok {
 		view.Pending = true
 	}
+	view.ReapplyBlocked = s.reapplyBlockedReason(v)
+	s.fillVersionDiff(&view, masked)
+	return view
+}
 
-	// Diff this version against what is on disk now, so "what would re-applying
-	// change" is visible. Both sides masked, like the Changes diff. The on-disk
-	// side is the logical config, reconstructed from the split files if needed.
-	if live, exists, err := s.readLogicalConfig(); err == nil && exists {
-		liveMasked := birdconf.MaskPasswords(live)
-		view.OnDisk = liveMasked == masked
-		view.Hunks = birdconf.Diff(liveMasked, masked, 3)
-		view.Added, view.Removed = birdconf.Stat(view.Hunks)
+// fillVersionDiff diffs a stored version against the logical config of the mode
+// this instance runs, so "what would re-applying change" is visible. Both sides are
+// masked, like the Changes diff.
+func (s *Server) fillVersionDiff(view *versionView, masked string) {
+	live, ok := s.currentLogicalConfig()
+	if !ok {
+		return
 	}
+	liveMasked := birdconf.MaskPasswords(live)
+	view.OnDisk = liveMasked == masked
+	view.Hunks = birdconf.Diff(liveMasked, masked, 3)
+	view.Added, view.Removed = birdconf.Stat(view.Hunks)
+}
 
-	render(w, s.log, "version.html", view)
+// currentLogicalConfig reads the logical config of the mode this instance runs:
+// the expanded bird.conf in native mode, the operator's files in adaptive mode.
+func (s *Server) currentLogicalConfig() (string, bool) {
+	mode, err := s.configMode()
+	if err != nil {
+		return "", false
+	}
+	if mode == store.ConfigModeAdaptive {
+		source, err := s.readAdaptiveConfig()
+		if err != nil {
+			return "", false
+		}
+		return source.logical, true
+	}
+	live, exists, err := s.readLogicalConfig()
+	if err != nil || !exists {
+		return "", false
+	}
+	return live, true
+}
+
+// reapplyBlockedReason says why a stored version cannot be fed back through the
+// apply pipeline, or "" when it can. History re-apply never crosses the mode
+// boundary: the native writer replaces the whole file set, which in adaptive mode
+// would discard the operator's files, and an adaptive version holds no rendered set
+// for the native writer.
+func (s *Server) reapplyBlockedReason(v store.ConfigVersion) string {
+	versionMode := versionModeOf(v)
+	current, err := s.configMode()
+	if err != nil {
+		return "birdy cannot read its config mode, so re-applying is blocked."
+	}
+	if versionMode != current {
+		return fmt.Sprintf("This version was applied in %s mode; birdy now runs %s mode. Re-applying across the mode"+
+			" boundary is blocked: it would replace the config birdy manages now.", versionMode, current)
+	}
+	if v.FileFormat == store.ConfigFileFormatSource {
+		return "This version was recorded in adaptive mode and holds no rendered file set, so there is nothing birdy" +
+			" could write back. Undo the change in your own files and use the Changes diff."
+	}
+	return ""
 }
 
 // handleReapply feeds a stored version's config back through the apply pipeline.
@@ -197,11 +266,23 @@ func (s *Server) handleVersion(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleReapply(w http.ResponseWriter, r *http.Request) {
 	s.applyMu.Lock()
 	defer s.applyMu.Unlock()
+	if !s.writeGuard(w) {
+		return
+	}
+	release, ok := s.lockConfigOperation(w, r)
+	if !ok {
+		return
+	}
+	defer release()
 	if !s.canStartApply(w, r) {
 		return
 	}
 	v, err := s.versionFromPath(w, r)
 	if err != nil {
+		return
+	}
+	if reason := s.reapplyBlockedReason(v); reason != "" {
+		s.redirectChanges(w, r, reason)
 		return
 	}
 	set, err := s.fileSetFor(v)
@@ -211,9 +292,17 @@ func (s *Server) handleReapply(w http.ResponseWriter, r *http.Request) {
 			err.Error()+"). Nothing was written.")
 		return
 	}
+	candidate, err := s.newApplyCandidate(w, r, v.ConfigText, set, true)
+	if err != nil {
+		s.serverError(w, "build the re-apply candidate", err)
+		return
+	}
+	if candidate == nil {
+		return
+	}
 	// Emergency rollback defaults to soft: putting an old config back should not
 	// bounce sessions that are currently fine.
-	s.applyConfig(w, r, v.ConfigText, set, true)
+	s.applyConfig(w, r, candidate)
 }
 
 func (s *Server) versionFromPath(w http.ResponseWriter, r *http.Request) (store.ConfigVersion, error) {

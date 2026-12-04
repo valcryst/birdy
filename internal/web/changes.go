@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/buildinfo"
 	birdconf "github.com/floreabogdan/birdy/internal/render"
+	"github.com/floreabogdan/birdy/internal/renderinput"
 	"github.com/floreabogdan/birdy/internal/store"
 )
 
@@ -25,6 +25,12 @@ type changesView struct {
 
 	// Tab is which panel the page opens on: "config" or "diff".
 	Tab string `json:"-"`
+
+	// ConfigMode is the mode this instance runs in: native, where birdy renders the
+	// whole config, or adaptive, where the operator's own files are the source of
+	// truth. The UI shows it and offers no switch; changing it is a local admin
+	// command.
+	ConfigMode string `json:"configMode"`
 
 	// Apply state. Ownership is birdy's relationship to the file on disk;
 	// Pending is a live armed reconfigure awaiting confirm.
@@ -46,15 +52,20 @@ type changesView struct {
 	Candidate      string   `json:"-"`
 	CandidateLines []string `json:"-"`
 	// RenderErr is set when the model cannot produce a valid config at all
-	// (no router id, no local ASN, a peer pointing at a mismatched set).
+	// (no router id, no local ASN, a peer pointing at a mismatched set). In
+	// adaptive mode it says why the config files cannot be read or written.
 	RenderErr string `json:"renderErr"`
+	// DraftErrs are the changes of a pending adaptive draft that the updater
+	// refuses. They block an apply the same way a render error does.
+	DraftErrs []string `json:"draftErrs"`
 
-	LivePath  string          `json:"-"`
-	LiveErr   string          `json:"liveErr"` // why the running config could not be read
-	Hunks     []birdconf.Hunk `json:"-"`
-	Added     int             `json:"added"`
-	Removed   int             `json:"removed"`
-	Identical bool            `json:"identical"`
+	LivePath       string          `json:"-"`
+	LiveErr        string          `json:"liveErr"` // why the running config could not be read
+	Hunks          []birdconf.Hunk `json:"-"`
+	remoteDiffSafe bool
+	Added          int  `json:"added"`
+	Removed        int  `json:"removed"`
+	Identical      bool `json:"identical"`
 	// Files is the same diff attributed to each rendered unit of the config, so a
 	// giant file becomes a browsable tree of per-section changes.
 	Files []birdconf.FileChange `json:"-"`
@@ -77,6 +88,10 @@ type changesView struct {
 	CandidateHash string `json:"candidateHash"`
 	RunningHash   string `json:"runningHash"`
 }
+
+// Adaptive reports whether this view was built from the operator's own config
+// files instead of birdy's rendered one. Templates key their wording off it.
+func (v changesView) Adaptive() bool { return v.ConfigMode == store.ConfigModeAdaptive }
 
 // Dangers counts the lint findings that describe a session which will not do
 // what its author intended.
@@ -123,9 +138,16 @@ func (s *Server) sessionsWouldRemove(peers []store.Peer) []protoRow {
 	for _, p := range peers {
 		have[p.Name] = true
 	}
+	return s.sessionsMissingFrom(have)
+}
+
+// sessionsMissingFrom is sessionsWouldRemove for a config that names its BGP
+// protocols directly, which is what an adaptive candidate does: every live session
+// whose name is not in present would be removed by writing that config.
+func (s *Server) sessionsMissingFrom(present map[string]bool) []protoRow {
 	var out []protoRow
 	for _, row := range s.liveStates() {
-		if row.IsBGP() && !have[row.Name] {
+		if row.IsBGP() && !present[row.Name] {
 			out = append(out, row)
 		}
 	}
@@ -133,94 +155,8 @@ func (s *Server) sessionsWouldRemove(peers []store.Peer) []protoRow {
 	return out
 }
 
-// renderInput assembles everything the renderer needs from the model. A
-// non-empty reason means no config can be produced at all — the caller shows it
-// instead of a config. Every page that renders the whole file goes through here,
-// so /changes and the raw-config check can never disagree about what birdy
-// would write.
 func (s *Server) renderInput(mask bool) (birdconf.Input, string, error) {
-	settings, ok, err := s.store.GetSettings()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	peers, err := s.store.ListPeers()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	for i := range peers {
-		if err := s.loadPeerChains(&peers[i]); err != nil {
-			return birdconf.Input{}, "", err
-		}
-	}
-	sets, err := s.store.ListPrefixSets()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	policies, err := s.store.ListPolicies()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	asSets, err := s.store.ListASSets()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	rpkiServers, err := s.store.ListRPKIServers()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	bogonASNs, err := s.store.ListBogonASNs()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	statics, err := s.store.ListStaticRoutes()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	bmpStations, err := s.store.ListBMPStations()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	communities, err := s.store.ListCommunityDefs()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-	templates, err := s.store.ListPeerTemplates()
-	if err != nil {
-		return birdconf.Input{}, "", err
-	}
-
-	in := birdconf.Input{
-		RouterID:          settings.RouterID,
-		LocalASN:          settings.LocalASN.Int64,
-		PrefixSets:        sets,
-		ASSets:            asSets,
-		Policies:          policies,
-		RPKIServers:       rpkiServers,
-		Peers:             peers,
-		Templates:         templates,
-		BogonASNs:         bogonASNs,
-		StaticRoutes:      statics,
-		BMPStations:       bmpStations,
-		Communities:       communities,
-		RRClusterID:       settings.RRClusterID,
-		KernelPrefSrcV4:   settings.KernelPrefSrcV4,
-		KernelPrefSrcV6:   settings.KernelPrefSrcV6,
-		KernelExportBGPV4: settings.KernelExportBGPV4,
-		KernelExportBGPV6: settings.KernelExportBGPV6,
-		RawConfig:         settings.RawConfig,
-		Version:           buildinfo.Version,
-		Generated:         time.Now(),
-		MaskSecrets:       mask,
-
-		KernelNetlinkRxBufferMB: settings.KernelNetlinkRxBufferMB,
-	}
-	switch {
-	case !ok:
-		return in, "birdy is not initialized.", nil
-	case settings.RouterID == "" || !settings.LocalASN.Valid:
-		return in, "Set the router ID and local ASN before a config can be rendered.", nil
-	}
-	return in, "", nil
+	return renderinput.BuildInput(s.store, mask)
 }
 
 // The page never falls back to this instance's candidate when the target cannot
@@ -246,15 +182,11 @@ var changesPayload = payloadShape{
 
 // The page and the token read share this builder, so a central Birdy sees exactly
 // what the operator standing on this router sees.
+//
+// It dispatches on the stored config mode: native renders a candidate from the
+// model, adaptive edits the operator's files. Both start from the same pending
+// reconcile, so the page never shows an apply that BIRD already reverted.
 func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
-	v := changesView{
-		Active:       "changes",
-		ReadOnly:     s.readOnly,
-		LivePath:     s.birdConfPath,
-		Tab:          tabParam(r, "config", "diff"),
-		ApplyTimeout: s.applyTimeout,
-	}
-
 	// An armed reconfigure that BIRD already auto-reverted is recorded here, so
 	// the page never shows a pending apply that is really over. Under the apply
 	// lock, since it mutates the pending record a concurrent apply also touches.
@@ -264,22 +196,59 @@ func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 	if reconcileErr != nil {
 		s.log.Error("reconcile pending", "error", reconcileErr)
 	}
+	mode, err := s.configMode()
+	if err != nil {
+		return changesView{}, err
+	}
+	if mode == store.ConfigModeAdaptive {
+		return s.buildAdaptiveChangesView(r)
+	}
+	return s.buildNativeChangesView(r)
+}
+
+// buildNativeChangesView shows the config birdy would render from its model and how
+// it differs from what bird.conf holds.
+func (s *Server) buildNativeChangesView(r *http.Request) (changesView, error) {
+	v := changesView{
+		Active:       "changes",
+		ReadOnly:     s.readOnly,
+		LivePath:     s.birdConfPath,
+		Tab:          tabParam(r, "config", "diff"),
+		ApplyTimeout: s.applyTimeout,
+		ConfigMode:   store.ConfigModeNative,
+	}
 	settings, _, err := s.store.GetSettings()
 	if err != nil {
 		return changesView{}, fmt.Errorf("get settings: %w", err)
 	}
-	v.RunningHash = s.fillApplyState(&v, settings.AppliedConfigHash)
+	auth, onDisk, err := s.birdConfState(settings.AppliedConfigHash)
+	if err != nil {
+		s.log.Error("read bird.conf state", "error", err)
+		v.Ownership = "unknown"
+	} else {
+		v.Ownership = auth.String()
+	}
+	v.RunningHash = onDisk
+	s.fillPendingState(&v)
+	if err := s.fillNativeDiff(r, &v); err != nil {
+		return changesView{}, err
+	}
+	return v, nil
+}
 
+// fillNativeDiff renders the model masked for the browser, lints it, diffs it against
+// the running file and hashes the unmasked candidate for the apply panel.
+func (s *Server) fillNativeDiff(r *http.Request, v *changesView) error {
 	// Everything bound for a browser has its secrets masked. Applying renders
 	// again, unmasked, straight to disk.
 	in, reason, err := s.renderInput(true)
 	if err != nil {
-		return changesView{}, fmt.Errorf("build render input: %w", err)
+		return fmt.Errorf("build render input: %w", err)
 	}
 	v.PeerCount, v.SetCount, v.PolicyCount = len(in.Peers), len(in.PrefixSets), len(in.Policies)
 	if reason != "" {
 		v.RenderErr = reason
-		return v, nil
+		return nil
 	}
 
 	// Lint before rendering: a config that fails to render still has findings
@@ -293,7 +262,7 @@ func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 	candidate, err := birdconf.Config(in)
 	if err != nil {
 		v.RenderErr = err.Error()
-		return v, nil
+		return nil
 	}
 	v.Candidate = candidate
 	v.CandidateLines = strings.Split(strings.TrimSuffix(candidate, "\n"), "\n")
@@ -302,6 +271,13 @@ func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 	// a string literal either way.
 	v.Check = birdconf.Check(r.Context(), s.birdBinary, candidate)
 
+	s.fillNativeFileDiff(v, in, candidate)
+	return nil
+}
+
+// fillNativeFileDiff diffs the masked candidate against the logical config on disk,
+// attributes it to the rendered sections and hashes the unmasked candidate.
+func (s *Server) fillNativeFileDiff(v *changesView, in birdconf.Input, candidate string) {
 	// The on-disk side is the logical config: for a split layout, the birdy.d
 	// includes reconstructed in order; for a single file, bird.conf itself.
 	live, liveExists, liveErr := s.readLogicalConfig()
@@ -315,7 +291,7 @@ func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 	}
 
 	// The live file holds real passwords; the candidate holds masked ones. A
-	// naive diff would report a change on every password line forever — and
+	// naive diff would report a change on every password line forever, and
 	// would print the running secret into the browser. Mask the live side the
 	// same way, and tell the user that password values are not compared.
 	liveText := birdconf.MaskPasswords(live)
@@ -341,7 +317,6 @@ func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 		v.CandidateHash = hashBytes([]byte(realCfg))
 		v.InSync = v.Ownership == "owned" && v.RunningHash == v.CandidateHash
 	}
-	return v, nil
 }
 
 func (s *Server) selectedChangesView(r *http.Request) (changesView, error) {
@@ -408,27 +383,23 @@ func (s *Server) apiChanges(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, v)
 }
 
-// fillApplyState populates the apply panel: who owns the file on disk, and
-// whether an armed reconfigure is waiting to be confirmed. It returns the hash
-// of the on-disk file so the caller can decide whether it is already in sync.
-func (s *Server) fillApplyState(v *changesView, storedHash string) string {
-	auth, onDisk, err := s.birdConfState(storedHash)
-	if err != nil {
-		s.log.Error("read bird.conf state", "error", err)
-		v.Ownership = "unknown"
-		return ""
+// pendingSeconds is how long an armed apply has left before BIRD reverts it.
+func pendingSeconds(pending store.ConfigVersion) int {
+	if pending.Deadline.IsZero() {
+		return 0
 	}
-	v.Ownership = auth.String()
+	left := int(time.Until(pending.Deadline).Seconds())
+	if left < 0 {
+		return 0
+	}
+	return left
+}
+
+func (s *Server) fillPendingState(v *changesView) {
 	if pending, ok, err := s.store.PendingConfigVersion(); err == nil && ok {
 		v.Pending = true
 		v.PendingMessage = pending.Message
-		if !pending.Deadline.IsZero() {
-			left := int(time.Until(pending.Deadline).Seconds())
-			if left < 0 {
-				left = 0
-			}
-			v.PendingSecs = left
-		}
+		v.PendingSecs = pendingSeconds(pending)
 		// Show the live session states so the operator can judge the apply's
 		// effect — did the sessions stay up? — before confirming it.
 		live := s.liveStates()
@@ -452,5 +423,4 @@ func (s *Server) fillApplyState(v *changesView, storedHash string) string {
 		}
 		sort.Strings(v.Regressed)
 	}
-	return onDisk
 }

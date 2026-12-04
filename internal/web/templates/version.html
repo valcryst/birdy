@@ -17,7 +17,7 @@
 			<div class="page-header">
 				<div>
 					<h1>Applied {{fmttime .Version.CreatedAt}}</h1>
-					<div class="page-sub">{{versionBadge .Version.Status}} &middot; <span class="mono">{{shortsha .Version.SHA256}}</span> &middot; {{comma .Version.Size}} bytes</div>
+					<div class="page-sub">{{versionBadge .Version.Status}} &middot; <span class="badge">{{.Mode}}</span> &middot; <span class="mono">{{shortsha .Version.SHA256}}</span> &middot; {{comma .Version.Size}} bytes{{if .Version.TargetVersion}} &middot; checked against BIRD {{.Version.TargetVersion}}{{end}}</div>
 				</div>
 				<div class="page-header-actions">
 					{{if .OnDisk}}<span class="badge badge-success">on disk now</span>{{end}}
@@ -30,7 +30,9 @@
 			<div class="card {{if .ReadOnly}}panel-info{{else}}panel-warning{{end}}">
 				<div class="panel-head">{{template "icon-changes"}}Re-apply this version</div>
 				<div class="card-body">
-					{{if .ReadOnly}}
+					{{if .ReapplyBlocked}}
+					<p style="margin-top:0" class="text-muted">{{.ReapplyBlocked}}</p>
+					{{else if .ReadOnly}}
 					<p style="margin-top:0" class="text-muted">birdy is read-only. Re-applying is disabled.</p>
 					{{else if .Pending}}
 					<p style="margin-top:0" class="text-muted">Resolve the pending apply on <a href="/changes">Changes</a> before re-applying an older version.</p>

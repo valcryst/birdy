@@ -107,6 +107,10 @@ type Server struct {
 	// login throttles failed logins per client IP.
 	login *loginLimiter
 
+	// drafts is the pending model changes adaptive mode writes into the operator's
+	// files. Nil means no draft store is wired yet; see ConfigDraftSource.
+	drafts ConfigDraftSource
+
 	// accessMu guards accessList, the parsed access whitelist cached from
 	// settings so the per-request gate never hits the database, and
 	// allowedHosts, the host names the browser UI answers to (host_check.go).
@@ -178,6 +182,10 @@ type Config struct {
 	// install default, worth warning about) from "loopback only" (nothing off-box
 	// can reach it regardless).
 	ListenAddr string
+	// DraftSource supplies the pending model changes an adaptive apply writes into
+	// the operator's own files (see ConfigDraftSource). Nil wires this install's own
+	// draft row: the apply and the peer editor must read the same source.
+	DraftSource ConfigDraftSource
 	// TLS reports whether the outer HTTP server is serving native HTTPS.
 	TLS bool
 }
@@ -227,6 +235,7 @@ func New(cfg Config) *Server {
 		netdiag:       cfg.NetDiag,
 		updates:       updates,
 		listenAddr:    cfg.ListenAddr,
+		drafts:        defaultConfigDrafts(log, cfg.Store, cfg.DraftSource),
 		tls:           cfg.TLS,
 		login:         newLoginLimiter(),
 		mux:           http.NewServeMux(),

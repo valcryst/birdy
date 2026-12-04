@@ -23,15 +23,15 @@ func BuildInput(st *store.Store, mask bool) (birdconf.Input, string, error) {
 	if err != nil {
 		return birdconf.Input{}, "", err
 	}
+	if !ok {
+		return birdconf.Input{}, "birdy is not initialized.", nil
+	}
 	lists, err := loadModelLists(st)
 	if err != nil {
 		return birdconf.Input{}, "", err
 	}
 	in := inputFromModel(settings, lists, mask)
-	switch {
-	case !ok:
-		return in, "birdy is not initialized.", nil
-	case settings.RouterID == "" || !settings.LocalASN.Valid:
+	if settings.RouterID == "" || !settings.LocalASN.Valid {
 		return in, "Set the router ID and local ASN before a config can be rendered.", nil
 	}
 	return in, "", nil

@@ -25,6 +25,11 @@ type SettingsView struct {
 	Msg            string
 	Err            string
 	IdentityErrs   map[string]string
+	// ConfigMode is the mode this instance runs. The page shows it and offers no
+	// switch: changing it is a local admin command. AdaptiveMode gates the raw
+	// config editor, which has nothing to write in adaptive mode.
+	ConfigMode   string
+	AdaptiveMode bool
 
 	// Destinations backs the Alerts tab — the notification channels that used to
 	// live on their own page.
@@ -90,24 +95,49 @@ func (s *Server) renderSettings(w http.ResponseWriter, v SettingsView) {
 	if tokens, err := s.store.ListInstanceTokens(); err == nil {
 		v.InstanceTokens = tokens
 	}
-	if settings, ok, err := s.store.GetSettings(); err == nil && ok {
-		// A rejected form keeps what the user typed; otherwise show what's stored.
-		if len(v.IdentityErrs) == 0 {
-			v.Settings = settings
-		} else {
-			stored := settings
-			stored.RouterLabel = v.Settings.RouterLabel
-			stored.RouterID = v.Settings.RouterID
-			stored.LocalASN = v.Settings.LocalASN
-			stored.RRClusterID = v.Settings.RRClusterID
-			stored.KernelPrefSrcV4 = v.Settings.KernelPrefSrcV4
-			stored.KernelPrefSrcV6 = v.Settings.KernelPrefSrcV6
-			stored.KernelExportBGPV4 = v.Settings.KernelExportBGPV4
-			stored.KernelExportBGPV6 = v.Settings.KernelExportBGPV6
-			stored.KernelNetlinkRxBufferMB = v.Settings.KernelNetlinkRxBufferMB
-			v.Settings = stored
-		}
+	s.loadStoredSettings(&v)
+	s.loadSettingsPanels(&v)
+	render(w, s.log, "settings.html", v)
+}
+
+// loadStoredSettings fills the identity, raw, access and host fields. A rejected form
+// keeps what the user typed; otherwise the stored value is shown.
+func (s *Server) loadStoredSettings(v *SettingsView) {
+	settings, ok, err := s.store.GetSettings()
+	if err != nil || !ok {
+		return
 	}
+	v.ConfigMode = settings.ConfigMode
+	v.AdaptiveMode = settings.ConfigMode == store.ConfigModeAdaptive
+	if len(v.IdentityErrs) == 0 {
+		v.Settings = settings
+	} else {
+		typed := v.Settings
+		v.Settings = settings
+		v.Settings.RouterLabel = typed.RouterLabel
+		v.Settings.RouterID = typed.RouterID
+		v.Settings.LocalASN = typed.LocalASN
+		v.Settings.RRClusterID = typed.RRClusterID
+		v.Settings.KernelPrefSrcV4 = typed.KernelPrefSrcV4
+		v.Settings.KernelPrefSrcV6 = typed.KernelPrefSrcV6
+		v.Settings.KernelExportBGPV4 = typed.KernelExportBGPV4
+		v.Settings.KernelExportBGPV6 = typed.KernelExportBGPV6
+		v.Settings.KernelNetlinkRxBufferMB = typed.KernelNetlinkRxBufferMB
+	}
+	if v.RawErr == "" {
+		v.RawConfig = settings.RawConfig
+	}
+	if v.AccessErr == "" {
+		v.AccessWhitelist = settings.AccessWhitelist
+	}
+	if v.HostsErr == "" {
+		v.AllowedHosts = settings.AllowedHosts
+	}
+}
+
+// loadSettingsPanels fills the read-only panels: the snapshot list, the exposure
+// warning and the bogon lists a rejected form did not replace.
+func (s *Server) loadSettingsPanels(v *SettingsView) {
 	v.WideOpen = s.WideOpen()
 	v.TLS = s.tls
 	if s.snap != nil {
@@ -115,34 +145,18 @@ func (s *Server) renderSettings(w http.ResponseWriter, v SettingsView) {
 			v.LatestSnapshot = p
 		}
 	}
-	if v.RawErr == "" {
-		if settings, ok, err := s.store.GetSettings(); err == nil && ok {
-			v.RawConfig = settings.RawConfig
-		}
+	if len(v.BogonErrs) != 0 {
+		return // a rejected bogon edit keeps the text the user typed
 	}
-	if v.AccessErr == "" {
-		if settings, ok, err := s.store.GetSettings(); err == nil && ok {
-			v.AccessWhitelist = settings.AccessWhitelist
-		}
+	if ps, err := s.store.GetBogonSet(store.FamilyV4); err == nil {
+		v.BogonsV4 = formatEntries(ps.Entries)
 	}
-	if v.HostsErr == "" {
-		if settings, ok, err := s.store.GetSettings(); err == nil && ok {
-			v.AllowedHosts = settings.AllowedHosts
-		}
+	if ps, err := s.store.GetBogonSet(store.FamilyV6); err == nil {
+		v.BogonsV6 = formatEntries(ps.Entries)
 	}
-	// A rejected bogon edit keeps the text the user typed; otherwise load stored.
-	if len(v.BogonErrs) == 0 {
-		if ps, err := s.store.GetBogonSet(store.FamilyV4); err == nil {
-			v.BogonsV4 = formatEntries(ps.Entries)
-		}
-		if ps, err := s.store.GetBogonSet(store.FamilyV6); err == nil {
-			v.BogonsV6 = formatEntries(ps.Entries)
-		}
-		if list, err := s.store.ListBogonASNs(); err == nil {
-			v.BogonASNs = store.FormatBogonASNs(list)
-		}
+	if list, err := s.store.ListBogonASNs(); err == nil {
+		v.BogonASNs = store.FormatBogonASNs(list)
 	}
-	render(w, s.log, "settings.html", v)
 }
 
 func formatEntries(entries []store.PrefixEntry) string {
@@ -399,28 +413,62 @@ const maxRawConfig = 64 << 10
 // here, so `bird -p` is the only gate — and it has to run against the complete
 // rendered config, not the fragment, because a stray brace only shows up in
 // context.
+// handleSettingsRaw validates and stores the raw config block. Adaptive mode has no
+// rendered config to append it to, so the editor is refused there; see
+// rawConfigEditable.
 func (s *Server) handleSettingsRaw(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	raw := strings.ReplaceAll(r.FormValue("rawConfig"), "\r\n", "\n")
-
-	fail := func(msg, output string) {
-		s.renderSettings(w, SettingsView{
-			Active: "settings", Tab: "advanced", ReadOnly: s.readOnly,
-			RawConfig: raw, RawErr: msg, RawOutput: output,
-		})
+	if !s.rawConfigEditable(w) {
+		return
 	}
+	raw := strings.ReplaceAll(r.FormValue("rawConfig"), "\r\n", "\n")
 	if len(raw) > maxRawConfig {
-		fail(fmt.Sprintf("Too long: %d bytes, limit is %d.", len(raw), maxRawConfig), "")
+		s.renderRawConfigError(w, raw, fmt.Sprintf("Too long: %d bytes, limit is %d.", len(raw), maxRawConfig), "")
 		return
 	}
 	if strings.ContainsRune(raw, 0) {
-		fail("Contains a NUL byte.", "")
+		s.renderRawConfigError(w, raw, "Contains a NUL byte.", "")
 		return
 	}
+	s.saveRawConfig(w, r, raw)
+}
 
+// rawConfigEditable refuses the raw editor when the instance runs adaptive mode,
+// where the block would have nothing to be appended to. It writes its own response
+// and reports whether the caller may continue.
+func (s *Server) rawConfigEditable(w http.ResponseWriter) bool {
+	mode, err := s.configMode()
+	if err != nil {
+		s.serverError(w, "read the config mode", err)
+		return false
+	}
+	if mode != store.ConfigModeAdaptive {
+		return true
+	}
+	// Adaptive writes the operator's own files. An accepted block here would be
+	// appended to a config birdy never renders, so it would silently do nothing.
+	http.Error(w, "birdy runs adaptive mode: the raw config block is not applied to your files, so it cannot be saved here",
+		http.StatusForbidden)
+	return false
+}
+
+// renderRawConfigError re-renders the advanced tab with the rejected block kept, so
+// the operator does not lose what they typed.
+func (s *Server) renderRawConfigError(w http.ResponseWriter, raw, msg, output string) {
+	s.renderSettings(w, SettingsView{
+		Active: "settings", Tab: "advanced", ReadOnly: s.readOnly,
+		RawConfig: raw, RawErr: msg, RawOutput: output,
+	})
+}
+
+// saveRawConfig stores the escape hatch, but only if BIRD can still parse the whole
+// rendered config with it in place. birdy understands nothing about what is in here,
+// so `bird -p` is the only gate, and it has to run against the complete config, not
+// the fragment: a stray brace only shows up in context.
+func (s *Server) saveRawConfig(w http.ResponseWriter, r *http.Request, raw string) {
 	// Masked: the password is a string literal either way, so a masked config
 	// proves the syntax just as well without writing real secrets to a temp file.
 	in, reason, err := s.renderInput(true)
@@ -430,19 +478,19 @@ func (s *Server) handleSettingsRaw(w http.ResponseWriter, r *http.Request) {
 	}
 	in.RawConfig = raw
 
-	// Without a router identity there is no config to check this against. Save
-	// it anyway and say so, rather than blocking on an unrelated setting.
+	// Without a router identity there is no config to check this against. Save it
+	// anyway and say so, rather than blocking on an unrelated setting.
 	unchecked := reason != ""
 	if !unchecked {
 		candidate, err := birdconf.Config(in)
 		if err != nil {
-			fail("The config cannot be rendered: "+err.Error(), "")
+			s.renderRawConfigError(w, raw, "The config cannot be rendered: "+err.Error(), "")
 			return
 		}
-		// Skipped means no bird binary here — nothing was proven, so do not
-		// pretend the block was rejected.
+		// Skipped means no bird binary here, so nothing was proven and the block
+		// must not read as rejected.
 		if res := birdconf.Check(r.Context(), s.birdBinary, candidate); res.Skipped == "" && !res.OK {
-			fail("BIRD rejected the config with this block in place. Nothing was saved.", res.Output)
+			s.renderRawConfigError(w, raw, "BIRD rejected the config with this block in place. Nothing was saved.", res.Output)
 			return
 		}
 	}

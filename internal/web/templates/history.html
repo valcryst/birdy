@@ -29,19 +29,20 @@
 			<div class="card">
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>When</th><th>Outcome</th><th class="num">Size</th><th>Hash</th><th>Note</th></tr></thead>
+					<thead><tr><th>When</th><th>Outcome</th><th>Mode</th><th class="num">Size</th><th>Hash</th><th>Note</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Versions}}
 						{{/* The version viewer renders a stored config, which never leaves the router that applied it. */}}
 						<tr{{if not (remoteView $)}} class="row-link" data-href="/changes/history/{{.ID}}" tabindex="0"{{end}}>
 							<td>{{fmttime .CreatedAt}}<div class="rel text-muted" data-ts="{{isotime .CreatedAt}}" style="font-size:0.75rem"></div></td>
 							<td>{{versionBadge .Status}}</td>
+							<td>{{if .Mode}}<span class="badge">{{.Mode}}</span>{{end}}</td>
 							<td class="num mono">{{comma .Size}}</td>
 							<td class="mono" style="font-size:0.75rem">{{shortsha .SHA256}}</td>
 							<td class="text-muted" style="font-size:0.8125rem">{{.Message}}</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="5" class="empty">
+						<tr><td colspan="6" class="empty">
 							{{if remoteView $}}Nothing has been applied on the selected instance yet.{{else}}Nothing applied yet. When you apply a config from <a href="/changes">Changes</a>, it is recorded here.{{end}}
 						</td></tr>
 						{{end}}

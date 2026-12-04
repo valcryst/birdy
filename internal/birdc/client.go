@@ -80,6 +80,9 @@ func DialWithMode(path string, mode Mode, timeout time.Duration) (*Client, error
 	return c, nil
 }
 
+// ControlSocketPath identifies the same Unix socket used for configure and reconnect.
+func (c *Client) ControlSocketPath() string { return c.path }
+
 // Mode returns the dialect this client parses replies in, Mode2 or Mode3.
 func (c *Client) Mode() Mode {
 	return c.mode.normalize()

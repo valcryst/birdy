@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/floreabogdan/birdy/internal/store"
 )
 
 // confirmSpec describes a destructive action's server-rendered confirmation.
@@ -80,6 +82,20 @@ func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 		}
 		post = fmt.Sprintf(spec.post, url.PathEscape(target))
 		message = fmt.Sprintf(spec.message, target)
+	}
+	// Adopting means two different things: native takes over a file birdy will
+	// replace, adaptive records the files birdy will keep editing. The
+	// interstitial must not promise the wrong one.
+	if r.URL.Query().Get("do") == "adopt" {
+		mode, err := s.configMode()
+		if err != nil {
+			s.serverError(w, "read the config mode", err)
+			return
+		}
+		if mode == store.ConfigModeAdaptive {
+			message = "Record the current config files as the state birdy compares every apply against?" +
+				" Nothing is written and BIRD is not reloaded."
+		}
 	}
 	render(w, s.log, "confirm.html", confirmView{
 		ReadOnly: s.readOnly, Title: spec.title, Message: message, Post: post, Label: spec.label, Cancel: spec.cancel,

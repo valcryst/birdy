@@ -7,6 +7,7 @@ import (
 
 	"github.com/floreabogdan/birdy/internal/birdc"
 	"github.com/floreabogdan/birdy/internal/birdversion"
+	"github.com/floreabogdan/birdy/internal/store"
 )
 
 type bird3Writer interface {
@@ -52,6 +53,13 @@ func (s *Server) checkPendingFiles() error {
 	settings, _, err := s.store.GetSettings()
 	if err != nil {
 		return err
+	}
+	if settings.ConfigMode == store.ConfigModeAdaptive {
+		// An adaptive restore writes only the files it can prove the pending apply
+		// left behind (see restoreAdaptiveFiles) and leaves every other file as it
+		// is, so an edit made outside birdy does not block a rollback or the timeout
+		// reconcile. A confirm checks the same attribution before it writes.
+		return nil
 	}
 	if auth, _, err := s.birdConfState(settings.AppliedConfigHash); err != nil {
 		return err
