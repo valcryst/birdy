@@ -274,8 +274,8 @@ func TestProtocolCommandsRefuseAll(t *testing.T) {
 	// BIRD's keywords are case-sensitive: ALL and All are ordinary protocol
 	// names (verified on BIRD 2.17.5) and must keep working.
 	for _, name := range []string{"ALL", "All", "all_", "allpeers"} {
-		if err := validIdent(name); err != nil {
-			t.Errorf("validIdent(%q) = %v, want nil", name, err)
+		if err := ValidateProtocolName(name); err != nil {
+			t.Errorf("ValidateProtocolName(%q) = %v, want nil", name, err)
 		}
 	}
 }

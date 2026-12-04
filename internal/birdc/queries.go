@@ -16,23 +16,29 @@ import (
 // memory once skipped.
 const pageQueryTimeout = 20 * time.Second
 
-// identRe matches safe BIRD symbol names (protocol names, table names) —
-// used to guard against injecting extra commands via user-supplied input,
-// since the wire protocol is plain newline-delimited text.
+// identRe matches safe BIRD symbol names (protocol names, table names, config
+// constants); used to guard against injecting extra commands via user-supplied
+// input, since the wire protocol is plain newline-delimited text.
 var identRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// validIdent guards a protocol name about to be written into a command.
+// SymbolName reports whether name has the shape of a BIRD symbol: the identifier
+// form BIRD gives protocol names and the constants a config defines.
+func SymbolName(name string) bool { return identRe.MatchString(name) }
+
+// ValidateProtocolName guards a protocol name about to be written into a command.
+// A page that links to one session asks this first: a name refused here has no
+// session page, because the query that fills it would be refused too.
 //
 // Besides the shape, it refuses the one name that is also a keyword in that
 // position: where BIRD takes a protocol name it also takes "all", so "restart
 // all" restarts every protocol on the router and "show route protocol all" is
 // not a question about one protocol. BIRD does let a protocol be called "all"
-// (verified on 2.17.5) and then reads the word as that protocol — but which of
+// (verified on 2.17.5) and then reads the word as that protocol, but which of
 // the two meanings a command gets depends on what BIRD is running at that
 // instant, which a caller cannot know, so the name is never sent. Keywords are
 // case-sensitive in BIRD: "ALL" and "All" are ordinary names and pass.
-func validIdent(name string) error {
-	if !identRe.MatchString(name) {
+func ValidateProtocolName(name string) error {
+	if !SymbolName(name) {
 		return fmt.Errorf("birdc: invalid identifier %q", name)
 	}
 	if name == "all" {
@@ -77,7 +83,7 @@ func (c *Client) Protocols(ctx context.Context) ([]ProtocolSummary, error) {
 
 // ProtocolDetail runs "show protocols all <name>".
 func (c *Client) ProtocolDetail(ctx context.Context, name string) (ProtocolDetail, error) {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return ProtocolDetail{}, err
 	}
 	r, err := c.Command(ctx, fmt.Sprintf("show protocols all %s", name))
@@ -95,7 +101,7 @@ func (c *Client) ProtocolDetail(ctx context.Context, name string) (ProtocolDetai
 // TCP connection — which, against an anycast cache, may land on a different and
 // healthier backend. It does not touch the configuration.
 func (c *Client) RestartProtocol(ctx context.Context, name string) error {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return err
 	}
 	send := c.Command
@@ -148,7 +154,7 @@ func (c *Client) RoutesFor(ctx context.Context, prefixOrIP string, all bool) ([]
 // RoutesByProtocol runs "show route protocol <name>" — the routes learned
 // (imported) from that protocol/peer.
 func (c *Client) RoutesByProtocol(ctx context.Context, name string) ([]RouteTable, error) {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return nil, err
 	}
 	return c.runRouteQuery(ctx, fmt.Sprintf("show route protocol %s", name))
@@ -157,7 +163,7 @@ func (c *Client) RoutesByProtocol(ctx context.Context, name string) ([]RouteTabl
 // RoutesExport runs "show route export <name>" — the routes that pass the
 // export filter toward that protocol/peer (what is actually being sent).
 func (c *Client) RoutesExport(ctx context.Context, name string) ([]RouteTable, error) {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return nil, err
 	}
 	return c.runRouteQuery(ctx, fmt.Sprintf("show route export %s", name))
@@ -166,7 +172,7 @@ func (c *Client) RoutesExport(ctx context.Context, name string) ([]RouteTable, e
 // RoutesNoExport runs "show route noexport <name>" — routes that would be
 // rejected by the export filter toward that protocol/peer.
 func (c *Client) RoutesNoExport(ctx context.Context, name string) ([]RouteTable, error) {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return nil, err
 	}
 	return c.runRouteQuery(ctx, fmt.Sprintf("show route noexport %s", name))
@@ -205,7 +211,7 @@ func (c *Client) RoutesForPage(ctx context.Context, prefixOrIP string, all bool,
 // it requests per-route attributes ("show route protocol X all"), so the caller
 // can see communities and path attributes.
 func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, all bool, offset, limit int) (RoutePage, error) {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
 	return c.paginate(ctx, routeCmd("show route protocol %s", name, all), offset, limit)
@@ -213,7 +219,7 @@ func (c *Client) RoutesByProtocolPage(ctx context.Context, name string, all bool
 
 // RoutesExportPage is the paginated form of RoutesExport.
 func (c *Client) RoutesExportPage(ctx context.Context, name string, all bool, offset, limit int) (RoutePage, error) {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
 	return c.paginate(ctx, routeCmd("show route export %s", name, all), offset, limit)
@@ -254,7 +260,7 @@ func (c *Client) RoutesRPKIInvalidCount(ctx context.Context, localASN int64) ([]
 
 // RoutesNoExportPage is the paginated form of RoutesNoExport.
 func (c *Client) RoutesNoExportPage(ctx context.Context, name string, all bool, offset, limit int) (RoutePage, error) {
-	if err := validIdent(name); err != nil {
+	if err := ValidateProtocolName(name); err != nil {
 		return RoutePage{}, err
 	}
 	return c.paginate(ctx, routeCmd("show route noexport %s", name, all), offset, limit)

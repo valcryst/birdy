@@ -18,6 +18,7 @@
 				<div>
 					<h1 class="mono">{{.Name}}</h1>
 					<div class="page-sub">
+						{{if .Template}}Inherits from template <span class="mono">{{.Template}}</span>. {{end}}
 						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
 						Saving stores a pending edit; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
 					</div>

@@ -11,8 +11,10 @@
 		{{template "help-close" "adaptive-peers-help"}}
 		<div>
 			These are the <span class="mono">protocol bgp</span> blocks your own config files declare.
-			Statements declared in the peer block are marked <span class="badge">local</span>.
-			Inherited statements show the template name.
+			A name links to its live session; the route counts and state come from BIRD, so a
+			session BIRD does not run shows none of them.
+			The actions column opens the block's statements and says where each one comes
+			from: the pencil where birdy may save a change, a read-only link where it may not.
 			Saving a peer change stores a <strong>pending edit</strong>; the files and BIRD see nothing
 			until you apply it under <a href="/changes">Changes</a>.
 		</div>
@@ -42,42 +44,47 @@
 	<div class="table-scroll">
 	<table>
 		<thead><tr>
-			<th>Peer</th><th>Statements</th><th>Channels</th><th>Not in birdy's model</th><th class="num">Actions</th>
+			<th>Name</th><th>Role</th><th>AFI</th><th>Neighbor</th><th>Remote AS</th>
+			<th class="num">Imported</th><th class="num">Rejected</th><th class="num">Exported</th>
+			<th>State</th><th class="num">Actions</th>
 		</tr></thead>
 		<tbody data-search-target>
 			{{range .Peers}}
 			<tr>
 				<td class="mono">
-					{{.Name}}
+					{{if .LiveHref}}<a href="{{.LiveHref}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
 					{{if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this peer">pending edit</span></div>{{end}}
-					{{if .Template}}<div><span class="chip mono" title="Inherited template">{{.Template}}</span></div>{{end}}
 				</td>
+				<td class="text-muted" title="Role is a birdy model setting; birdy reads no peer category from your config files.">&mdash;</td>
 				<td>
-					{{range .Fields}}
-					<div style="margin-bottom:6px">
-						<span class="text-muted">{{.Label}}</span>
-						<span class="mono">{{.Value}}</span>
-						<span class="badge">{{.Origin}}</span>
-						{{if .Reason}}<div class="text-muted" style="font-size:0.72rem">{{.Reason}}</div>{{end}}
-					</div>
-					{{else}}<span class="text-muted">no modeled statement</span>{{end}}
+					{{range .AFI}}<span class="chip chip-primary">{{.}}</span> {{end}}
+					{{if .AFINote}}<span class="chip" title="{{.AFINote}}">?</span>
+					{{else if not .AFI}}<span class="text-muted">&mdash;</span>{{end}}
 				</td>
-				<td>{{range .Channels}}<span class="chip chip-primary">{{.}}</span> {{else}}<span class="text-muted">none</span>{{end}}</td>
+				<td class="mono">{{if .Neighbor}}{{.Neighbor}}{{else}}<span class="text-muted"{{if .NeighborNote}} title="{{.NeighborNote}}"{{end}}>&mdash;</span>{{end}}</td>
+				<td>{{if .RemoteAS}}<span class="chip"{{if .RemoteASNote}} title="{{.RemoteASNote}}"{{end}}>{{.RemoteAS}}</span>{{else}}<span class="text-muted"{{if .RemoteASNote}} title="{{.RemoteASNote}}"{{end}}>&mdash;</span>{{end}}</td>
+				{{if .Live.HasCounts}}
+				<td class="num mono">{{comma .Live.Imported}}</td>
+				<td class="num mono">{{if .Live.Filtered}}{{comma .Live.Filtered}}{{else}}<span class="text-muted" title="birdy cannot tell a zero here from a count BIRD did not print">&mdash;</span>{{end}}</td>
+				<td class="num mono">{{comma .Live.Exported}}</td>
+				{{else}}
+				<td class="num text-muted">&mdash;</td>
+				<td class="num text-muted">&mdash;</td>
+				<td class="num text-muted">&mdash;</td>
+				{{end}}
 				<td>
-					{{range .Unsupported}}
-					<div style="margin-bottom:6px">
-						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-						<div class="text-muted" style="font-size:0.72rem">{{.Reason}} ({{.Origin}})</div>
-					</div>
-					{{else}}<span class="text-muted">none</span>{{end}}
+					{{if .Live.Name}}
+					{{if .LiveHref}}<a href="{{.LiveHref}}">{{sessionBadge .Live.Up .Live.BGPState}}</a>{{else}}{{sessionBadge .Live.Up .Live.BGPState}}{{end}}
+					{{else if $.Polled}}<span class="badge badge-warning" title="The last poll named no BGP protocol of this name. A block the files declare but BIRD has not loaded reads the same way.">no live session</span>
+					{{else}}<span class="text-muted" title="birdy has no successful poll to read, so it cannot say whether BIRD runs this block.">unknown</span>{{end}}
 				</td>
 				<td class="row-actions">
-					{{if $.CanEdit}}<a class="icon-action a-primary" href="/peers/{{.Name}}/edit" title="Change the session options of {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
-					{{else}}<span class="badge">read-only</span>{{end}}
+					{{if $.CanEdit}}<a class="icon-action a-primary" href="{{.ConfigHref}}" title="Change the session options of {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+					{{else}}<a class="badge" href="{{.ConfigHref}}" title="Open the statements of {{.Name}}. birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
 				</td>
 			</tr>
 			{{else}}
-			<tr><td colspan="5" class="empty">No <span class="mono">protocol bgp</span> block is declared in the config files birdy reads.</td></tr>
+			<tr><td colspan="10" class="empty">No <span class="mono">protocol bgp</span> block is declared in the config files birdy reads.</td></tr>
 			{{end}}
 		</tbody>
 	</table>

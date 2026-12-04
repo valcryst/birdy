@@ -105,18 +105,18 @@ func TestAdaptivePeersListShowsPeersFromTheConfigFiles(t *testing.T) {
 		"Peers in your config files",
 		"AS702_SR3_V4",
 		"10.77.3.3",
-		"10.77.3.1",
-		`title="Inherited template">verizon</span>`,
-		`<span class="badge">verizon</span>`,
-		"(verizon)",
-		"local as 197269",
-		"read-only",
+		`<span class="chip">AS702</span>`,
+		`<span class="chip chip-primary">ipv4</span>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the peers page should contain %q", want)
 		}
 	}
-	for _, unwanted := range []string{"from verizon", "from NAME", "bird.conf:", "verizon.conf:"} {
+	// The statements and where each comes from moved to the edit page.
+	for _, unwanted := range []string{
+		"from verizon", "from NAME", "bird.conf:", "verizon.conf:",
+		"<th>Statements</th>", "<th>Not in birdy's model</th>", "local as 197269",
+	} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("the peers page should not contain %q", unwanted)
 		}

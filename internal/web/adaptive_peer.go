@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"slices"
 	"strings"
 
+	"github.com/floreabogdan/birdy/internal/birdc"
 	"github.com/floreabogdan/birdy/internal/configdraft"
 	"github.com/floreabogdan/birdy/internal/configmap"
 	birdconf "github.com/floreabogdan/birdy/internal/render"
@@ -57,6 +59,7 @@ type adaptivePeersView struct {
 	Err       string
 	Ownership string
 	CanEdit   bool
+	Polled    bool
 	Peers     []adaptivePeerRow
 	Draft     *adaptiveDraftStatus
 	DraftErr  string
@@ -66,15 +69,21 @@ type adaptivePeersView struct {
 // rows, so the native table would be empty.
 func (v adaptivePeersView) Adaptive() bool { return true }
 
+// adaptivePeerRow is one block in the overview. A cell whose value the files do not
+// settle stays empty and carries the reason, so the table never shows a token or a
+// zero it cannot stand behind.
 type adaptivePeerRow struct {
-	Name     string
-	Template string
-	Fields   []adaptiveField
-	Channels []string
-	// Unsupported is read-only: birdy's model has no field for it and the draft
-	// updater cannot write it exactly.
-	Unsupported []adaptiveConstruct
-	PendingEdit bool
+	Name         string
+	AFI          []string
+	AFINote      string
+	Neighbor     string
+	NeighborNote string
+	RemoteAS     string
+	RemoteASNote string
+	Live         protoRow
+	LiveHref     string
+	ConfigHref   string
+	PendingEdit  bool
 }
 
 // adaptiveField is one statement as the config writes it. Origin is "local",
@@ -127,8 +136,16 @@ func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request)
 	case ok:
 		v.Draft = &status
 	}
+	live, polled := s.adaptiveLiveSessions()
+	v.Polled = polled
 	for _, peer := range configmap.ProjectConfig(source.parsed).Peers {
 		row := adaptivePeerRowOf(peer)
+		if polled {
+			row.Live = live[peer.Name]
+			if row.Live.Name != "" {
+				row.LiveHref = adaptiveSessionHref(peer.Name)
+			}
+		}
 		if _, changed := staged[peer.Name]; changed {
 			row.PendingEdit = true
 		}
@@ -646,15 +663,107 @@ func adaptivePeerByName(source adaptiveConfig, name string) (peer configmap.BGPS
 
 func adaptivePeerRowOf(peer configmap.BGPSession) adaptivePeerRow {
 	row := adaptivePeerRow{
-		Name:        peer.Name,
-		Template:    peer.Template,
-		Fields:      adaptiveFieldsOf(peer),
-		Unsupported: adaptiveConstructsOf(peer.Unsupported),
+		Name:       peer.Name,
+		AFINote:    adaptiveChannelNote(peer),
+		ConfigHref: adaptiveConfigHref(peer.Name),
 	}
+	row.Neighbor, row.NeighborNote = adaptiveNeighborValue(peer)
+	row.RemoteAS, row.RemoteASNote = adaptiveRemoteASLabel(peer)
 	for _, channel := range peer.Channels {
-		row.Channels = append(row.Channels, channel.Family)
+		row.AFI = append(row.AFI, channel.Family)
 	}
 	return row
+}
+
+// adaptiveLiveSessions indexes the BGP protocols the last successful poll read.
+// ok is false when there is none: the overview may then name no session and show no
+// count, because the snapshot after a failed poll repeats the reading before it.
+// Infrastructure protocols stay out: a device or kernel protocol can carry the name
+// of a peer without being that peer's session.
+func (s *Server) adaptiveLiveSessions() (map[string]protoRow, bool) {
+	snap := s.poller.Snapshot()
+	if snap.Err != nil || snap.UpdatedAt.IsZero() {
+		return nil, false
+	}
+	rows, _, _ := buildProtoRows(snap)
+	live := make(map[string]protoRow, len(rows))
+	for _, row := range rows {
+		if row.IsBGP() {
+			live[row.Name] = row
+		}
+	}
+	return live, true
+}
+
+// adaptiveSessionHref is where a peer's live session lives. The singular path keeps
+// a block named "new" or "templates" from landing on the literal routes under
+// /peers, and the detail query decides which names it can answer for at all.
+func adaptiveSessionHref(name string) string {
+	if birdc.ValidateProtocolName(name) != nil {
+		return ""
+	}
+	return "/peer/" + url.PathEscape(name)
+}
+
+// adaptiveConfigHref is the page of the block's own statements. It reads them even
+// where the files allow no save, so it is the one link every peer has.
+func adaptiveConfigHref(name string) string {
+	return "/peers/" + url.PathEscape(name) + "/edit"
+}
+
+// adaptiveNeighborValue is the address the block and its template give the session.
+// A value the model could not read is not shown: the token behind it is no address.
+func adaptiveNeighborValue(peer configmap.BGPSession) (address, note string) {
+	switch peer.Neighbor.Origin {
+	case configmap.OriginLocal, configmap.OriginInherited:
+		return peer.Neighbor.Value, ""
+	case configmap.OriginUnsupported:
+		return "", peer.Neighbor.Reason
+	}
+	return "", peer.InheritanceProblem
+}
+
+// adaptiveRemoteASLabel is the AS the block and its template state. birdy's model
+// stores it as a number, so a symbolic constant is shown as written and says why it
+// is unresolved, while any other expression stays unshown: "as (702)" leaves the
+// token "(" behind, which is no AS.
+func adaptiveRemoteASLabel(peer configmap.BGPSession) (label, note string) {
+	switch peer.RemoteAS.Origin {
+	case configmap.OriginLocal, configmap.OriginInherited:
+		return "AS" + peer.RemoteAS.Value, ""
+	case configmap.OriginUnsupported:
+		if birdc.SymbolName(peer.RemoteAS.Value) {
+			return peer.RemoteAS.Value, peer.RemoteAS.Reason
+		}
+		return "", peer.RemoteAS.Reason
+	}
+	return "", peer.InheritanceProblem
+}
+
+// adaptiveChannelNote names why the block may declare address families the AFI
+// column does not list: birdy has a channel only for a plain "ipv4" or "ipv6"
+// statement, and a template it could not resolve may hold others.
+func adaptiveChannelNote(peer configmap.BGPSession) string {
+	if peer.InheritanceProblem != "" {
+		return peer.InheritanceProblem
+	}
+	for _, construct := range peer.Unsupported {
+		if adaptiveChannelStatement(construct.Text) {
+			return construct.Reason
+		}
+	}
+	return ""
+}
+
+// adaptiveChannelHeads are the channel blocks BIRD accepts beside the plain ipv4
+// and ipv6 blocks birdy's model carries: bgp_afi in BIRD 3.3.4's proto/bgp/config.Y.
+var adaptiveChannelHeads = []string{"ipv4 multicast", "ipv6 multicast", "ipv4 mpls", "ipv6 mpls"}
+
+// adaptiveChannelStatement reports whether the statement opens a channel the model
+// has none for. BIRD gives these heads no other meaning in a protocol block, so the
+// words alone identify the declaration.
+func adaptiveChannelStatement(text string) bool {
+	return slices.Contains(adaptiveChannelHeads, strings.Join(strings.Fields(text), " "))
 }
 
 // adaptiveFieldsOf lists the statements the peer block and its template supply,

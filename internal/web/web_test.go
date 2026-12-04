@@ -27,9 +27,11 @@ import (
 // interfaces, so tests never touch a real socket.
 type fakeClient struct {
 	protocols []birdc.ProtocolSummary
-	details   map[string]birdc.ProtocolDetail
-	routes    map[string][]birdc.RouteTable // keyed "type:target"
-	routeErr  error
+	// protocolsErr fails the poll, which then keeps its last snapshot.
+	protocolsErr error
+	details      map[string]birdc.ProtocolDetail
+	routes       map[string][]birdc.RouteTable // keyed "type:target"
+	routeErr     error
 	// invalidCounts is what BIRD answers to the filtered "show route ... count" the
 	// RPKI dry run asks for.
 	invalidCounts []birdc.RouteCountEntry
@@ -129,7 +131,7 @@ func (f *fakeClient) Status(_ context.Context) (birdc.Status, error) {
 	return birdc.Status{Version: "2.17.1"}, nil
 }
 func (f *fakeClient) Protocols(_ context.Context) ([]birdc.ProtocolSummary, error) {
-	return f.protocols, nil
+	return f.protocols, f.protocolsErr
 }
 func (f *fakeClient) RouteCount(_ context.Context) ([]birdc.RouteCountEntry, error) {
 	return []birdc.RouteCountEntry{{Table: "master4", Routes: 5, Networks: 4}}, nil
