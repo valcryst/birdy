@@ -372,41 +372,64 @@ type adaptiveSaveOutcome struct {
 	Revision int64
 }
 
-// saveAdaptivePeerChange checks one change against the files as they stand now and
-// stores it. The files are parsed again here, so the draft is authored against
-// exactly the config its base hash names. Nothing is written to disk or to the model.
+// staged is a save that has not happened: one peer change checked against the files,
+// with the draft source that would store it and the candidate the change set builds.
+// Reading the block out of such a candidate is what the live preview does instead of
+// storing it.
+type adaptiveStagedChange struct {
+	source    adaptiveConfig
+	drafts    configDraftEditor
+	changes   configmap.Draft
+	candidate adaptiveCandidate
+}
+
+// stagedPeerChange checks one change against the files as they stand now and builds
+// the candidate an apply would write. The files are parsed again here, so the draft is
+// authored against exactly the config its base hash names. Nothing is written to disk
+// or to the model; a refusal is an outcome, never an error.
 //
 // shown is the draft view token the submitting page rendered, checked under the same
 // lock that stores the save so a stale tab cannot overwrite a newer draft. nil skips
 // the check, for the federation PUT whose body carries no view of the draft.
-func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDraft, shown *string) (adaptiveSaveOutcome, error) {
+func (s *Server) stagedPeerChange(change configmap.PeerDraft, shown *string) (adaptiveStagedChange, adaptiveSaveOutcome, error) {
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
-		return adaptiveSaveOutcome{Err: err.Error()}, nil
+		return adaptiveStagedChange{}, adaptiveSaveOutcome{Err: err.Error()}, nil
 	}
 	if state := adaptiveAuthorship(source); state != authOwned {
-		return adaptiveSaveOutcome{Why: "The config files changed while this page was open (" + state.String() +
+		return adaptiveStagedChange{}, adaptiveSaveOutcome{Why: "The config files changed while this page was open (" + state.String() +
 			"); nothing was saved. Reload the page to work from the files as they stand."}, nil
 	}
 	drafts, err := s.adaptiveDraftSource()
 	if err != nil {
-		return adaptiveSaveOutcome{}, err
+		return adaptiveStagedChange{}, adaptiveSaveOutcome{}, err
 	}
 	changes, refusal, err := adaptivePeerChanges(drafts, source, change, shown)
 	if err != nil {
-		return adaptiveSaveOutcome{}, err
+		return adaptiveStagedChange{}, adaptiveSaveOutcome{}, err
 	}
 	if refusal != "" {
-		return adaptiveSaveOutcome{Why: refusal}, nil
+		return adaptiveStagedChange{}, adaptiveSaveOutcome{Why: refusal}, nil
 	}
-	blockers, err := s.adaptiveDraftBlockers(source, changes)
+	candidate, blockers, err := s.adaptiveEdits(source.parsed, changes)
 	if err != nil {
-		return adaptiveSaveOutcome{}, err
+		return adaptiveStagedChange{}, adaptiveSaveOutcome{}, err
 	}
 	if len(blockers) != 0 {
-		return adaptiveSaveOutcome{Blockers: blockers}, nil
+		return adaptiveStagedChange{}, adaptiveSaveOutcome{Blockers: blockers}, nil
 	}
-	saved, err := drafts.SaveDraft(changes, source.current.LogicalHash)
+	return adaptiveStagedChange{source: source, drafts: drafts, changes: changes, candidate: candidate}, adaptiveSaveOutcome{}, nil
+}
+
+// saveAdaptivePeerChange checks one change against the files as they stand now and
+// stores it. Nothing is written to disk or to the model: the draft is what an apply
+// under Changes turns into files.
+func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDraft, shown *string) (adaptiveSaveOutcome, error) {
+	staged, outcome, err := s.stagedPeerChange(change, shown)
+	if err != nil || outcome.Err != "" || outcome.Why != "" || len(outcome.Blockers) != 0 {
+		return outcome, err
+	}
+	saved, err := staged.drafts.SaveDraft(staged.changes, staged.source.current.LogicalHash)
 	if errors.Is(err, store.ErrConfigApplyPending) {
 		return adaptiveSaveOutcome{Why: "An apply is waiting for confirm or rollback; nothing was saved."}, nil
 	}
@@ -468,15 +491,6 @@ func adaptivePeerChanges(drafts configDraftEditor, source adaptiveConfig, change
 			" Apply it or roll it back first, then edit this peer.", nil
 	}
 	return mergePeerDraft(current.Changes, change), "", nil
-}
-
-// Nothing is written either way: the candidate is built in memory.
-func (s *Server) adaptiveDraftBlockers(source adaptiveConfig, changes configmap.Draft) ([]string, error) {
-	_, blockers, err := s.adaptiveEdits(source.parsed, changes)
-	if err != nil {
-		return nil, err
-	}
-	return blockers, nil
 }
 
 // adaptivePeerForm reads the files once and builds the page of one peer. A peer

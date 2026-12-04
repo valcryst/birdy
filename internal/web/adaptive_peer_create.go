@@ -107,14 +107,7 @@ func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request, 
 		render(w, s.log, "adaptive_peer_new.html", v)
 		return
 	}
-	v.Name = strings.TrimSpace(r.FormValue("name"))
-	v.Template = strings.TrimSpace(r.FormValue("template"))
-	v.Neighbor = strings.TrimSpace(r.FormValue("neighbor"))
-	v.RemoteAS = strings.TrimSpace(r.FormValue("remoteAS"))
-	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
-	v.Channels = adaptiveChannelsFromForm(r)
-	v.Filters = adaptiveNewPeerFilterInputs(r)
-	change, valid := adaptivePeerCreateFromForm(&v, r.FormValue("password"))
+	change, valid := adaptiveNewPeerChangeFromForm(&v, r)
 	if !valid {
 		render(w, s.log, "adaptive_peer_new.html", v)
 		return
@@ -133,6 +126,37 @@ func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request, 
 	s.flashRedirect(w, r, "/peers", fmt.Sprintf(
 		"Staged a new peer %s (draft revision %d). Review it under Changes and apply it there.",
 		change.Name, outcome.Revision), false)
+}
+
+// adaptiveNewPeerChangeFromForm reads the create form into the change a stage would
+// write, keeping the submitted values on the view. The save and the live preview both
+// come through here, so the pane cannot show a block other fields would stage.
+func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (configmap.PeerDraft, bool) {
+	v.Name = strings.TrimSpace(r.FormValue("name"))
+	v.Template = strings.TrimSpace(r.FormValue("template"))
+	v.Neighbor = strings.TrimSpace(r.FormValue("neighbor"))
+	v.RemoteAS = strings.TrimSpace(r.FormValue("remoteAS"))
+	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
+	v.Channels = adaptiveChannelsFromForm(r)
+	v.Filters = adaptiveNewPeerFilterInputs(r)
+	return adaptivePeerCreateFromForm(v, r.FormValue("password"))
+}
+
+// adaptiveNewPeerFirstFieldError names the refusal of the field the form asks first.
+// The pane shows one sentence, so the order here has to be the form's, not a map's.
+func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
+	fields := []string{"name", "template", "neighbor", "remoteAS", "multihop"}
+	for _, family := range adaptiveNewPeerFamilies {
+		for _, direction := range adaptiveFilterDirections {
+			fields = append(fields, family+"_"+direction)
+		}
+	}
+	for _, field := range fields {
+		if msg := v.Errs[field]; msg != "" {
+			return msg
+		}
+	}
+	return "The form is not complete."
 }
 
 // adaptivePeerCreateFromForm reads the create form into the change the updater gets.

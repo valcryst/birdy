@@ -10,9 +10,12 @@ import (
 
 // previewResp is the JSON a live preview endpoint returns: the generated BIRD
 // code, an error message if the form does not yet render, and any lint findings.
+// File names the config file the code would be written to, for the forms whose pane
+// has to show where their block goes.
 type previewResp struct {
 	Preview  string             `json:"preview"`
 	Err      string             `json:"err"`
+	File     string             `json:"file,omitempty"`
 	Warnings []birdconf.Warning `json:"warnings"`
 }
 

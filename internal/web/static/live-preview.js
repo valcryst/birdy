@@ -1,6 +1,10 @@
 // Live BIRD-code preview. A form with data-preview-url is POSTed (debounced) on
 // every edit, and the returned code, error and lint findings replace the
-// server-rendered pane — so you see the config a change produces before saving.
+// server-rendered pane, so you see the config a change produces before saving.
+// A response carrying a file names where that code goes, above the code itself.
+//
+// Only the answer to the newest request renders: an earlier one that arrives late is
+// dropped rather than shown and corrected a moment later.
 //
 // It degrades safely: the page already renders a correct preview server-side, so
 // if the fetch fails or JS is off, the last good preview simply stays put.
@@ -26,9 +30,12 @@
 	function renderCode(data) {
 		if (data.err) {
 			body.innerHTML = '<div class="card-body text-muted">' + esc(data.err) + "</div>";
-		} else {
-			body.innerHTML = '<pre class="code-block">' + esc(data.preview) + "</pre>";
+			return;
 		}
+		var file = data.file
+			? '<div class="card-body"><span class="file-path mono">' + esc(data.file) + "</span></div>"
+			: "";
+		body.innerHTML = file + '<pre class="code-block">' + esc(data.preview) + "</pre>";
 	}
 
 	function renderWarnings(warnings) {
@@ -51,11 +58,13 @@
 
 	var timer = null;
 	var inflight = null;
+	var asked = 0;
 
 	function run() {
 		if (inflight) inflight.abort();
 		var ctrl = new AbortController();
 		inflight = ctrl;
+		var ticket = ++asked;
 		fetch(url, {
 			method: "POST",
 			credentials: "same-origin",
@@ -65,12 +74,13 @@
 		})
 			.then(function (r) { return r.json(); })
 			.then(function (data) {
+				if (ticket !== asked) return;
 				inflight = null;
 				renderCode(data);
 				renderWarnings(data.warnings);
 			})
 			.catch(function (e) {
-				inflight = null;
+				if (ticket === asked) inflight = null;
 				if (e && e.name === "AbortError") return;
 				// Leave the last good preview in place on a transient error.
 			});

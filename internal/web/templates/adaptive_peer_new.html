@@ -49,7 +49,7 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/new">
+			<form method="post" action="/peers/new" data-preview-url="/peers/new/preview">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="split">
 				<div>
@@ -138,12 +138,12 @@
 
 				<div>
 					<div class="card sticky-preview">
-						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Staged change</span></div>
-						<div class="card-body">
-							<div class="hint">Staging writes nothing: the change waits in birdy until you apply it. No block is previewed here.</div>
-							<div class="hint"><a href="/changes">Changes</a> shows the candidate the draft would write, and how every file would change.</div>
-							<div class="hint">Applying checks the candidate with <span class="mono">bird -p</span> before it writes, then writes the changed files and asks BIRD to load the config. A safety timeout reverts it unless you confirm.</div>
-							<div class="hint">The block states only the name, neighbor, remote AS, password, multihop (only when you enter one) and channels entered here; it declares the rest from its template.</div>
+						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
+						<div data-preview-body>
+							<div class="card-body text-muted">Fill in the name, the template, the neighbor address and the remote AS: the block and the file it goes to appear here as you type.</div>
+						</div>
+						<div class="card-body preview-note">
+							The block this form would stage, in the file of the template it declares from. Staging writes only the draft: <a href="/changes">Changes</a> shows what it would write, and an apply there checks the candidate with <span class="mono">bird -p</span> before any file is touched. Passwords are masked here.
 						</div>
 					</div>
 				</div>
@@ -153,5 +153,6 @@
 	</div>
 </div>
 <script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
+<script src="/static/live-preview.js?v=dev-ui1"></script>
 </body>
 </html>
