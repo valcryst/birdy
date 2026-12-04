@@ -94,12 +94,7 @@ func adaptiveNewPeerMultihop(v *adaptivePeerNewView) *int64 {
 		v.Errs["multihop"] = multihopRangeProblem
 		return nil
 	}
-	var matches []configmap.BGPSession
-	for _, template := range v.templateSessions {
-		if template.Name == v.Template {
-			matches = append(matches, template)
-		}
-	}
+	matches := adaptiveNewPeerTemplates(v)
 	if len(matches) == 0 {
 		return nil
 	}
@@ -133,6 +128,18 @@ func adaptiveNewPeerMultihop(v *adaptivePeerNewView) *int64 {
 		v.Errs["multihop"] = problem
 	}
 	return value
+}
+
+// adaptiveNewPeerTemplates are the projected template blocks of the selected name;
+// more than one means the writer refuses the draft and no projection is picked here.
+func adaptiveNewPeerTemplates(v *adaptivePeerNewView) []configmap.BGPSession {
+	var matches []configmap.BGPSession
+	for _, template := range v.templateSessions {
+		if template.Name == v.Template {
+			matches = append(matches, template)
+		}
+	}
+	return matches
 }
 
 func isIncludeConstruct(construct configmap.UnsupportedConstruct) bool {

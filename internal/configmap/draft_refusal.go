@@ -66,6 +66,7 @@ const (
 	reasonUpdateEmpty         = "the draft changes no field"
 	reasonCreateNeedsNeighbor = "a new peer needs a neighbor address"
 	reasonCreateNeedsRemoteAS = "a new peer needs a remote AS number"
+	reasonEBGPPolicyMissing   = "BIRD 3 rejects an eBGP channel without an explicit policy, and the template states none: enter all, none or filter NAME"
 	reasonUpdateCreateField   = "an update cannot carry the template or file of a create"
 	reasonDeleteField         = "a delete carries no field values"
 	reasonValueAddress        = "the value is not a single IPv4 or IPv6 address"

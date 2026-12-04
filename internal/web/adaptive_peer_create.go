@@ -36,7 +36,9 @@ type adaptivePeerNewView struct {
 	Multihop string
 	// Channels are the address families the new block declares itself, in form order.
 	Channels []string
-	Errs     map[string]string
+	// Filters are the typed filter fields keyed family_direction, as the edit form names them.
+	Filters map[string]string
+	Errs    map[string]string
 	// Blockers are the updater's refusals, one literal each.
 	Blockers []string
 	Draft    *adaptiveDraftStatus
@@ -111,6 +113,7 @@ func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request, 
 	v.RemoteAS = strings.TrimSpace(r.FormValue("remoteAS"))
 	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
 	v.Channels = adaptiveChannelsFromForm(r)
+	v.Filters = adaptiveNewPeerFilterInputs(r)
 	change, valid := adaptivePeerCreateFromForm(&v, r.FormValue("password"))
 	if !valid {
 		render(w, s.log, "adaptive_peer_new.html", v)
@@ -147,9 +150,7 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	if password != "" {
 		change.Password = &password
 	}
-	for _, family := range v.Channels {
-		change.Channels = append(change.Channels, configmap.ChannelDraft{Family: family})
-	}
+	change.Channels = adaptiveNewPeerChannels(v)
 	return change, len(v.Errs) == 0
 }
 

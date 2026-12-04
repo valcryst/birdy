@@ -110,7 +110,19 @@
 								<label class="check"><input type="checkbox" name="channel" value="ipv4"{{if .HasChannel "ipv4"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ipv4</label>
 								<label class="check"><input type="checkbox" name="channel" value="ipv6"{{if .HasChannel "ipv6"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ipv6</label>
 							</div>
-							<div class="hint">A template supplies its channels; tick one to declare it in the new block.</div>
+							<div class="hint">A template supplies its channels; tick one to declare it in the new block. A value in a filter field below declares its channel as well.</div>
+							{{range .FilterRows}}
+							<div class="field-row">
+								{{range .}}
+								<div class="field">
+									<label for="{{.Input}}">{{.Label}}</label>
+									<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="all, none or filter NAME"{{if not $.CanSave}} disabled{{end}}>
+									{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+								{{end}}
+							</div>
+							{{end}}
+							<div class="hint">Optional. Empty, or the filter the template already applies, keeps the template's. Anything else is written as an override of the new block.</div>
 						</div>
 					</details>
 

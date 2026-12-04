@@ -38,7 +38,7 @@ func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
 
 func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	channel := channelEdit{peer: p, family: draft.Family, readLimit: p.builder.index.statementLimit(p.ref.node)}
-	if !channel.directionsWritable(draft) {
+	if !p.builder.directionsWritable(p.object, p.ref.node, draft.Family, draft) {
 		return
 	}
 	blocks := p.localChannels(draft.Family)
@@ -137,31 +137,35 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 // peer's template chain has to resolve, and the statement BIRD applies, the
 // channel's own or the template's, has to be a plain all, none or filter NAME.
 // An override written on a guess could contradict what the config says elsewhere.
-func (c *channelEdit) directionsWritable(draft ChannelDraft) bool {
+// A create passes the template's node, whose statement BIRD applies or merges with
+// the new one.
+func (u *draftBuilder) directionsWritable(object string, node *birdcfg.Node, family string, draft ChannelDraft) bool {
 	writable := true
 	if draft.Import != nil {
-		writable = c.directionWritable("import") && writable
+		writable = u.policyWritable(object, node, family, "import") && writable
 	}
 	if draft.Export != nil {
-		writable = c.directionWritable("export") && writable
+		writable = u.policyWritable(object, node, family, "export") && writable
 	}
 	return writable
 }
 
-func (c *channelEdit) directionWritable(direction string) bool {
-	builder := c.peer.builder
-	field := c.family + " " + direction
-	session, ok := builder.projectedSession(c.peer.ref.node)
+// policyWritable applies the one rule an edit and a create share: the policy BIRD
+// ends up with for a direction, read from the projection of the block that supplies
+// it, has to be a plain all, none or filter NAME.
+func (u *draftBuilder) policyWritable(object string, node *birdcfg.Node, family, direction string) bool {
+	field := family + " " + direction
+	session, ok := u.projectedSession(node)
 	if !ok {
-		builder.block(c.peer.object, field, reasonBlockNoBody, c.peer.ref.node.Span)
+		u.block(object, field, reasonBlockNoBody, node.Span)
 		return false
 	}
 	if session.InheritanceProblem != "" {
-		builder.block(c.peer.object, field, session.InheritanceProblem, session.Span)
+		u.block(object, field, session.InheritanceProblem, session.Span)
 		return false
 	}
-	if verdict := session.channelPolicy(c.family, direction); verdict.Issue != PolicyIssueNone {
-		builder.block(c.peer.object, field, verdict.Construct.Reason, verdict.Construct.Span)
+	if verdict := session.channelPolicy(family, direction); verdict.Issue != PolicyIssueNone {
+		u.block(object, field, verdict.Construct.Reason, verdict.Construct.Span)
 		return false
 	}
 	return true
