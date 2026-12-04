@@ -1,0 +1,55 @@
+package web
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestAdaptivePeerRemoteASSaveStagesOnlyAChangedNumber(t *testing.T) {
+	env := localPeerEnv(t)
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	if want := `id="remoteAS" name="remoteAS" class="mono" value="702" autocomplete="off">`; !strings.Contains(page, want) {
+		t.Errorf("the form should contain %q", want)
+	}
+
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.3"}, "remoteAS": {"0702"}})
+	assertNothingSaved(t, env, rec, "the unchanged remote AS")
+
+	rec = postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.3"}, "remoteAS": {"7020"}})
+	assertSeeOther(t, rec, "save")
+	draft := storedDraft(t, env)
+	change := onlyPeerChange(t, draft)
+	if change.RemoteAS == nil || *change.RemoteAS != 7020 || change.Neighbor != nil {
+		t.Errorf("change = %+v, want only remote AS 7020", change)
+	}
+	assertPeerFileUnchanged(t, env, adaptivePeerConf)
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", "neighbor 10.77.3.3 as 7020;")
+	if event := newestEvent(t, env); event.Message != "saved pending config draft revision 1: peer AS702_SR3_V4 remote as 7020" {
+		t.Errorf("audit message = %q, want the peer, revision and the staged AS", event.Message)
+	}
+}
+
+func TestAdaptivePeerRemoteASRefusesWhatItCannotRewrite(t *testing.T) {
+	rec := func(env *testEnv, remoteAS string) string {
+		return postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.3"}, "remoteAS": {remoteAS}}).Body.String()
+	}
+	for _, typed := range []string{"0", "4294967296", "AS702"} {
+		env := localPeerEnv(t)
+		if body := rec(env, typed); !strings.Contains(body, remoteASRangeProblem) {
+			t.Errorf("remote AS %q: the form should show %q", typed, remoteASRangeProblem)
+		}
+		assertNoPeerDraft(t, env, "the remote AS "+typed)
+	}
+
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), "define OWNAS = 702;\n"+strings.Replace(adaptivePeerConf, "as 702;", "as OWNAS;", 1))
+	adoptValidAdaptiveConfig(t, env)
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	if !strings.Contains(page, `name="remoteAS"`) || !strings.Contains(page, "The remote AS is one birdy cannot rewrite") {
+		t.Error("a symbolic remote AS should be shown as read-only with its reason")
+	}
+	rec(env, "65000")
+	assertNoPeerDraft(t, env, "a symbolic remote AS")
+}

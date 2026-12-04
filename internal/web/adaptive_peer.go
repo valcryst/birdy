@@ -165,6 +165,10 @@ type adaptivePeerFormView struct {
 	NeighborOrigin   string
 	NeighborEditable bool
 
+	RemoteAS         string
+	RemoteASOrigin   string
+	RemoteASEditable bool
+
 	SourceAddress         string
 	SourceAddressOrigin   string
 	SourceAddressEditable bool
@@ -298,7 +302,8 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 }
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
-	return change.Neighbor == nil && change.SourceAddress == nil && change.Multihop == nil && change.Password == nil && len(change.Channels) == 0
+	return change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
+		change.Multihop == nil && change.Password == nil && len(change.Channels) == 0
 }
 
 // adaptivePeerChangeFromForm reads the fields one edit may write into the change
@@ -319,6 +324,14 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 		if v.Errs["neighbor"] != "" {
 			return change, false
 		}
+	}
+	if v.RemoteASEditable {
+		remoteAS, problem := adaptiveRemoteASDraft(v.RemoteAS, r.FormValue("remoteAS"))
+		if problem != "" {
+			v.Errs["remoteAS"] = problem
+			return change, false
+		}
+		change.RemoteAS = remoteAS
 	}
 	if v.SourceAddressEditable {
 		address, problem := adaptiveSourceAddressDraft(v.SourceAddress, r.FormValue("sourceAddress"))
@@ -405,6 +418,9 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	message := fmt.Sprintf("saved pending config draft revision %d: peer %s", revision, change.Name)
 	if change.Neighbor != nil {
 		message += " neighbor " + *change.Neighbor
+	}
+	if change.RemoteAS != nil {
+		message += fmt.Sprintf(" remote as %d", *change.RemoteAS)
 	}
 	if change.SourceAddress != nil {
 		message += " source address " + *change.SourceAddress
@@ -495,6 +511,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.DraftView = status.ViewToken
 	active := adaptiveActivePeerDraft(staged, status, name)
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
+	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS, peer.Unsupported)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
 	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
 	if v.Why == "" {
@@ -502,6 +519,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	v.CanSave = v.Why == ""
 	v.NeighborEditable = v.CanSave && local
+	v.RemoteASEditable = v.CanSave && remoteAS
 	v.SourceAddressEditable = v.CanSave && sourceAddress
 	v.MultihopEditable = v.CanSave && multihop
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)

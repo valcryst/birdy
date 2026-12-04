@@ -64,6 +64,12 @@
 								{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
+								<label for="remoteAS">Remote AS</label>
+								<input type="text" inputmode="numeric" id="remoteAS" name="remoteAS" class="mono" value="{{.RemoteAS}}" autocomplete="off"{{if not .RemoteASEditable}} disabled{{end}}>
+								<div class="hint">{{.RemoteASOrigin}}</div>
+								{{with index .Errs "remoteAS"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field">
 								<label for="sourceAddress">Source address</label>
 								<input type="text" id="sourceAddress" name="sourceAddress" class="mono" value="{{.SourceAddress}}" autocomplete="off"{{if not .SourceAddressEditable}} disabled{{end}}>
 								<div class="hint">{{.SourceAddressOrigin}}</div>
