@@ -177,6 +177,7 @@ type adaptivePeerFormView struct {
 	MultihopOrigin   string
 	MultihopEditable bool
 	ChannelFilters   []adaptiveChannelFilterField
+	ChannelLimits    []adaptiveChannelLimitField
 	ChannelOptions   []adaptiveChannelOptions
 	DraftView        string
 	// PasswordOrigin says where the block's password comes from. Its value never
@@ -354,6 +355,9 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 	if !valid {
 		return change, false
 	}
+	if channels, valid = adaptiveChannelLimitChanges(r, v, channels); !valid {
+		return change, false
+	}
 	change.Channels = channels
 	if password := r.FormValue("password"); password != "" {
 		change.Password = &password
@@ -525,6 +529,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.SourceAddressEditable = v.CanSave && sourceAddress
 	v.MultihopEditable = v.CanSave && multihop
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
+	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
 

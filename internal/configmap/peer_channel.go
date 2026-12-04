@@ -41,6 +41,9 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	if !p.builder.directionsWritable(p.object, p.ref.node, draft.Family, draft) {
 		return
 	}
+	if draft.ImportLimit != nil && !p.builder.limitWritable(p.object, p.ref.node, draft.Family) {
+		return
+	}
 	blocks := p.localChannels(draft.Family)
 	if len(blocks) > 1 {
 		p.builder.block(p.object, "channel "+draft.Family, reasonDuplicateOption, blocks[1].node.Span)
@@ -166,6 +169,21 @@ func (u *draftBuilder) policyWritable(object string, node *birdcfg.Node, family,
 	}
 	if verdict := session.channelPolicy(family, direction); verdict.Issue != PolicyIssueNone {
 		u.block(object, field, verdict.Construct.Reason, verdict.Construct.Span)
+		return false
+	}
+	return true
+}
+
+// limitWritable refuses an import limit write over a limit birdy can see and would
+// have to shorten, see BGPSession.ImportLimitProblem.
+func (u *draftBuilder) limitWritable(object string, node *birdcfg.Node, family string) bool {
+	session, ok := u.projectedSession(node)
+	if !ok {
+		u.block(object, family+" import limit", reasonBlockNoBody, node.Span)
+		return false
+	}
+	if reason, span := session.ImportLimitProblem(family); reason != "" {
+		u.block(object, family+" import limit", reason, span)
 		return false
 	}
 	return true

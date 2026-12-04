@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -127,17 +128,24 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 }
 
 func addChannelFilterDraft(changes []configmap.ChannelDraft, field adaptiveChannelFilterField, ref *configmap.ChannelFilterRef) []configmap.ChannelDraft {
-	at := slices.IndexFunc(changes, func(draft configmap.ChannelDraft) bool { return draft.Family == field.Family })
-	if at < 0 {
-		changes = append(changes, configmap.ChannelDraft{Family: field.Family})
-		at = len(changes) - 1
-	}
+	changes, draft := channelDraftFor(changes, field.Family)
 	if field.Direction == "import" {
-		changes[at].Import = ref
+		draft.Import = ref
 	} else {
-		changes[at].Export = ref
+		draft.Export = ref
 	}
 	return changes
+}
+
+// channelDraftFor returns the draft of one family, appended when changes has none.
+// The pointer is valid until the next append to changes.
+func channelDraftFor(changes []configmap.ChannelDraft, family string) ([]configmap.ChannelDraft, *configmap.ChannelDraft) {
+	at := slices.IndexFunc(changes, func(draft configmap.ChannelDraft) bool { return draft.Family == family })
+	if at < 0 {
+		changes = append(changes, configmap.ChannelDraft{Family: family})
+		at = len(changes) - 1
+	}
+	return changes, &changes[at]
 }
 
 // Filter names are not secrets, so the audit row says which option was staged.
@@ -151,6 +159,9 @@ func adaptiveChannelAudit(drafts []configmap.ChannelDraft) string {
 			if option.ref != nil {
 				message += " " + draft.Family + " " + option.direction + " " + option.ref.CanonicalText()
 			}
+		}
+		if draft.ImportLimit != nil {
+			message += fmt.Sprintf(" %s import limit %d", draft.Family, *draft.ImportLimit)
 		}
 	}
 	return message

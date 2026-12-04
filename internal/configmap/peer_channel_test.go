@@ -296,3 +296,30 @@ func TestChannelFilterRef_CanonicalTextSpellsTheOptionForm(t *testing.T) {
 		}
 	}
 }
+
+func TestApplyDraftPeerChannel_RefusesAnImportLimitItWouldShorten(t *testing.T) {
+	const limitFormReason = "birdy reads only a plain number as an import limit; an action, off or a symbol stays as written"
+	files := birdConf(`template bgp T {
+  ipv4 { import limit 100 action restart; };
+}
+
+protocol bgp INHERITED from T {
+  neighbor 10.0.0.2 as 65001;
+}
+
+protocol bgp OFF {
+  neighbor 10.0.0.3 as 65001;
+  ipv4 { import limit off; };
+}
+
+protocol bgp TWICE {
+  neighbor 10.0.0.4 as 65001;
+  ipv4 { import limit 5; import limit 6; };
+}
+`)
+	runRefusalCases(t, []refusalCase{
+		{name: "an action inherited from the template", files: files, draft: importLimit("INHERITED"), reason: limitFormReason},
+		{name: "off in the channel", files: files, draft: importLimit("OFF"), reason: limitFormReason},
+		{name: "the limit set twice", files: files, draft: importLimit("TWICE"), reason: duplicateReason},
+	})
+}

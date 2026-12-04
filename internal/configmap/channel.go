@@ -56,6 +56,9 @@ func projectImport(src string, node *birdcfg.Node, channel *Channel) {
 	args := statementWords(node)[1:]
 	switch {
 	case len(args) >= 2 && args[0] == "limit":
+		if channel.ImportLimit.Origin != 0 {
+			channel.ImportLimit.Origin, channel.ImportLimit.Reason = OriginUnsupported, reasonDuplicateOption
+		}
 		takeValue(&channel.ImportLimit, importLimitValue(src, node), &channel.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
 	case len(args) >= 2 && args[0] == "keep" && args[1] == "filtered":
 		channel.Unsupported = append(channel.Unsupported, unsupportedOption(src, node, reasonKeepFiltered))
