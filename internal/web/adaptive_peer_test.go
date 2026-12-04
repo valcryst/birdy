@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -484,5 +485,93 @@ func TestNativePeersPageKeepsTheModelTable(t *testing.T) {
 	}
 	if strings.Contains(page, "Peers in your config files") {
 		t.Error("native mode rendered the adaptive table")
+	}
+}
+
+func TestMergePeerChangeKeepsChannelOptionsTheNewUpdateLeavesUnset(t *testing.T) {
+	limit := int64(500)
+	staged := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{
+		{Family: "ipv4", Export: &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out"}, ImportLimit: &limit},
+		{Family: "ipv6", Export: &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v6_out"}},
+	}}
+	change := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{
+		{Family: "ipv4", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_in"}},
+	}}
+	want := []configmap.ChannelDraft{
+		{
+			Family:      "ipv4",
+			Import:      &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_in"},
+			Export:      &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out"},
+			ImportLimit: &limit,
+		},
+		staged.Channels[1],
+	}
+
+	got := mergePeerChange(staged, change).Channels
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("channels = %+v, want %+v", got, want)
+	}
+}
+
+func TestMergePeerChangeLetsAnExplicitChannelChangeWinIncludingFilterNone(t *testing.T) {
+	oldLimit, newLimit := int64(500), int64(100)
+	staged := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{{
+		Family:      "ipv4",
+		Import:      &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_in"},
+		Export:      &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out"},
+		ImportLimit: &oldLimit,
+	}}}
+	change := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{{
+		Family:      "ipv4",
+		Import:      &configmap.ChannelFilterRef{Mode: configmap.FilterNone},
+		Export:      &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out_new"},
+		ImportLimit: &newLimit,
+	}}}
+
+	got := mergePeerChange(staged, change).Channels
+
+	if !reflect.DeepEqual(got, change.Channels) {
+		t.Errorf("channels = %+v, want the explicit change %+v", got, change.Channels)
+	}
+}
+
+func TestMergePeerChangeAppendsAChannelFamilyTheDraftDoesNotHold(t *testing.T) {
+	staged := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{
+		{Family: "ipv4", Export: &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out"}},
+	}}
+	change := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{
+		{Family: "ipv6", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}},
+	}}
+	want := []configmap.ChannelDraft{staged.Channels[0], change.Channels[0]}
+
+	got := mergePeerChange(staged, change).Channels
+
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("channels = %+v, want the staged ipv4 followed by the new ipv6 %+v", got, want)
+	}
+}
+
+func TestMergePeerChangeLeavesTheStagedDraftUntouched(t *testing.T) {
+	limit := int64(500)
+	staged := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{{
+		Family:      "ipv4",
+		Export:      &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out"},
+		ImportLimit: &limit,
+	}}}
+	change := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{
+		{Family: "ipv4", Import: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}},
+		{Family: "ipv6", Export: &configmap.ChannelFilterRef{Mode: configmap.FilterNone}},
+	}}
+	stagedBefore := configmap.PeerDraft{Name: "AS702", Kind: configmap.ChangeUpdate, Channels: []configmap.ChannelDraft{{
+		Family:      "ipv4",
+		Export:      &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: "v4_out"},
+		ImportLimit: new(int64(500)),
+	}}}
+
+	mergePeerChange(staged, change)
+
+	if !reflect.DeepEqual(staged, stagedBefore) {
+		t.Errorf("staged = %+v, want it unchanged %+v", staged, stagedBefore)
 	}
 }

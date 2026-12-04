@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/floreabogdan/birdy/internal/configdraft"
@@ -531,8 +532,23 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 	merged.BFD = keepStagedValue(staged.BFD, change.BFD)
 	merged.RRClient = keepStagedValue(staged.RRClient, change.RRClient)
 	merged.TTLSecurity = keepStagedValue(staged.TTLSecurity, change.TTLSecurity)
-	if len(change.Channels) == 0 {
-		merged.Channels = staged.Channels
+	merged.Channels = mergeChannelDrafts(staged.Channels, change.Channels)
+	return merged
+}
+
+// mergeChannelDrafts joins by family and then per option, because a channel draft
+// states only the options it changes and replacing the list would drop the rest.
+func mergeChannelDrafts(staged, change []configmap.ChannelDraft) []configmap.ChannelDraft {
+	merged := append([]configmap.ChannelDraft(nil), staged...)
+	for _, draft := range change {
+		at := slices.IndexFunc(merged, func(held configmap.ChannelDraft) bool { return held.Family == draft.Family })
+		if at < 0 {
+			merged = append(merged, draft)
+			continue
+		}
+		merged[at].Import = keepStagedValue(merged[at].Import, draft.Import)
+		merged[at].Export = keepStagedValue(merged[at].Export, draft.Export)
+		merged[at].ImportLimit = keepStagedValue(merged[at].ImportLimit, draft.ImportLimit)
 	}
 	return merged
 }
