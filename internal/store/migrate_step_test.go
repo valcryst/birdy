@@ -6,10 +6,8 @@ import (
 	"testing"
 )
 
-// Migrations must add columns to existing tables and keep the data. Build a
-// pre-v22 database by hand — an events table without the `actor` column, stamped
-// at user_version 21 — then open it through the store and confirm the migration
-// adds the column, preserves the old row, and advances user_version.
+// Migrations add columns to existing tables without losing rows: a hand-built
+// v21 database must gain events.actor through Open and keep its old event.
 func TestMigrateAddsColumnFromOlderVersion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "old.db")
 
@@ -30,14 +28,12 @@ func TestMigrateAddsColumnFromOlderVersion(t *testing.T) {
 	}
 	raw.Close()
 
-	// Opening runs the migrations forward from 21.
 	st, err := Open(path)
 	if err != nil {
 		t.Fatalf("open/migrate: %v", err)
 	}
 	defer st.Close()
 
-	// v22 added events.actor; the pre-existing row survives with an empty actor.
 	events, err := st.ListEvents(10, 0)
 	if err != nil {
 		t.Fatalf("list events after migrate (column missing?): %v", err)
@@ -55,13 +51,9 @@ func TestMigrateAddsColumnFromOlderVersion(t *testing.T) {
 	}
 }
 
-// The instances/update-tracking columns and tables (v31–v34) are all created by
-// schema.go's unconditional CREATE TABLE IF NOT EXISTS, so a test that opens the
-// full schema never exercises the migration steps. Build a genuinely pre-v31
-// database — settings and instances stripped back to their pre-instances shape,
-// instance_tokens absent, stamped at v30 — and confirm opening it converges: the
-// new settings columns, the instances metadata columns (v33 ALTERs), and the
-// instance_tokens table (v34) all appear and work.
+// schema.go's unconditional CREATE TABLE IF NOT EXISTS hides the v31-v34 steps
+// from a test that opens the full schema, so this one peels settings, instances
+// and instance_tokens back to a v30 shape and checks Open converges.
 func TestMigrateInstancesFeatureFromV30(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "v30.db")
 	st, err := Open(path)
@@ -71,8 +63,6 @@ func TestMigrateInstancesFeatureFromV30(t *testing.T) {
 	if err := st.SaveSettings(Settings{RouterID: "192.0.2.1"}); err != nil {
 		t.Fatal(err)
 	}
-	// Peel the schema back to what a v30 database looked like, before the
-	// instances/update-tracking work landed.
 	if _, err := st.db.Exec(`
 		ALTER TABLE settings DROP COLUMN update_channel;
 		ALTER TABLE settings DROP COLUMN instance_api_token_hash;
@@ -106,11 +96,9 @@ func TestMigrateInstancesFeatureFromV30(t *testing.T) {
 	if version != schemaVersion {
 		t.Fatalf("user_version = %d after migrate, want %d", version, schemaVersion)
 	}
-	// v31 settings.update_channel: the column is present and writable.
 	if err := st.SaveUpdateChannel("development"); err != nil {
 		t.Fatalf("update_channel column missing after migrate: %v", err)
 	}
-	// v33 instances metadata columns: an instance round-trips with its metadata.
 	if _, err := st.CreateInstanceWithMetadata("edge", "https://198.51.100.7", "0123456789abcdef0123456789abcdef", "eu", "core, transit"); err != nil {
 		t.Fatalf("instances metadata columns missing after migrate: %v", err)
 	}
@@ -121,7 +109,6 @@ func TestMigrateInstancesFeatureFromV30(t *testing.T) {
 	if len(got) != 1 || got[0].GroupName != "eu" || got[0].Tags != "core, transit" {
 		t.Fatalf("instance metadata did not survive migrate: %+v", got)
 	}
-	// v34 instance_tokens: the table exists and a scoped token verifies.
 	raw := "feedfacefeedfacefeedfacefeedface"
 	if _, err := st.CreateInstanceToken("observer", HashInstanceAPIToken(raw), "dashboard timeline", ""); err != nil {
 		t.Fatalf("instance_tokens table missing after migrate: %v", err)
@@ -201,5 +188,58 @@ func TestMigrateKernelBGPExportEnabledForExistingRouter(t *testing.T) {
 	}
 	if !got.KernelExportBGPV4 || !got.KernelExportBGPV6 {
 		t.Fatal("kernel BGP export must be enabled for existing routers after migration")
+	}
+}
+
+// A pre-mode database migrates to native with no baseline: an adaptive default
+// would let a history reapply cross the mode boundary.
+func TestMigrateConfigModeDefaultsToNative(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "v42.db")
+	st, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveSettings(Settings{RouterID: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.CreateConfigVersion(ConfigVersion{
+		SHA256: "rendered-hash", Size: 9, ConfigText: "# rendered", Status: ConfigConfirmed,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.db.Exec(`
+		ALTER TABLE settings DROP COLUMN config_mode;
+		ALTER TABLE settings DROP COLUMN config_baseline;
+		ALTER TABLE config_versions DROP COLUMN mode;
+		ALTER TABLE config_versions DROP COLUMN file_format;
+		ALTER TABLE config_versions DROP COLUMN target_version;
+		PRAGMA user_version = 42;
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err = Open(path)
+	if err != nil {
+		t.Fatalf("open/migrate v42 database: %v", err)
+	}
+	defer st.Close()
+
+	settings, ok, err := st.GetSettings()
+	if err != nil || !ok {
+		t.Fatalf("get settings after migrate: ok=%v err=%v", ok, err)
+	}
+	if settings.ConfigMode != ConfigModeNative || !settings.ConfigBaseline.Empty() {
+		t.Fatalf("migrated settings: mode=%q baseline=%+v, want native and none", settings.ConfigMode, settings.ConfigBaseline)
+	}
+	version, err := st.GetConfigVersion(id)
+	if err != nil {
+		t.Fatalf("get config version after migrate: %v", err)
+	}
+	if version.Mode != ConfigModeNative || version.FileFormat != ConfigFileFormatRendered || version.SHA256 != "rendered-hash" {
+		t.Fatalf("migrated version = %+v, want native/rendered with its hash kept", version)
 	}
 }

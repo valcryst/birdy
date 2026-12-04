@@ -130,3 +130,26 @@ func TestSettingsKernelNetlinkRxBufferRoundTrip(t *testing.T) {
 		t.Errorf("KernelNetlinkRxBufferMB = %d after a round trip, want 32", got.KernelNetlinkRxBufferMB)
 	}
 }
+
+// The identity form writes a whole Settings value; it must not be able to flip
+// the mode or drop the baseline, which belong to the mode path alone.
+func TestSaveSettingsKeepsConfigModeAndBaseline(t *testing.T) {
+	s := openTest(t)
+	adopted := testConfigBaseline()
+	if err := s.AdoptConfigBaseline(adopted); err != nil {
+		t.Fatalf("adopt: %v", err)
+	}
+	if err := s.SaveSettings(Settings{RouterID: "192.0.2.1", RouterLabel: "edge"}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := s.GetSettings()
+	if err != nil || !ok {
+		t.Fatalf("get settings: ok=%v err=%v", ok, err)
+	}
+	if got.ConfigMode != ConfigModeAdaptive || got.ConfigBaseline.LogicalHash != adopted.LogicalHash {
+		t.Errorf("SaveSettings changed the mode path: mode=%q hash=%q", got.ConfigMode, got.ConfigBaseline.LogicalHash)
+	}
+	if got.RouterID != "192.0.2.1" || got.RouterLabel != "edge" {
+		t.Errorf("SaveSettings did not write its own fields: %+v", got)
+	}
+}

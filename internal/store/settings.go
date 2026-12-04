@@ -13,8 +13,8 @@ import (
 )
 
 // Settings is the single-row router identity and global configuration: local
-// ASN, router ID, the BIRD socket path, the applied-config hash and the raw
-// escape-hatch block.
+// ASN, router ID, the BIRD socket path, the applied-config hash, the raw
+// escape-hatch block, and the config mode with its adaptive file baseline.
 type Settings struct {
 	RouterLabel string
 	LocalASN    sql.NullInt64
@@ -53,18 +53,28 @@ type Settings struct {
 	InstanceAPITokenRevoked   bool
 
 	// RawConfig is appended verbatim to the end of the generated bird.conf.
-	// The escape hatch for everything birdy does not model — extra tables, other
+	// The escape hatch for everything birdy does not model: extra tables, other
 	// protocols, graceful restart tuning. Not BGP sessions' BFD timers: those are
 	// per peer, and the generated bfd1 would shadow a BFD protocol added here. birdy does not parse it; `bird -p` is the only
 	// thing standing between it and a broken router.
 	RawConfig string
 
 	// AppliedConfigHash is the sha256 of the bytes birdy last wrote to bird.conf.
-	// Empty means birdy has never written it — the authorship guard's cue that
+	// Empty means birdy has never written it: the authorship guard's cue that
 	// the router must be adopted before birdy may overwrite what is there.
 	AppliedConfigHash string
 
-	// AccessWhitelist is the IPs/CIDRs allowed to reach birdy at all — an
+	// ConfigMode decides which side owns the config: birdy's renderer or the
+	// operator's hand-written files. GetSettings always returns a parsed value,
+	// never the empty column a pre-mode install carries. Only AdoptConfigBaseline
+	// and SwitchToNativeConfigMode write it; SaveSettings never does.
+	ConfigMode string
+
+	// ConfigBaseline is the file state adaptive mode compares against, empty in
+	// native mode where the renderer owns the config.
+	ConfigBaseline ConfigBaseline
+
+	// AccessWhitelist is the IPs/CIDRs allowed to reach birdy at all: an
 	// application-level firewall. One per line or comma-separated. Loopback is
 	// always allowed and an empty list (or a 0.0.0.0/0 entry) means no
 	// restriction, so it defaults open and cannot lock out an SSH tunnel.
@@ -136,7 +146,8 @@ func (st *Settings) ValidateKernelNetlinkRxBuffer() string {
 }
 
 // GetSettings returns the single settings row, or (Settings{}, false, nil) if
-// birdy hasn't been initialized yet.
+// birdy hasn't been initialized yet. The config mode always comes back parsed,
+// native when the column is empty.
 func (s *Store) GetSettings() (Settings, bool, error) {
 	var st Settings
 	row := s.db.QueryRow(`
@@ -145,24 +156,37 @@ func (s *Store) GetSettings() (Settings, bool, error) {
 		       kernel_export_bgp_v4, kernel_export_bgp_v6, kernel_netlink_rx_buffer_mb,
 		       update_channel, instance_api_token_hash, instance_api_token_expires_at,
 		       instance_api_token_revoked, raw_config, applied_config_hash, access_whitelist,
-		       allowed_hosts
+		       allowed_hosts, config_mode, config_baseline
 		FROM settings WHERE id = 1`)
+	var mode, baseline string
 	err := row.Scan(&st.RouterLabel, &st.LocalASN, &st.RouterID, &st.BirdSocketPath,
 		&st.ListenAddr, &st.WebhookURL, &st.RRClusterID, &st.KernelPrefSrcV4, &st.KernelPrefSrcV6,
 		&st.KernelExportBGPV4, &st.KernelExportBGPV6, &st.KernelNetlinkRxBufferMB, &st.UpdateChannel, &st.InstanceAPITokenHash,
 		&st.InstanceAPITokenExpiresAt, &st.InstanceAPITokenRevoked,
 		&st.RawConfig, &st.AppliedConfigHash,
-		&st.AccessWhitelist, &st.AllowedHosts)
+		&st.AccessWhitelist, &st.AllowedHosts, &mode, &baseline)
 	if err == sql.ErrNoRows {
 		return Settings{}, false, nil
 	}
 	if err != nil {
 		return Settings{}, false, fmt.Errorf("store: get settings: %w", err)
 	}
+	// A corrupt mode or baseline fails the read instead of falling back to a
+	// default: guessing native would let the next apply overwrite the files an
+	// adaptive install owns.
+	if st.ConfigMode, err = ParseConfigMode(mode); err != nil {
+		return Settings{}, false, fmt.Errorf("store: get settings: %w", err)
+	}
+	if st.ConfigBaseline, err = decodeConfigBaseline(baseline); err != nil {
+		return Settings{}, false, fmt.Errorf("store: get settings: %w", err)
+	}
 	return st, true, nil
 }
 
-// SaveSettings upserts the single settings row.
+// SaveSettings upserts the single settings row. It deliberately leaves the
+// config mode and the adaptive baseline alone: those have their own write path,
+// so no settings form can flip which writer owns the config or drop the digests
+// an apply compares the files against.
 func (s *Store) SaveSettings(st Settings) error {
 	ts := now()
 	_, err := s.db.Exec(`

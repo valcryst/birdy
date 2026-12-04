@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -37,6 +38,9 @@ func TestSettingsRoundTrip(t *testing.T) {
 		// a fresh row carries its column default.
 		AccessWhitelist: "0.0.0.0/0",
 		UpdateChannel:   "stable",
+		// The mode column defaults to native and SaveSettings never writes it, so
+		// this is what the stored row carries, not what the form supplied.
+		ConfigMode: ConfigModeNative,
 	}
 	if err := s.SaveSettings(want); err != nil {
 		t.Fatal(err)
@@ -48,7 +52,9 @@ func TestSettingsRoundTrip(t *testing.T) {
 	if !ok {
 		t.Fatal("expected settings row after save")
 	}
-	if got != want {
+	// ConfigBaseline holds a slice, so the whole-row comparison uses DeepEqual
+	// rather than ==.
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
 
@@ -97,7 +103,6 @@ func TestUsersAndSessions(t *testing.T) {
 		t.Fatalf("password not updated: %+v", u)
 	}
 
-	// sessions
 	if err := s.CreateSession("tok1", id, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}

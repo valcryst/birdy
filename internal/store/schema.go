@@ -15,6 +15,12 @@ CREATE TABLE IF NOT EXISTS settings (
 	instance_api_token_hash TEXT NOT NULL DEFAULT '',
 	instance_api_token_expires_at TEXT NOT NULL DEFAULT '',
 	instance_api_token_revoked INTEGER NOT NULL DEFAULT 0,
+	-- native | adaptive: birdy renders the whole config, or edits the operator's
+	-- own files in place.
+	config_mode      TEXT NOT NULL DEFAULT 'native',
+	-- JSON (a store.ConfigBaseline): root, entry file, ordered file digests and the
+	-- logical hash adaptive compares the files on disk against. Empty = none.
+	config_baseline  TEXT NOT NULL DEFAULT '',
 	created_at       TEXT NOT NULL,
 	updated_at       TEXT NOT NULL
 );
@@ -134,8 +140,8 @@ CREATE TABLE IF NOT EXISTS peers (
 	updated_at           TEXT NOT NULL
 );
 
--- A peer template is a peer without an identity: the shape a session has —
--- role, policy chains, limits, transport safeguards, export transforms —
+-- A peer template is a peer without an identity: the shape a session has
+-- (role, policy chains, limits, transport safeguards, export transforms),
 -- captured once and linked from many peers (a "peer group"). Linked peers
 -- carry a full copy of the governed columns, and saving a template rewrites
 -- every linked peer in the same transaction, so the renderer, the linter and
@@ -392,7 +398,14 @@ CREATE TABLE IF NOT EXISTS config_versions (
 	-- The exact multi-file layout this apply wrote, as JSON (a render.FileSet), so
 	-- confirm and re-apply can rewrite the whole set. Empty for older single-file
 	-- versions, which fall back to writing config_text to bird.conf.
-	config_files     TEXT NOT NULL DEFAULT ''
+	config_files     TEXT NOT NULL DEFAULT '',
+	-- native | adaptive. Pre-mode rows are native.
+	mode             TEXT NOT NULL DEFAULT 'native',
+	-- rendered | source: birdy's own file set, or the operator's files edited in
+	-- place. Pre-mode rows are rendered.
+	file_format      TEXT NOT NULL DEFAULT 'rendered',
+	-- BIRD release line the written config was checked against, e.g. 3.3.x.
+	target_version   TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_cv_status ON config_versions(status);
 
@@ -418,5 +431,26 @@ CREATE TABLE IF NOT EXISTS alert_destinations (
 	events        TEXT NOT NULL DEFAULT '',
 	created_at    TEXT NOT NULL,
 	updated_at    TEXT NOT NULL
+);
+
+-- One config draft per instance: the typed changes an adaptive install would
+-- write into its own files. The row outlives a restart and pins the draft to the
+-- config it was written against, so an apply or a confirm only acts on the
+-- revision the operator was shown. draft_json is owned by internal/configdraft;
+-- the columns here guard its lifecycle and are never decoded by the store.
+CREATE TABLE IF NOT EXISTS config_drafts (
+	instance    TEXT PRIMARY KEY,
+	-- One past the instance's previous draft; a page shows a revision and acts on
+	-- exactly that one.
+	revision    INTEGER NOT NULL,
+	-- Logical hash of the config files the draft was authored against.
+	base_hash   TEXT NOT NULL,
+	-- pending | applied. Applied keeps the hash an apply wrote, until confirm or
+	-- rollback resolves the draft.
+	state       TEXT NOT NULL DEFAULT 'pending',
+	target_hash TEXT NOT NULL DEFAULT '',
+	draft_json  TEXT NOT NULL,
+	created_at  TEXT NOT NULL,
+	updated_at  TEXT NOT NULL
 );
 `
