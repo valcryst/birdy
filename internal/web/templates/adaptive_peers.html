@@ -1,0 +1,90 @@
+{{define "adaptive-peers"}}
+<div class="card">
+	<div class="card-header">
+		<h1 class="card-title">{{template "icon-peers"}}Peers in your config files {{template "help-button" "adaptive-peers-help"}}</h1>
+		<div class="card-header-actions">
+			{{if .CanEdit}}<a class="btn btn-success" href="/peers/new" title="Stage a new protocol bgp block as a pending draft">{{template "icon-plus"}}Add peer</a>{{end}}
+			<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
+		</div>
+	</div>
+	<div popover id="adaptive-peers-help" class="section-help" aria-label="Peers in your config files">
+		{{template "help-close" "adaptive-peers-help"}}
+		<div>
+			These are the <span class="mono">protocol bgp</span> blocks your own config files declare.
+			A statement is marked <span class="badge">local</span> where the peer block writes it, and
+			<span class="badge">from NAME</span> where a template supplies it.
+			Saving a peer change stores a <strong>pending edit</strong>; the files and BIRD see nothing
+			until you apply it under <a href="/changes">Changes</a>.
+		</div>
+	</div>
+
+	{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
+
+	{{if and (not .Err) (ne .Ownership "owned")}}
+	<div class="card-body">
+		<span class="badge badge-warning">{{.Ownership}}</span>
+		These files are not the ones birdy adopted, so birdy will not rewrite them.
+		Peer editing stays read-only until the files are adopted again.
+	</div>
+	{{end}}
+
+	{{with .Draft}}
+	<div class="card-body">
+		<span class="badge badge-info">draft revision {{.Revision}}</span>
+		{{if .Pending}}An apply still has to write this draft.
+		{{if .Stale}}<span class="badge badge-warning">written against other files</span> An apply refuses it until the files are back to the state the draft describes.{{end}}
+		{{else}}This draft was applied and waits for a confirm or a rollback under <a href="/changes">Changes</a>.{{end}}
+	</div>
+	{{end}}
+	{{if .DraftErr}}<div class="card-body error-text">{{.DraftErr}}</div>{{end}}
+
+	{{if not .Err}}
+	<div class="table-scroll">
+	<table>
+		<thead><tr>
+			<th>Peer</th><th>Statements</th><th>Channels</th><th>Not in birdy's model</th><th class="num">Actions</th>
+		</tr></thead>
+		<tbody data-search-target>
+			{{range .Peers}}
+			<tr>
+				<td class="mono">
+					{{.Name}}
+					{{if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this peer">pending edit</span></div>{{end}}
+					{{if .Template}}<div><span class="chip mono" title="The peer declares from this template">from {{.Template}}</span></div>{{end}}
+					<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>
+				</td>
+				<td>
+					{{range .Fields}}
+					<div style="margin-bottom:6px">
+						<span class="text-muted">{{.Label}}</span>
+						<span class="mono">{{.Value}}</span>
+						<span class="badge">{{.Origin}}</span>
+						{{if .Reason}}<div class="text-muted" style="font-size:0.72rem">{{.Reason}}</div>{{end}}
+						{{if .Where}}<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>{{end}}
+					</div>
+					{{else}}<span class="text-muted">no modeled statement</span>{{end}}
+				</td>
+				<td>{{range .Channels}}<span class="chip chip-primary">{{.}}</span> {{else}}<span class="text-muted">none</span>{{end}}</td>
+				<td>
+					{{range .Unsupported}}
+					<div style="margin-bottom:6px">
+						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
+						<div class="text-muted" style="font-size:0.72rem">{{.Reason}} ({{.Origin}})</div>
+						<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>
+					</div>
+					{{else}}<span class="text-muted">none</span>{{end}}
+				</td>
+				<td class="row-actions">
+					{{if $.CanEdit}}<a class="icon-action a-primary" href="/peers/{{.Name}}/edit" title="Change the session options of {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+					{{else}}<span class="badge">read-only</span>{{end}}
+				</td>
+			</tr>
+			{{else}}
+			<tr><td colspan="5" class="empty">No <span class="mono">protocol bgp</span> block is declared in the config files birdy reads.</td></tr>
+			{{end}}
+		</tbody>
+	</table>
+	</div>
+	{{end}}
+</div>
+{{end}}

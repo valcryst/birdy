@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - new adaptive peer</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">Adaptive peer</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current">New peer</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>New peer</h1>
+					<div class="page-sub">
+						Saving stages a <span class="mono">protocol bgp</span> block; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
+						The block goes to the file of the template it declares from.
+					</div>
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+			{{with .Draft}}
+			<div class="card">
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}A pending draft exists; the new block is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
+				</div>
+			</div>
+			{{end}}
+
+			<form method="post" action="/peers/new">
+			<div class="card">
+				<div class="card-header"><span class="card-title">Session</span></div>
+				<div class="card-body">
+					<div class="field">
+						<label for="name">Name</label>
+						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						<div class="hint">The symbol the block declares, for example <span class="mono">AS64500_SR3_V4</span>.</div>
+						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="template">Template</label>
+						<select id="template" name="template" required{{if not .CanSave}} disabled{{end}}>
+							{{$selected := .Template}}
+							{{range .Templates}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
+						</select>
+						<div class="hint">Required. The block declares from this template (<span class="mono">from NAME</span>), which also picks the file it is written to. BIRD 3 rejects a <span class="mono">protocol bgp</span> block without a <span class="mono">local as</span>, and only the template supplies that here.</div>
+						{{with index .Errs "template"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="neighbor">Neighbor address</label>
+						<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="remoteAS">Remote AS</label>
+						<input type="text" id="remoteAS" name="remoteAS" class="mono" value="{{.RemoteAS}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						{{with index .Errs "remoteAS"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="password">Password</label>
+						<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
+						<div class="hint">Optional. Leave it empty to start without one; the value is never sent back to the browser.</div>
+					</div>
+					<div class="field">
+						<label>Channels</label>
+						<label class="check"><input type="checkbox" name="channel" value="ipv4"{{if .HasChannel "ipv4"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ipv4</label>
+						<label class="check"><input type="checkbox" name="channel" value="ipv6"{{if .HasChannel "ipv6"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ipv6</label>
+						<div class="hint">A template supplies its channels; tick one to declare it in the new block.</div>
+					</div>
+					{{if .Blockers}}
+					<div class="field">
+						<div class="field-error">The config updater refuses this block:</div>
+						<ul>{{range .Blockers}}<li class="mono">{{.}}</li>{{end}}</ul>
+					</div>
+					{{end}}
+					{{if .CanSave}}
+					<button type="submit" class="btn btn-primary">Stage new peer</button>
+					<a class="btn" href="/peers">Cancel</a>
+					{{else}}
+					<a class="btn" href="/peers">Back to peers</a>
+					{{end}}
+				</div>
+			</div>
+			</form>
+		</div>
+	</div>
+</div>
+</body>
+</html>

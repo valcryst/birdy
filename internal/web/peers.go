@@ -26,6 +26,11 @@ type peersView struct {
 	Templates []store.PeerTemplate
 }
 
+// Adaptive switches peers.html off the model table. The native view is always the
+// model's, whatever the config mode says: an adaptive list renders a view of its
+// own (adaptive_peer.go).
+func (v peersView) Adaptive() bool { return false }
+
 type peerFormView struct {
 	Active   string
 	ReadOnly bool
@@ -85,6 +90,12 @@ func (s *Server) handlePeersList(w http.ResponseWriter, r *http.Request) {
 		s.handleRemotePeers(w, r)
 		return
 	}
+	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePeersList(w, r)
+		return
+	}
 	peers, err := s.store.ListPeers()
 	if err != nil {
 		s.serverError(w, "list peers", err)
@@ -122,6 +133,14 @@ func (s *Server) handlePeersList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePeerNew(w http.ResponseWriter, r *http.Request) {
+	// In adaptive mode the block a new peer writes has no model row: the form stages
+	// it as a draft against the operator's own files.
+	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePeerNew(w, r)
+		return
+	}
 	// Clone an existing peer: keep its role, policy chains, limits and export
 	// transforms; drop the identity (name, addresses, ASN) and never carry the
 	// password. A clone of a linked peer is linked to the same template — the
@@ -173,6 +192,12 @@ func (s *Server) handlePeerNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePeerEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePeerEdit(w, r)
+		return
+	}
 	p, ok := namedEntity(s, w, r, s.store.GetPeerByName, "peer")
 	if !ok {
 		return
@@ -264,6 +289,14 @@ func (s *Server) applyTemplate(p *store.Peer) (importIDs, exportIDs []int64, err
 }
 
 func (s *Server) handlePeerSave(w http.ResponseWriter, r *http.Request) {
+	// A peer save in adaptive mode is a draft against the operator's files, whether it
+	// edits an existing block or stages a new one.
+	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePeerSave(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
