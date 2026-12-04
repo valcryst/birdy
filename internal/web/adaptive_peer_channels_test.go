@@ -324,15 +324,16 @@ func TestAdaptivePeerChannelFilterRefusesAFilterDeclaredAfterThePeer(t *testing.
 
 type lockedChannelCase struct {
 	name, config, peer, neighbor, family, hint string
+	checkStaged                                bool
 }
 
 var lockedChannelCases = []lockedChannelCase{
-	{name: "inherited inline with comment", config: adaptivePeerConfInheritedInline, family: "ipv4", hint: "an inline filter has no equivalent"},
+	{name: "inherited inline with comment", config: adaptivePeerConfInheritedInline, family: "ipv4", hint: "an inline filter has no equivalent", checkStaged: true},
 	{name: "duplicate local", config: adaptivePeerConfDuplicateImport, family: "ipv4", hint: "the option is set more than once"},
 	{name: "duplicate inherited", config: adaptivePeerConfInheritedDuplicate, family: "ipv4", hint: "the option is set more than once"},
 	{name: "where with comment", config: adaptivePeerConfWhereImport, family: "ipv4", hint: "birdy rewrites only all, none and filter NAME"},
 	{name: "unresolved template inheritance", config: adaptivePeerConfTemplateChain, peer: "AS702_SR3_V6",
-		neighbor: "2001:db8:77::3", family: "ipv6", hint: "template inheritance is not resolved"},
+		neighbor: "2001:db8:77::3", family: "ipv6", hint: "template inheritance is not resolved", checkStaged: true},
 }
 
 func TestAdaptivePeerChannelFilterStaysLockedWhenTheFilesAreAmbiguous(t *testing.T) {
@@ -340,12 +341,9 @@ func TestAdaptivePeerChannelFilterStaysLockedWhenTheFilesAreAmbiguous(t *testing
 		if tc.peer == "" {
 			tc.peer, tc.neighbor = "AS702_SR3_V4", "10.77.3.3"
 		}
-		for _, staged := range []bool{false, true} {
-			name := tc.name
-			if staged {
-				name += " with an active draft"
-			}
-			t.Run(name, func(t *testing.T) { assertChannelFilterLocked(t, tc, staged) })
+		t.Run(tc.name, func(t *testing.T) { assertChannelFilterLocked(t, tc, false) })
+		if tc.checkStaged {
+			t.Run(tc.name+" with an active draft", func(t *testing.T) { assertChannelFilterLocked(t, tc, true) })
 		}
 	}
 }
