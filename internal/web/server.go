@@ -55,6 +55,9 @@ type birdClient interface {
 	// RestartProtocol bounces one protocol without touching the config — used to
 	// give an RTR session a fresh connection to its cache.
 	RestartProtocol(ctx context.Context, name string) error
+	// SetProtocolEnabled switches one running protocol without touching the
+	// config, and reports whether BIRD changed its state.
+	SetProtocolEnabled(ctx context.Context, name string, enabled bool) (bool, error)
 }
 
 // Server is birdy's HTTP handler: it holds the store, the BIRD client, the
@@ -551,6 +554,10 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /peers/{name}/edit", s.requireAuth(s.handlePeerSave))
 	s.mux.Handle("POST /peers/{name}/delete", s.requireAuth(s.handlePeerDelete))
 	s.mux.Handle("POST /peers/{name}/toggle", s.requireAuth(s.handlePeerToggle))
+	// The enable/disable levers act on the running session, not on a model row or
+	// a config file, so they are adaptive mode's answer to the model toggle above.
+	s.mux.Handle("POST /peers/{name}/enable", s.requireAuth(s.handleAdaptivePeerEnable))
+	s.mux.Handle("POST /peers/{name}/disable", s.requireAuth(s.handleAdaptivePeerDisable))
 	// The live view used to live under /sessions; keep old links alive.
 	s.mux.Handle("GET /sessions/{name}", s.requireAuth(s.handleLegacySessionDetail))
 

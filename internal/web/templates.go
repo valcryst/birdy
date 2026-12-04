@@ -84,6 +84,8 @@ var funcs = template.FuncMap{
 			class, label = "badge-success", "bird up"
 		case store.EventRPKIRestart:
 			class, label = "badge-info", "rpki"
+		case store.EventSessionToggle:
+			class, label = "badge-info", "session"
 		case store.EventAuth:
 			class, label = "badge", "account"
 		case store.EventBackup:

@@ -23,9 +23,10 @@ const (
 	EventModelChange   = "model_change"     // an operator created/edited/deleted a model object
 	EventInstanceDown  = "instance_down"
 	EventInstanceUp    = "instance_up"
-	EventRPKIRestart   = "rpki_restart" // an operator restarted an RTR session
-	EventAuth          = "auth"         // sign-in or sign-out; pruned with the retention window (credential changes are model_change and kept)
-	EventBackup        = "backup"       // the database left the router (snapshot/backup download) or a restore was staged
+	EventRPKIRestart   = "rpki_restart"   // an operator restarted an RTR session
+	EventSessionToggle = "session_toggle" // an operator enabled or disabled a running session; the config is untouched
+	EventAuth          = "auth"           // sign-in or sign-out; pruned with the retention window (credential changes are model_change and kept)
+	EventBackup        = "backup"         // the database left the router (snapshot/backup download) or a restore was staged
 )
 
 // Event is one entry on the timeline: a session transition, flap, import-limit

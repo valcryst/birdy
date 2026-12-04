@@ -125,6 +125,48 @@ func (c *Client) RestartProtocol(ctx context.Context, name string) error {
 	return fmt.Errorf("birdc: restart %s: %s", name, strings.TrimSpace(strings.Join(r.Lines(), "; ")))
 }
 
+// SetProtocolEnabled runs "enable <name>" or "disable <name>": BIRD switches the
+// running protocol now, and the change is gone once a configure loads the protocol
+// again. changed is false when BIRD answered "already disabled"/"already enabled":
+// it sends that without an error code, so a caller that did not read the word would
+// report a change that did not happen.
+func (c *Client) SetProtocolEnabled(ctx context.Context, name string, enabled bool) (changed bool, err error) {
+	if err := ValidateProtocolName(name); err != nil {
+		return false, err
+	}
+	verb, done, already := "disable", "disabled", "already disabled"
+	if enabled {
+		verb, done, already = "enable", "enabled", "already enabled"
+	}
+	send := c.Command
+	if c.Mode() == Mode3 {
+		send = c.oneShot
+	}
+	r, err := send(ctx, verb+" "+name)
+	if err != nil {
+		return false, err
+	}
+	if r.IsError() {
+		return false, fmt.Errorf("birdc: %s", r.Terminal.Lines[0])
+	}
+	for _, line := range r.Lines() {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasSuffix(trimmed, ": "+already) {
+			return false, nil
+		}
+		if strings.HasSuffix(trimmed, ": "+done) {
+			return true, nil
+		}
+	}
+	detail := strings.Join(r.Lines(), "; ")
+	if len(r.Blocks) == 0 {
+		// A reply that carried no status block put whatever it said on the
+		// terminal line; dropping it would report an empty answer.
+		detail = strings.Join(r.Terminal.Lines, "; ")
+	}
+	return false, fmt.Errorf("birdc: %s %s: %s", verb, name, strings.TrimSpace(detail))
+}
+
 // RouteCount runs "show route count".
 func (c *Client) RouteCount(ctx context.Context) ([]RouteCountEntry, error) {
 	r, err := c.Command(ctx, "show route count")

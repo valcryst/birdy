@@ -266,6 +266,9 @@ func TestProtocolCommandsRefuseAll(t *testing.T) {
 	if _, err := c.RoutesByProtocol(ctx, "all"); err == nil {
 		t.Error("RoutesByProtocol(all) returned nil")
 	}
+	if _, err := c.SetProtocolEnabled(ctx, "all", false); err == nil {
+		t.Error("SetProtocolEnabled(all) returned nil: it disabled every protocol")
+	}
 	select {
 	case cmd := <-sent:
 		t.Errorf("sent %q to BIRD", cmd)

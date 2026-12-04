@@ -78,7 +78,7 @@ var protocolOptionKeys = map[protocolType][]string{
 		"confederation", "confederation member", "connect delay time",
 		"connect retry time", "default bgp_local_pref", "default bgp_med",
 		"deterministic med", "direct", "disable after cease", "disable after error",
-		"enable as4", "enable enhanced route refresh", "enable extended messages",
+		"disabled", "enable as4", "enable enhanced route refresh", "enable extended messages",
 		"enable route refresh", "enforce first as", "error forget time",
 		"error wait time", "export settle time", "free bind", "graceful restart",
 		"graceful restart time", "hold time", "igp table",

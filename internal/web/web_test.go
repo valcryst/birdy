@@ -63,6 +63,10 @@ type fakeClient struct {
 	afterTimeout func()
 	// restarts records the protocols RestartProtocol was asked to bounce.
 	restarts []string
+	// toggles records the enable/disable commands, with the state they asked for.
+	toggles []protocolToggle
+	// toggleNoop makes BIRD answer "already disabled"/"already enabled".
+	toggleNoop bool
 	// detailCalls counts "show protocols all" reads, so a page test can prove it
 	// answered from the poller snapshot without a new query.
 	detailCalls int
@@ -73,6 +77,17 @@ type fakeClient struct {
 func (f *fakeClient) RestartProtocol(_ context.Context, name string) error {
 	f.restarts = append(f.restarts, name)
 	return nil
+}
+
+// protocolToggle is one enable/disable command the page sent to BIRD.
+type protocolToggle struct {
+	name    string
+	enabled bool
+}
+
+func (f *fakeClient) SetProtocolEnabled(_ context.Context, name string, enabled bool) (bool, error) {
+	f.toggles = append(f.toggles, protocolToggle{name: name, enabled: enabled})
+	return !f.toggleNoop, nil
 }
 
 func (f *fakeClient) result(ok bool, msg string) (birdc.ConfigureResult, error) {

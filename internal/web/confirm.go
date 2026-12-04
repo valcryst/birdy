@@ -30,6 +30,20 @@ var confirmSpecs = map[string]confirmSpec{
 		title: "Delete peer", message: "Delete peer %s? This only changes birdy's model. The running BIRD session is untouched until you apply.",
 		post: "/peers/%s/delete", label: "Delete peer", cancel: "/peers", needsTarget: true,
 	},
+	// The session levers act on BIRD straight away, which no other peer action does:
+	// the wording has to say so, because the files keep what they declare.
+	"peer-session-disable": {
+		title: "Disable session in BIRD",
+		message: "Disable %s in BIRD now? BIRD shuts the BGP session immediately. The config files are not touched" +
+			" and no draft is stored, so a reconfigure or restart puts the session back to the state the block declares.",
+		post: "/peers/%s/disable", label: "Disable session", cancel: "/peers", needsTarget: true,
+	},
+	"peer-session-enable": {
+		title: "Enable session in BIRD",
+		message: "Enable %s in BIRD now? BIRD starts the BGP session immediately. The config files are not touched" +
+			" and no draft is stored, so a reconfigure or restart puts the session back to the state the block declares.",
+		post: "/peers/%s/enable", label: "Enable session", cancel: "/peers", needsTarget: true,
+	},
 	"alert-delete": {
 		title: "Delete alert destination", message: "Delete alert destination %s?",
 		post: "/alerts/%s/delete", label: "Delete", cancel: "/alerts", needsTarget: true,
