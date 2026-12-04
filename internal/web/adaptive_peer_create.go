@@ -33,6 +33,7 @@ type adaptivePeerNewView struct {
 	Template string
 	Neighbor string
 	RemoteAS string
+	Multihop string
 	// Channels are the address families the new block declares itself, in form order.
 	Channels []string
 	Errs     map[string]string
@@ -41,6 +42,10 @@ type adaptivePeerNewView struct {
 	Draft    *adaptiveDraftStatus
 	// DraftView is the token the form posts back to name the draft and files it saw.
 	DraftView string
+
+	// templateSessions are the projected template blocks, so the multihop check reads
+	// what BIRD would inherit instead of the select's name alone.
+	templateSessions []configmap.BGPSession
 }
 
 // HasChannel reports whether the submitted form ticked an address family, so a
@@ -66,7 +71,8 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 		v.Err = err.Error()
 		return v
 	}
-	for _, template := range configmap.ProjectConfig(source.parsed).PeerTemplates {
+	v.templateSessions = configmap.ProjectConfig(source.parsed).PeerTemplates
+	for _, template := range v.templateSessions {
 		v.Templates = append(v.Templates, template.Name)
 	}
 	state := adaptiveAuthorship(source)
@@ -103,6 +109,7 @@ func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request, 
 	v.Template = strings.TrimSpace(r.FormValue("template"))
 	v.Neighbor = strings.TrimSpace(r.FormValue("neighbor"))
 	v.RemoteAS = strings.TrimSpace(r.FormValue("remoteAS"))
+	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
 	v.Channels = adaptiveChannelsFromForm(r)
 	change, valid := adaptivePeerCreateFromForm(&v, r.FormValue("password"))
 	if !valid {
@@ -136,6 +143,7 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	change.Template = adaptiveNewPeerTemplate(v)
 	change.Neighbor = adaptiveNewPeerNeighbor(v)
 	change.RemoteAS = adaptiveNewPeerRemoteAS(v)
+	change.Multihop = adaptiveNewPeerMultihop(v)
 	if password != "" {
 		change.Password = &password
 	}

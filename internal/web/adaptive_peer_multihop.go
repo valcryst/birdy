@@ -1,23 +1,37 @@
 package web
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/floreabogdan/birdy/internal/configmap"
 )
 
-// Blank and the shown value yield no change: saving an inherited number must not turn
-// it into a local statement, and saving a local one must not drop it. A changed value
-// must be decimal digits in BIRD's range.
+const multihopRangeProblem = "A multihop value must be a whole number between 1 and 255."
+
+// Blank and the displayed text yield no change on edit: a hex hop count shown as 0x2
+// must survive an untouched save.
 func adaptiveMultihopDraft(shown, typed string) (*int64, string) {
 	typed = strings.TrimSpace(typed)
-	if typed == "" || typed == strings.TrimSpace(shown) {
+	if typed != "" && typed == strings.TrimSpace(shown) {
+		return nil, ""
+	}
+	return adaptiveMultihopOverride(shown, typed)
+}
+
+// adaptiveMultihopOverride validates before it compares: the typed text must be
+// decimal digits in BIRD's range even when it spells the shown value, and a value
+// equal to the shown one changes nothing, so an inherited number never becomes a
+// local statement.
+func adaptiveMultihopOverride(shown, typed string) (*int64, string) {
+	typed = strings.TrimSpace(typed)
+	if typed == "" {
 		return nil, ""
 	}
 	value, err := strconv.ParseInt(typed, 10, 64)
 	if err != nil || value < 1 || value > 255 {
-		return nil, "A multihop value must be a whole number between 1 and 255."
+		return nil, multihopRangeProblem
 	}
 	if current, ok := parseHopCount(shown); ok && current == value {
 		return nil, ""
@@ -67,8 +81,66 @@ func adaptivePeerMultihopValue(v *adaptivePeerFormView, value configmap.ModelVal
 	return true
 }
 
+// adaptiveNewPeerMultihop stages a hop count for a new block only where the template
+// leaves its statement unambiguous. Anything else would sit beside a statement birdy
+// cannot read, and BIRD folds direct and multihop into one field. An empty field never
+// overrides.
+func adaptiveNewPeerMultihop(v *adaptivePeerNewView) *int64 {
+	if v.Multihop == "" {
+		return nil
+	}
+	// ParseInt takes a sign, but a new block should spell the number plainly.
+	if strings.HasPrefix(v.Multihop, "+") {
+		v.Errs["multihop"] = multihopRangeProblem
+		return nil
+	}
+	var matches []configmap.BGPSession
+	for _, template := range v.templateSessions {
+		if template.Name == v.Template {
+			matches = append(matches, template)
+		}
+	}
+	if len(matches) == 0 {
+		return nil
+	}
+	// The writer refuses a duplicated template; no single projection is picked here,
+	// so only the number itself is checked.
+	if len(matches) > 1 {
+		value, problem := adaptiveMultihopOverride("", v.Multihop)
+		if problem != "" {
+			v.Errs["multihop"] = problem
+		}
+		return value
+	}
+	template := matches[0]
+	if template.InheritanceProblem != "" {
+		v.Errs["multihop"] = "The template's inheritance is not resolved (" + template.InheritanceProblem +
+			"), so birdy cannot tell what a hop count here would override."
+		return nil
+	}
+	if construct, found := adaptiveUnsupportedMultihop(template.Unsupported, false); found {
+		v.Errs["multihop"] = adaptiveMultihopRefusal(construct)
+		return nil
+	}
+	// BIRD accepts an include inside the block, and the included file may state direct
+	// or multihop after the statements birdy read.
+	if slices.ContainsFunc(template.Unsupported, isIncludeConstruct) {
+		v.Errs["multihop"] = "The template includes another file, which may state direct or multihop, so birdy cannot tell what a hop count here would override."
+		return nil
+	}
+	value, problem := adaptiveMultihopOverride(template.Multihop.Value, v.Multihop)
+	if problem != "" {
+		v.Errs["multihop"] = problem
+	}
+	return value
+}
+
+func isIncludeConstruct(construct configmap.UnsupportedConstruct) bool {
+	return construct.Keyword == "include"
+}
+
 func adaptiveMultihopRefusal(construct configmap.UnsupportedConstruct) string {
-	if words := strings.Fields(construct.Text); len(words) != 0 && words[0] == "direct" {
+	if construct.Keyword == "direct" {
 		return "The session is direct; birdy does not rewrite that statement, so the hop count stays read-only."
 	}
 	return "The multihop statement is one birdy cannot rewrite: " + construct.Reason
@@ -81,8 +153,7 @@ func adaptiveUnsupportedMultihop(constructs []configmap.UnsupportedConstruct, va
 		if valueIsLocal && construct.Origin != configmap.OriginLocal {
 			continue
 		}
-		words := strings.Fields(construct.Text)
-		if len(words) != 0 && (words[0] == "multihop" || words[0] == "direct") {
+		if construct.Keyword == "multihop" || construct.Keyword == "direct" {
 			return construct, true
 		}
 	}

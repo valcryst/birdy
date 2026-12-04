@@ -19,7 +19,10 @@ const (
 // Text is the statement exactly as written, block excluded, and Span covers
 // the whole construct, so Span.Start.Line is the line an operator opens.
 type UnsupportedConstruct struct {
-	Kind          UnsupportedKind
+	Kind UnsupportedKind
+	// Keyword is the statement's first token as parsed, so callers need not
+	// split Text, which keeps comments and spacing as written.
+	Keyword       string
 	Text          string
 	Reason        string
 	Origin        ValueOrigin
@@ -86,11 +89,12 @@ func unsupportedWhole(src string, node *birdcfg.Node, reason string) Unsupported
 
 func unsupportedConstruct(src string, node *birdcfg.Node, kind UnsupportedKind, reason string) UnsupportedConstruct {
 	return UnsupportedConstruct{
-		Kind:   kind,
-		Text:   statementText(src, node),
-		Reason: reason,
-		Origin: OriginLocal,
-		Span:   node.Span,
+		Kind:    kind,
+		Keyword: headKey(node),
+		Text:    statementText(src, node),
+		Reason:  reason,
+		Origin:  OriginLocal,
+		Span:    node.Span,
 	}
 }
 
