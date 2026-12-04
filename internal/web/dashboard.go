@@ -41,6 +41,12 @@ type protoRow struct {
 	// failed — but one is a fault and the other is a decision, and a dashboard that
 	// paints them the same colour teaches you to ignore red.
 	Disabled bool `json:"disabled"`
+	// SessionRole is the iBGP/eBGP role BIRD reported for this session, from its
+	// Session line or the local/remote AS pair. Empty when neither settled it; it
+	// is never inferred from the peer's name.
+	SessionRole string `json:"-"`
+	// SessionRoleNote says where SessionRole came from or why it is empty.
+	SessionRoleNote string `json:"-"`
 }
 
 // IsBGP separates the sessions an operator cares about from the plumbing BIRD
@@ -120,6 +126,9 @@ func buildProtoRows(snap poller.Snapshot) (rows []protoRow, up, down int) {
 		st, ok := snap.States[p.Name]
 		if ok {
 			row.Up = st.Up
+			if row.IsBGP() {
+				row.SessionRole, row.SessionRoleNote = bgpSessionRoleLabel(st.SessionType, st.NeighborAS, st.LocalAS)
+			}
 		}
 		if row.Up {
 			up++

@@ -55,7 +55,10 @@
 					{{if .LiveHref}}<a href="{{.LiveHref}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
 					{{if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this peer">pending edit</span></div>{{end}}
 				</td>
-				<td class="text-muted" title="Role is a birdy model setting; birdy reads no peer category from your config files.">&mdash;</td>
+				<td>
+					{{if .Live.SessionRole}}<span class="badge {{if eq .Live.SessionRole "iBGP"}}badge-info{{else}}badge-secondary{{end}}" title="{{.Live.SessionRoleNote}}">{{.Live.SessionRole}}</span>
+					{{else}}<span class="text-muted" title="{{if .Live.SessionRoleNote}}{{.Live.SessionRoleNote}}{{else if $.Polled}}The last poll named no BGP protocol of this exact name, so birdy cannot say whether it is iBGP or eBGP.{{else}}birdy has no successful poll, so it cannot say whether BIRD runs this peer or whether the session is iBGP or eBGP.{{end}}">&mdash;</span>{{end}}
+				</td>
 				<td>
 					{{range .AFI}}<span class="chip chip-primary">{{.}}</span> {{end}}
 					{{if .AFINote}}<span class="chip" title="{{.AFINote}}">?</span>

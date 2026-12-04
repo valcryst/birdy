@@ -64,6 +64,12 @@ type ProtoState struct {
 	// Imported is the total accepted routes across the session's channels, kept
 	// so a poll can spot a sharp drop against the previous one.
 	Imported int
+	// SessionType, NeighborAS and LocalAS are what BIRD's last detail reply
+	// printed for this protocol, kept so the peer table can name iBGP or eBGP
+	// without a second query. Empty when that reply did not carry them.
+	SessionType string
+	NeighborAS  string
+	LocalAS     string
 	// Disabled reports that birdy's model has this peer switched off. BIRD reports
 	// such a protocol as simply "down", which is indistinguishable from a session
 	// that failed — the model is the only place that knows the difference.
@@ -548,6 +554,9 @@ func (p *Poller) updateCounts(ctx context.Context, proto birdc.ProtocolSummary, 
 		carry()
 		return
 	}
+	// The role lines are readable even when the route counts are not, and the
+	// AS pair stays valid for a session the detail caught outside Established.
+	state.SessionType, state.NeighborAS, state.LocalAS = detail.SessionType, detail.NeighborAS, detail.LocalAS
 	if !countsComplete(detail, prior.Channels) {
 		since := prior.countsStaleSince
 		if since.IsZero() {

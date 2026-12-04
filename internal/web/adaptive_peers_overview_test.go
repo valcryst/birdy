@@ -51,10 +51,10 @@ func TestAdaptivePeersOverviewTakesLiveColumnsFromBGPPollsOnly(t *testing.T) {
 		{Name: "edge_v6", Proto: "BGP", State: "up", Since: "2026-07-08", Info: "Established"},
 		{Name: "idle_v4", Proto: "device", State: "up", Since: "2026-07-08"},
 	}
-	env.fc.details["templates"] = birdc.ProtocolDetail{BGPState: "Established", Channels: []birdc.ChannelDetail{
+	env.fc.details["templates"] = birdc.ProtocolDetail{BGPState: "Established", SessionType: "internal AS4", NeighborAS: "64500", LocalAS: "64500", Channels: []birdc.ChannelDetail{
 		{AFI: "ipv4", State: "UP", RoutesReported: true, RoutesImported: 42, RoutesFiltered: 7, RoutesExported: 4711},
 	}}
-	env.fc.details["edge_v6"] = birdc.ProtocolDetail{BGPState: "Established", Channels: []birdc.ChannelDetail{
+	env.fc.details["edge_v6"] = birdc.ProtocolDetail{BGPState: "Established", SessionType: "external AS4", NeighborAS: "64497", LocalAS: "64500", Channels: []birdc.ChannelDetail{
 		{AFI: "ipv6", State: "UP", RoutesReported: true},
 	}}
 	env.srv.poller.Run(cancelledCtx())
@@ -67,6 +67,7 @@ func TestAdaptivePeersOverviewTakesLiveColumnsFromBGPPollsOnly(t *testing.T) {
 		`<span class="chip chip-primary">ipv4</span>`,
 		"192.0.2.2",
 		`<span class="chip">AS64496</span>`,
+		`<span class="badge badge-info" title="BIRD reports this session as internal.">iBGP</span>`,
 		">42<", ">7<", ">4,711<", "Established",
 	} {
 		if !strings.Contains(running, want) {
@@ -82,6 +83,7 @@ func TestAdaptivePeersOverviewTakesLiveColumnsFromBGPPollsOnly(t *testing.T) {
 		`<a href="/peer/edge_v6">edge_v6</a>`,
 		`<td class="num mono">0</td>`,
 		adaptiveFilteredUnreportedCell,
+		`<span class="badge badge-secondary" title="BIRD reports this session as external.">eBGP</span>`,
 	} {
 		if !strings.Contains(zero, want) {
 			t.Errorf("row of the established peer lacks %q: %s", want, zero)
@@ -96,6 +98,9 @@ func TestAdaptivePeersOverviewTakesLiveColumnsFromBGPPollsOnly(t *testing.T) {
 	}
 	if strings.Contains(device, `href="/peer/idle_v4"`) {
 		t.Errorf("a device protocol is no peer session and must not be linked as one: %s", device)
+	}
+	if strings.Contains(device, ">iBGP<") || strings.Contains(device, ">eBGP<") {
+		t.Errorf("a device protocol has no observed BGP role: %s", device)
 	}
 }
 
@@ -138,6 +143,9 @@ func TestAdaptivePeersOverviewClaimsNoSessionWithoutAPoll(t *testing.T) {
 			row := tableRowNaming(t, env.do(t, "GET", "/peers", nil).Body.String(), "templates")
 			if !strings.Contains(row, ">unknown<") {
 				t.Errorf("a row the poll did not read must say so: %s", row)
+			}
+			if !strings.Contains(row, "birdy has no successful poll, so it cannot say whether BIRD runs this peer or whether the session is iBGP or eBGP.") {
+				t.Errorf("the role cell must not claim a poll it did not have: %s", row)
 			}
 			for _, unwanted := range []string{">no live session<", "4,711", ">42<", `href="/peer/templates"`} {
 				if strings.Contains(row, unwanted) {
