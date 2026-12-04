@@ -79,6 +79,38 @@ const adaptivePeerConfKeys = `protocol bgp AS702_SR3_V4 {
 }
 `
 
+const adaptivePeerConfBareMultihop = `protocol bgp AS702_SR3_V4 {
+  local as 197269;
+  neighbor 10.77.3.3 as 702;
+  multihop;
+}
+`
+
+// The template's multihop must not show for a peer that states direct.
+const adaptivePeerConfDirect = `template bgp verizon {
+  local as 197269;
+  multihop 2;
+  ipv4 {
+    import filter verizon_in;
+  };
+}
+
+protocol bgp AS702_SR3_V4 from verizon {
+  neighbor 10.77.3.3 as 702;
+  direct;
+}
+
+filter verizon_in { accept; }
+`
+
+// Saving 2 for 0x2 must be recognized as the same hop count.
+const adaptivePeerConfHexMultihop = `protocol bgp AS702_SR3_V4 {
+  local as 197269;
+  neighbor 10.77.3.3 as 702;
+  multihop 0x2;
+}
+`
+
 func TestAdaptivePeersListShowsPeersFromTheConfigFiles(t *testing.T) {
 	env := localPeerEnv(t)
 
@@ -226,7 +258,7 @@ func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 	if len(change.Channels) != 1 || change.Channels[0].Family != "ipv4" {
 		t.Errorf("channels = %+v, want the one ipv4 channel the form offered", change.Channels)
 	}
-	assertAdaptiveNewPeerBlock(t, env, draft.Changes, `protocol bgp AS64500_LAB from verizon {
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", `protocol bgp AS64500_LAB from verizon {
   neighbor 10.77.9.2 as 64500;
   password "lab-secret";
   ipv4;
@@ -310,9 +342,7 @@ func adoptAdaptiveConfig(t *testing.T, env *testEnv) {
 	}
 }
 
-// assertAdaptiveNewPeerBlock checks the bytes a create writes: the block itself in
-// the file of its template, in the shape the updater renders.
-func assertAdaptiveNewPeerBlock(t *testing.T, env *testEnv, changes configmap.Draft, want string) {
+func assertAdaptiveCandidateFile(t *testing.T, env *testEnv, changes configmap.Draft, path string, want ...string) {
 	t.Helper()
 	source, err := env.srv.readAdaptiveConfig()
 	if err != nil {
@@ -323,14 +353,17 @@ func assertAdaptiveNewPeerBlock(t *testing.T, env *testEnv, changes configmap.Dr
 		t.Fatalf("adaptiveEdits = (%v, %v), want a writable candidate", blockers, err)
 	}
 	for _, file := range candidate.set.Files {
-		if file.Path == "bgp.d/verizon.conf" {
-			if !strings.Contains(file.Content, want) {
-				t.Errorf("candidate file:\n%s\nwant it to hold:\n%s", file.Content, want)
-			}
-			return
+		if file.Path != path {
+			continue
 		}
+		for _, text := range want {
+			if !strings.Contains(file.Content, text) {
+				t.Errorf("candidate file %s:\n%s\nwant it to hold:\n%s", path, file.Content, text)
+			}
+		}
+		return
 	}
-	t.Fatal("the candidate does not write bgp.d/verizon.conf, the file of the template")
+	t.Fatalf("the candidate does not write %s", path)
 }
 
 // TestAdaptivePeerPasswordSaveRefusesAnotherAuthenticationForm keeps a password out
@@ -451,6 +484,197 @@ func TestAdaptivePeerEditRefusesAnInheritedNeighbor(t *testing.T) {
 	}
 	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
 		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an inherited neighbor", ok, err)
+	}
+}
+
+func TestAdaptivePeerMultihopSaveOfTheInheritedValueStagesNoOverride(t *testing.T) {
+	env := localPeerEnv(t)
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	for _, want := range []string{
+		`id="multihop" name="multihop" class="mono" value="2" autocomplete="off">`,
+		"Comes from template verizon",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form should contain %q", want)
+		}
+	}
+
+	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+		"neighbor": {"10.77.3.3"},
+		"multihop": {"2"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if flash := flashOf(rec); !strings.Contains(flash, "changed nothing") {
+		t.Errorf("flash = %q, want the nothing-saved message", flash)
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an unchanged inherited multihop", ok, err)
+	}
+	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConf; got != want {
+		t.Error("saving a draft wrote a config file")
+	}
+}
+
+func TestAdaptivePeerMultihopOverrideKeepsTheStagedPassword(t *testing.T) {
+	env := localPeerEnv(t)
+	drafts := localDrafts(t, env)
+	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
+	if err != nil {
+		t.Fatalf("baseline: %v", err)
+	}
+	staged := "staged-secret"
+	if _, err := drafts.SaveDraft(configmap.Draft{Peers: []configmap.PeerDraft{{
+		Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate, Password: &staged,
+	}}}, baseline.LogicalHash); err != nil {
+		t.Fatalf("SaveDraft: %v", err)
+	}
+
+	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+		"neighbor": {"10.77.3.3"},
+		"multihop": {"3"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	draft, ok, err := drafts.CurrentDraft()
+	if err != nil || !ok {
+		t.Fatalf("CurrentDraft = (_, %v, %v), want a stored draft", ok, err)
+	}
+	if draft.Revision != 2 || len(draft.Changes.Peers) != 1 {
+		t.Fatalf("draft = revision %d with %d peer changes, want revision 2 with one",
+			draft.Revision, len(draft.Changes.Peers))
+	}
+	change := draft.Changes.Peers[0]
+	if change.Multihop == nil || *change.Multihop != 3 {
+		t.Errorf("multihop = %v, want the saved 3", change.Multihop)
+	}
+	if change.Password == nil || *change.Password != staged {
+		t.Errorf("password = %v, want the staged %q kept", change.Password, staged)
+	}
+	if change.Neighbor != nil {
+		t.Errorf("neighbor = %q, want the unchanged address left out", *change.Neighbor)
+	}
+	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConf; got != want {
+		t.Error("saving a draft wrote a config file")
+	}
+	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", "multihop 2;", "multihop 3;")
+	if event := newestEvent(t, env); event.Message != "saved pending config draft revision 2: peer AS702_SR3_V4 multihop 3" {
+		t.Errorf("audit message = %q, want the peer, revision and the staged number", event.Message)
+	}
+}
+
+func TestAdaptivePeerMultihopShowsThePendingDraftValue(t *testing.T) {
+	env := localPeerEnv(t)
+	drafts := localDrafts(t, env)
+	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
+	if err != nil {
+		t.Fatalf("baseline: %v", err)
+	}
+	staged := int64(5)
+	if _, err := drafts.SaveDraft(configmap.Draft{Peers: []configmap.PeerDraft{{
+		Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate, Multihop: &staged,
+	}}}, baseline.LogicalHash); err != nil {
+		t.Fatalf("SaveDraft: %v", err)
+	}
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	for _, want := range []string{
+		`id="multihop" name="multihop" class="mono" value="5" autocomplete="off">`,
+		"Staged in the pending draft",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form should contain %q", want)
+		}
+	}
+
+	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+		"neighbor": {"10.77.3.3"},
+		"multihop": {"5"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	draft, ok, err := drafts.CurrentDraft()
+	if err != nil || !ok {
+		t.Fatalf("CurrentDraft = (_, %v, %v), want the pending draft", ok, err)
+	}
+	if draft.Revision != 1 || len(draft.Changes.Peers) != 1 || draft.Changes.Peers[0].Multihop == nil ||
+		*draft.Changes.Peers[0].Multihop != 5 {
+		t.Errorf("draft = revision %d with changes %+v, want revision 1 staging multihop 5",
+			draft.Revision, draft.Changes.Peers)
+	}
+}
+
+func TestAdaptivePeerMultihopSaveOfTheHexValueStagesNoOverride(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfHexMultihop)
+	adoptAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	if want := `id="multihop" name="multihop" class="mono" value="0x2" autocomplete="off">`; !strings.Contains(page, want) {
+		t.Errorf("the form should contain %q", want)
+	}
+
+	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+		"neighbor": {"10.77.3.3"},
+		"multihop": {"2"},
+	})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if flash := flashOf(rec); !strings.Contains(flash, "changed nothing") {
+		t.Errorf("flash = %q, want the nothing-saved message", flash)
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an unchanged hex multihop", ok, err)
+	}
+	if got, want := readAdaptiveFile(t, peerFile(env)), adaptivePeerConfHexMultihop; got != want {
+		t.Error("saving a draft wrote a config file")
+	}
+}
+
+func TestAdaptivePeerMultihopStaysReadOnlyWhenUnsupported(t *testing.T) {
+	cases := []struct {
+		name   string
+		config string
+		hint   string
+	}{
+		{name: "bare multihop", config: adaptivePeerConfBareMultihop, hint: "The multihop statement is one birdy cannot rewrite"},
+		{name: "direct", config: adaptivePeerConfDirect, hint: "The session is direct"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			writeAdaptiveFile(t, peerFile(env), tc.config)
+			adoptAdaptiveConfig(t, env)
+
+			page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+			for _, want := range []string{
+				tc.hint,
+				`id="multihop" name="multihop" class="mono" value="" autocomplete="off" disabled>`,
+			} {
+				if !strings.Contains(page, want) {
+					t.Errorf("the form should contain %q", want)
+				}
+			}
+
+			rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+				"neighbor": {"10.77.3.3"},
+				"multihop": {"4"},
+			})
+			if rec.Code != http.StatusSeeOther {
+				t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
+			}
+			if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+				t.Errorf("CurrentDraft = (_, %v, %v), want no draft for an unsupported multihop", ok, err)
+			}
+			if got, want := readAdaptiveFile(t, peerFile(env)), tc.config; got != want {
+				t.Error("a refused save wrote a config file")
+			}
+		})
 	}
 }
 

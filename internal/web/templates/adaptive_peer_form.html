@@ -52,6 +52,12 @@
 						{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 					<div class="field">
+						<label for="multihop">Multihop</label>
+						<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
+						<div class="hint">{{.MultihopOrigin}}</div>
+						{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
 						<label for="password">Password</label>
 						<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
 						<div class="hint">{{.PasswordOrigin}} The field is always empty: birdy never sends the stored password back. Leave it empty to keep what the config states.</div>
