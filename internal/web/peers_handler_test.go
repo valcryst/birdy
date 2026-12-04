@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -474,11 +475,12 @@ func TestChangesTabs(t *testing.T) {
 		}
 	}
 	// The config tab is first, so the diff panel ships hidden.
-	if !strings.Contains(body, `data-tab-panel="diff" hidden`) {
+	if !strings.Contains(body, `data-tab-panel="diff" id="changes-diff" hidden`) {
 		t.Error("the diff panel should be hidden until selected")
 	}
-	// Every config line is wrapped for the numbered gutter.
-	if !strings.Contains(body, `<span class="cl">define BOGON_ASNS`) {
+	// Every config line is wrapped for the numbered gutter and carries the anchor
+	// an inventory row links to.
+	if !regexp.MustCompile(`<span class="cl" id="candidate-line-\d+">define BOGON_ASNS`).MatchString(body) {
 		t.Error("candidate config lines should be wrapped for line numbering")
 	}
 
@@ -486,7 +488,7 @@ func TestChangesTabs(t *testing.T) {
 	if !strings.Contains(body, `data-tab-panel="config" hidden`) {
 		t.Error("?tab=diff should hide the config panel, so the tab survives a reload")
 	}
-	if strings.Contains(body, `data-tab-panel="diff" hidden`) {
+	if strings.Contains(body, `data-tab-panel="diff" id="changes-diff" hidden`) {
 		t.Error("?tab=diff should show the diff panel")
 	}
 }

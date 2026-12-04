@@ -50,8 +50,8 @@ type changesView struct {
 
 	// Candidate is the config birdy would write, secrets masked. Its text stays
 	// off the wire; the token read carries the candidate's state.
-	Candidate      string   `json:"-"`
-	CandidateLines []string `json:"-"`
+	Candidate      string          `json:"-"`
+	CandidateLines []candidateLine `json:"-"`
 	// RenderErr is set when the model cannot produce a valid config at all
 	// (no router id, no local ASN, a peer pointing at a mismatched set). In
 	// adaptive mode it says why the config files cannot be read or written.
@@ -86,10 +86,11 @@ type changesView struct {
 	SetCount    int `json:"setCount"`
 	PolicyCount int `json:"policyCount"`
 
-	// Structures are the top-level constructs the model cannot carry. They stay
-	// off the wire: a federation peer reads this router's change state, not its
-	// config layout.
-	Structures []unmodeledStructure `json:"-"`
+	// Structures are the top-level constructs the model cannot carry, grouped by
+	// kind; each finding carries the code the modal quotes. They stay off the
+	// wire: a federation peer reads this router's change state, not its config
+	// layout.
+	Structures structureCategories `json:"-"`
 
 	// CandidateHash hashes the config birdy would write with the real passwords,
 	// and RunningHash the file on disk, so a reader on another router can see a
@@ -278,7 +279,7 @@ func (s *Server) fillNativeDiff(r *http.Request, v *changesView) error {
 		return nil
 	}
 	v.Candidate = candidate
-	v.CandidateLines = strings.Split(strings.TrimSuffix(candidate, "\n"), "\n")
+	v.CandidateLines = candidateLines(candidate)
 
 	// bird -p on the masked candidate still proves the syntax: the password is
 	// a string literal either way.

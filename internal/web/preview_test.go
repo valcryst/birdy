@@ -279,7 +279,7 @@ func TestPreview(t *testing.T) {
 	added, removed := birdconf.Stat(hunks)
 	changesV := changesView{
 		Active: "changes", Tab: "config", Candidate: candidate,
-		CandidateLines: strings.Split(strings.TrimSuffix(candidate, "\n"), "\n"),
+		CandidateLines: candidateLines(candidate),
 		LivePath:       "/etc/bird/bird.conf",
 		Hunks:          hunks, Added: added, Removed: removed, Warnings: birdconf.Lint(changesIn),
 		Check:     birdconf.CheckResult{OK: true, Output: "Configuration OK"},

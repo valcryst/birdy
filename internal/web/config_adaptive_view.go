@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/floreabogdan/birdy/internal/birdcfg"
 	"github.com/floreabogdan/birdy/internal/configmap"
@@ -136,7 +135,7 @@ func (s *Server) fillAdaptiveCandidate(r *http.Request, v *changesView, source a
 	liveText := birdconf.MaskPasswords(source.logical)
 	masked := birdconf.MaskPasswords(candidate.parsed.Logical)
 	v.Candidate = masked
-	v.CandidateLines = strings.Split(strings.TrimSuffix(masked, "\n"), "\n")
+	v.CandidateLines = candidateLines(masked)
 	v.CandidateHash = hashBytes([]byte(candidate.parsed.Logical))
 	v.InSync = v.CandidateHash == v.RunningHash
 	v.Hunks = birdconf.Diff(liveText, masked, 3)
@@ -151,15 +150,27 @@ func (s *Server) fillAdaptiveCandidate(r *http.Request, v *changesView, source a
 
 	projection := configmap.ProjectConfig(&birdcfg.ParsedConfig{Files: candidate.parsed.Files})
 	v.PeerCount, v.SetCount, v.PolicyCount = len(projection.Peers), len(projection.PrefixSets), len(projection.Policies)
-	v.Structures = unmodeledStructures(source.parsed, s.configDir())
+	findings := unmodeledStructures(source.parsed, s.configDir())
+	linkStructuresToCandidate(findings, source.parsed, s.configDir(), masked)
+	v.Structures = groupStructures(findings)
 }
 
 type unmodeledStructure struct {
 	Type string
 	Name string
+	// Category and Subtype split the construct the way the inventory row reads
+	// it: a `protocol kernel` is kind protocol, subtype kernel, while a function
+	// has no subtype of its own in the grammar.
+	Category string
+	Subtype  string
 	// File is relative to the config directory.
 	File string
 	Line int
+	// Code is the construct as the file on disk carries it, secrets masked.
+	Code string
+	// CandidateLine is the line in the rendered masked candidate where the
+	// construct starts; 0 when its statement is not unique there.
+	CandidateLine int
 }
 
 // unmodeledStructures lists what configmap.ProjectConfig reports unsupported,
@@ -183,7 +194,9 @@ func unmodeledStructures(parsed *birdcfg.ParsedConfig, configDir string) []unmod
 		}
 		for _, node := range file.Nodes {
 			if _, ok := unmodeled[node.Span]; ok {
-				out = append(out, structureEntry(node, path))
+				entry := structureEntry(node, path)
+				entry.Code = maskedStructureCode(file.Source.Text, node.Span)
+				out = append(out, entry)
 			}
 		}
 	}
@@ -207,25 +220,32 @@ func structureEntry(node *birdcfg.Node, file string) unmodeledStructure {
 	switch {
 	case len(words) == 0:
 		entry.Type = "statement"
+		entry.Category = entry.Type
 	case words[0] == "protocol" || words[0] == "template":
 		entry = protocolStructure(entry, words)
 	case (words[0] == "ipv4" || words[0] == "ipv6" || words[0] == "roa4" || words[0] == "roa6") &&
 		len(words) > 1 && words[1] == "table":
 		entry.Type = words[0] + " table"
+		entry.Category = "table"
+		entry.Subtype = words[0]
 		entry.Name = wordAt(words, 2)
 	case words[0] == "table" || words[0] == "function":
 		entry.Type = words[0]
+		entry.Category = words[0]
 		entry.Name = wordAt(words, 1)
 	default:
 		entry.Type = structureStatementLabel(words)
+		entry.Category = entry.Type
 	}
 	return entry
 }
 
 func protocolStructure(entry unmodeledStructure, words []string) unmodeledStructure {
 	entry.Type = words[0]
+	entry.Category = words[0]
 	if len(words) > 1 {
 		entry.Type += " " + words[1]
+		entry.Subtype = words[1]
 	}
 	if len(words) > 2 && words[2] != "from" {
 		entry.Name = words[2]

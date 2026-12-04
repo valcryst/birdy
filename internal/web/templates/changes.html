@@ -26,6 +26,7 @@
 					{{end}}
 				</div>
 				<div class="page-header-actions">
+					{{if and .Adaptive (not (remoteView .)) .ChangedFiles}}<a class="btn btn-primary" href="?tab=diff#changes-diff">{{template "icon-changes"}}Review {{.ChangedFiles}} changed file{{if ne .ChangedFiles 1}}s{{end}}</a>{{end}}
 					{{if remoteLink . "/changes/history"}}<a class="btn" href="/changes/history">{{template "icon-clock"}}Apply history</a>{{end}}
 					<a class="btn" href="/export/events">{{template "icon-download"}}Export activity</a>
 					{{if remoteLink . "/export/config"}}<a class="btn" href="/export/config">{{template "icon-file"}}Download candidate</a>{{end}}
@@ -363,36 +364,65 @@
 			</div>
 
 			{{if and .Adaptive .Structures}}
-			{{/* Only the local adaptive builder fills this; the field carries no JSON. */}}
-			<div class="section-head">
-				<h2 class="section-title">{{template "icon-file"}}Structure birdy's model does not carry</h2>
-			</div>
-			<div class="card">
-				<div class="card-header">
-					<span class="card-title">Kept in your files as written</span>
-					<span class="badge">{{len .Structures}}</span>
-				</div>
+			{{/* An inventory, not a task: collapsed so the changed files stay the
+			     first thing the page puts in front of the operator. */}}
+			<details class="card collapse-card">
+				<summary class="card-header">
+					<span class="card-title">{{template "icon-file"}}Structure birdy's model does not carry <span class="chip">{{.Structures.Total}}</span></span>
+					<span class="collapse-hint"></span>
+				</summary>
 				<div class="card-body">
 					<p class="text-muted" style="margin-top:0;font-size:0.8125rem">
-						These top-level constructs have no object in birdy's model. They stay in the files untouched, no form
-						here edits them, and each location is the line where it starts in the files on disk.
+						These top-level constructs have no object in birdy's model. They stay in the files untouched and no
+						form here edits them. Open a kind to read each construct exactly as its file writes it, passwords masked.
 					</p>
 					<div class="table-scroll">
 						<table>
-							<thead><tr><th>Construct</th><th>Name</th><th>Where</th></tr></thead>
+							<thead><tr><th>Construct</th><th>By subtype</th></tr></thead>
 							<tbody>
-								{{range .Structures}}
+								{{range $index, $category := .Structures}}
 								<tr>
-									<td class="mono">{{.Type}}</td>
-									<td class="mono">{{if .Name}}{{.Name}}{{else}}<span class="text-muted">none</span>{{end}}</td>
-									<td class="mono">{{.File}}:{{.Line}}</td>
+									<td>
+										<button type="button" class="structure-open" data-structure-modal="structure-modal-{{$index}}" aria-haspopup="dialog">
+											<span class="mono">{{$category.Label}}</span>
+											<span class="chip">{{len $category.Findings}}</span>
+										</button>
+									</td>
+									<td class="mono">
+										{{range $category.Subtypes}}<span class="chip">{{.Count}} {{.Label}}</span> {{else}}<span class="text-muted">no subtype</span>{{end}}
+									</td>
 								</tr>
 								{{end}}
 							</tbody>
 						</table>
 					</div>
 				</div>
+			</details>
+
+			{{/* One dialog per kind, rendered here so the browser never asks for a config
+			     path: the code is masked server-side and is already in the page. */}}
+			{{range $index, $category := .Structures}}
+			<div id="structure-modal-{{$index}}" class="structure-modal" hidden>
+				<div class="command-panel structure-panel" role="dialog" aria-modal="true" aria-label="{{$category.Label}} birdy does not model">
+					<div class="card-header">
+						<span class="card-title">{{template "icon-file"}}<span class="mono">{{$category.Label}}</span> <span class="chip">{{len $category.Findings}}</span></span>
+						<button type="button" class="btn btn-sm" data-structure-close>Close</button>
+					</div>
+					<div class="structure-panel-body">
+						{{range $category.Findings}}
+						<details class="structure-finding">
+							<summary>
+								<span class="mono">{{.Label}}</span>
+								<span class="structure-location mono">{{.File}}:{{.Line}}</span>
+							</summary>
+							{{if .Code}}<pre class="code-block structure-code">{{.Code}}</pre>{{else}}<div class="card-body text-muted">birdy withholds this construct: its secrets could not be masked.</div>{{end}}
+							{{if .CandidateLine}}<a class="structure-candidate" href="?tab=config#candidate-line-{{.CandidateLine}}">Open this statement in the candidate config</a>{{end}}
+						</details>
+						{{end}}
+					</div>
+				</div>
 			</div>
+			{{end}}
 			{{end}}
 
 			{{if .RenderErr}}
@@ -438,7 +468,7 @@
 						<span class="card-title">{{template "icon-file"}}{{if .Adaptive}}The logical config your files add up to{{else}}The full config birdy would write{{end}}</span>
 						<button type="button" id="copy-config" class="btn btn-sm">Copy</button>
 					</div>
-					<pre class="code-block code-numbered" id="candidate-config">{{range .CandidateLines}}<span class="cl">{{.}}</span>{{end}}</pre>
+					<pre class="code-block code-numbered" id="candidate-config">{{range .CandidateLines}}<span class="cl" id="candidate-line-{{.Number}}">{{.Text}}</span>{{end}}</pre>
 					<div class="card-body preview-note">
 						{{if .Adaptive}}This is your files expanded in include order: what BIRD reads, and what <span class="mono">bird -p</span>
 						checks. The write goes back into the individual files, not into one file.{{else}}This is every section concatenated: what BIRD loads once the <span class="mono">birdy.d/</span> includes are
@@ -448,7 +478,7 @@
 				</div>
 			</section>
 
-			<section data-tab-panel="diff" {{if ne .Tab "diff"}}hidden{{end}} class="tab-panel">
+			<section data-tab-panel="diff" id="changes-diff" {{if ne .Tab "diff"}}hidden{{end}} class="tab-panel">
 				<div class="card">
 					<div class="card-header">
 						<span class="card-title">{{template "icon-changes"}}Against the running config</span>
@@ -468,7 +498,7 @@
 						</div>
 						<div class="file-tree">
 							{{range .Files}}{{if ne .Status "unchanged"}}
-							<details class="file-entry file-{{.Status}}">
+							<details class="file-entry file-{{.Status}}"{{if $.Adaptive}} open{{end}}>
 								<summary>
 									<span class="file-flag" title="{{.Status}}">{{if eq .Status "added"}}A{{else if eq .Status "removed"}}D{{else}}M{{end}}</span>
 									<span class="file-path mono">{{.File}}</span>
@@ -518,6 +548,7 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/changes.js"></script>
+<script src="/static/structure-panel.js?v=dev-ui1"></script>
 <script src="/static/apply.js"></script>
 </body>
 </html>
