@@ -179,10 +179,10 @@ var changesPayload = payloadShape{
 		"candidateHash", "runningHash",
 	},
 	strict: []string{
-		"renderErr", "check", "ownership", "inSync", "pending", "pendingSecs", "regressed",
+		"renderErr", "check", "ownership", "inSync", "pending", "pendingSecs",
 		"peerCount", "setCount", "policyCount", "candidateHash", "runningHash",
 	},
-	rows: []string{"warnings", "wouldRemove", "liveSessions"},
+	rows: []string{"warnings", "wouldRemove", "liveSessions", "regressed"},
 }
 
 // The page and the token read share this builder, so a central Birdy sees exactly
