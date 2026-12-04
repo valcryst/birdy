@@ -9,6 +9,7 @@
      disabled and pre-filled with the template's value. The server re-applies
      the template on save regardless, so this is presentation, not enforcement. */}}
 {{$inh := and .Peer.TemplateID.Valid (not .IsTemplate)}}
+{{$accordion := and .IsNew (not .IsTemplate)}}
 <div class="app-shell">
 	{{template "sidebar" .}}
 	<div class="main">
@@ -66,7 +67,7 @@
 				<div>
 					<span class="setup-kicker">Setup assistant</span>
 					<strong>Start from a safe session profile</strong>
-					<small>Presets fill transport safeguards and route limits. They never choose export policy or save {{if .IsTemplate}}the template{{else}}the peer{{end}}.</small>
+					{{if not $accordion}}<small>Presets fill transport safeguards and route limits. They never choose export policy or save {{if .IsTemplate}}the template{{else}}the peer{{end}}.</small>{{end}}
 				</div>
 				<div class="preset-control">
 					<label class="sr-only" for="peer-preset">Peer profile</label>
@@ -84,7 +85,7 @@
 
 			{{if not .IsTemplate}}
 			<div class="readiness-strip" id="peer-readiness" aria-live="polite">
-				<div><span class="readiness-dot"></span><strong id="peer-readiness-title">Incomplete</strong><small id="peer-readiness-copy">Complete the session identity and routing safeguards.</small></div>
+				<div><span class="readiness-dot"></span><strong id="peer-readiness-title">Incomplete</strong><small id="peer-readiness-copy"{{if $accordion}} hidden data-ready-only{{end}}>{{if not $accordion}}Complete the session identity and routing safeguards.{{end}}</small></div>
 				<ul>
 					<li data-ready-check="identity">Session identity</li>
 					<li data-ready-check="policy">Route policy</li>
@@ -98,8 +99,10 @@
 			{{if and .IsTemplate .LinkSource}}<input type="hidden" name="from" value="{{.LinkSource}}">{{end}}
 			<div class="split">
 				<div>
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-activity"}}{{if .IsTemplate}}Template{{else}}Session{{end}}</span></div>
+					{{if $accordion}}<details class="card collapse-card" name="peer-setup" open>{{else}}<div class="card">{{end}}
+						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
+							<span class="card-title">{{template "icon-activity"}}{{if .IsTemplate}}Template{{else}}Session{{end}}</span>
+						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							<div class="field">
 								<label for="name">Name</label>
@@ -184,10 +187,12 @@
 							</div>
 							{{end}}
 						</div>
-					</div>
+					{{if $accordion}}</details>{{else}}</div>{{end}}
 
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></div>
+					{{if $accordion}}<details class="card collapse-card" name="peer-setup">{{else}}<div class="card">{{end}}
+						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
+							<span class="card-title">{{template "icon-filter"}}Policies</span>
+						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
 							<div class="hint" data-role-only="ibgp" {{if ne .Peer.Role "ibgp"}}hidden{{end}} style="margin-bottom:10px">
@@ -280,10 +285,12 @@
 								</template>
 							</div>
 						</div>
-					</div>
+					{{if $accordion}}</details>{{else}}</div>{{end}}
 
-					<div class="card" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>
-						<div class="card-header"><span class="card-title">{{template "icon-route"}}Traffic engineering</span></div>
+					{{if $accordion}}<details class="card collapse-card" name="peer-setup" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>{{else}}<div class="card" data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}}>{{end}}
+						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
+							<span class="card-title">{{template "icon-route"}}Traffic engineering</span>
+						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
 							<div class="field">
@@ -310,10 +317,12 @@
 							</div>
 							{{end}}
 						</div>
-					</div>
+					{{if $accordion}}</details>{{else}}</div>{{end}}
 
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></div>
+					{{if $accordion}}<details class="card collapse-card" name="peer-setup">{{else}}<div class="card">{{end}}
+						{{if $accordion}}<summary class="card-header">{{else}}<div class="card-header">{{end}}
+							<span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span>
+						{{if $accordion}}</summary>{{else}}</div>{{end}}
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
 							<div class="field-row">
@@ -435,7 +444,7 @@
 								</div>
 							</div>
 						</div>
-					</div>
+					{{if $accordion}}</details>{{else}}</div>{{end}}
 
 					{{if and .IsTemplate .LinkSource}}
 					<div class="card">
@@ -484,7 +493,7 @@
 </div>
 {{if not .IsTemplate}}<script type="application/json" id="peer-templates-data">{{.TemplateData}}</script>{{end}}
 <script src="/static/policy-chain.js?v=dev-ui13"></script>
-<script src="/static/peer-form.js?v=dev-ui14"></script>
+<script src="/static/peer-form.js?v=dev-ui16"></script>
 <script src="/static/live-preview.js"></script>
 <script src="/static/peeringdb.js"></script>
 </body>

@@ -112,6 +112,20 @@
 	role.addEventListener("change", refresh);
 	refresh();
 
+	const invalidSection = form.querySelector('details[name="peer-setup"]:not([hidden]):has(.field-error)');
+	if (invalidSection instanceof HTMLDetailsElement) invalidSection.open = true;
+
+	let revealedInvalidSection = false;
+	form.addEventListener('invalid', (event) => {
+		if (revealedInvalidSection || !(event.target instanceof HTMLElement)) return;
+		const section = event.target.closest('details[name="peer-setup"]');
+		if (!(section instanceof HTMLDetailsElement)) return;
+		section.open = true;
+		// Native validation focuses the first invalid field after dispatching all invalid events.
+		revealedInvalidSection = true;
+		setTimeout(() => { revealedInvalidSection = false; }, 0);
+	}, true);
+
 	// Setup assistant: one-time presets for the transport safeguards and limits.
 	var preset = document.getElementById("peer-preset");
 	var applyButton = document.getElementById("apply-peer-preset");
@@ -171,9 +185,11 @@
 			});
 			panel.classList.toggle("is-ready", complete === 4);
 			document.getElementById("peer-readiness-title").textContent = complete === 4 ? "Ready to save" : complete + " of 4 checks ready";
-			document.getElementById("peer-readiness-copy").textContent = complete === 4
+			const readinessCopy = document.getElementById('peer-readiness-copy');
+			readinessCopy.hidden = readinessCopy.hasAttribute('data-ready-only') && complete !== 4;
+			readinessCopy.textContent = complete === 4
 				? "Saving updates Birdy's model. Validate the generated config before applying."
-				: "Complete the unchecked safeguards before relying on this session.";
+				: readinessCopy.hidden ? '' : 'Complete the unchecked safeguards before relying on this session.';
 		}
 		form.addEventListener("input", check);
 		form.addEventListener("change", check);
