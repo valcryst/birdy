@@ -143,4 +143,117 @@ func (s *Server) fillAdaptiveCandidate(r *http.Request, v *changesView, source a
 
 	projection := configmap.ProjectConfig(&birdcfg.ParsedConfig{Files: candidate.parsed.Files})
 	v.PeerCount, v.SetCount, v.PolicyCount = len(projection.Peers), len(projection.PrefixSets), len(projection.Policies)
+	v.Structures = unmodeledStructures(source.parsed, s.configDir())
+}
+
+type unmodeledStructure struct {
+	Type string
+	Name string
+	// File is relative to the config directory.
+	File string
+	Line int
+}
+
+// unmodeledStructures lists what configmap.ProjectConfig reports unsupported,
+// anchored in the files just read: a pending draft may add lines.
+func unmodeledStructures(parsed *birdcfg.ParsedConfig, configDir string) []unmodeledStructure {
+	if parsed == nil {
+		return nil
+	}
+	projection := configmap.ProjectConfig(parsed)
+	unmodeled := make(map[birdcfg.Span]struct{}, len(projection.Unsupported))
+	for _, entry := range projection.Unsupported {
+		unmodeled[entry.Span] = struct{}{}
+	}
+	var out []unmodeledStructure
+	for _, file := range parsed.Files {
+		path, err := birdcfg.ConfigRelativePath(configDir, file.Source.Path)
+		if err != nil {
+			// The adaptive view built a candidate from this tree already, so every
+			// path resolved then; a wrong location is worse than no card.
+			return nil
+		}
+		for _, node := range file.Nodes {
+			if _, ok := unmodeled[node.Span]; ok {
+				out = append(out, structureEntry(node, path))
+			}
+		}
+	}
+	return out
+}
+
+// structureStatementTypes lists the leading words the card may quote. Anything
+// else is one generic "statement": the next word may be an option value.
+var structureStatementTypes = map[string]struct{}{
+	"cli":        {},
+	"log":        {},
+	"mrtdump":    {},
+	"persist":    {},
+	"scan time":  {},
+	"timeformat": {},
+}
+
+func structureEntry(node *birdcfg.Node, file string) unmodeledStructure {
+	entry := unmodeledStructure{File: file, Line: node.Span.Start.Line}
+	words := structureWords(node.Head)
+	switch {
+	case len(words) == 0:
+		entry.Type = "statement"
+	case words[0] == "protocol" || words[0] == "template":
+		entry = protocolStructure(entry, words)
+	case (words[0] == "ipv4" || words[0] == "ipv6" || words[0] == "roa4" || words[0] == "roa6") &&
+		len(words) > 1 && words[1] == "table":
+		entry.Type = words[0] + " table"
+		entry.Name = wordAt(words, 2)
+	case words[0] == "table" || words[0] == "function":
+		entry.Type = words[0]
+		entry.Name = wordAt(words, 1)
+	default:
+		entry.Type = structureStatementLabel(words)
+	}
+	return entry
+}
+
+func protocolStructure(entry unmodeledStructure, words []string) unmodeledStructure {
+	entry.Type = words[0]
+	if len(words) > 1 {
+		entry.Type += " " + words[1]
+	}
+	if len(words) > 2 && words[2] != "from" {
+		entry.Name = words[2]
+	}
+	return entry
+}
+
+func structureStatementLabel(words []string) string {
+	if _, ok := structureStatementTypes[words[0]]; ok {
+		return words[0]
+	}
+	if len(words) > 1 {
+		key := words[0] + " " + words[1]
+		if _, ok := structureStatementTypes[key]; ok {
+			return key
+		}
+	}
+	return "statement"
+}
+
+func wordAt(words []string, at int) string {
+	if at >= len(words) {
+		return ""
+	}
+	return words[at]
+}
+
+// structureWords reads the leading words of a statement. A string, address or
+// prefix is a value, so reading stops there.
+func structureWords(head []birdcfg.Token) []string {
+	words := make([]string, 0, 3)
+	for _, token := range head {
+		if token.Kind != birdcfg.TokenIdentifier && token.Kind != birdcfg.TokenKeyword {
+			break
+		}
+		words = append(words, token.Text)
+	}
+	return words
 }

@@ -89,7 +89,7 @@ func (s *FileSet) addFiles(files []*File, editsByFile map[string][]Edit) (map[*F
 		if file == nil || file.Source == nil {
 			return nil, errors.New("file set error: parsed file without source")
 		}
-		path, err := configRelativePath(s.ConfigDir, file.Source.Path)
+		path, err := ConfigRelativePath(s.ConfigDir, file.Source.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -260,10 +260,11 @@ type includeSite struct {
 	pattern string
 }
 
-// configRelativePath refuses a parsed file outside configDir instead of reducing it
-// to something that looks relative: the reader root and the write target are
-// separate anchors.
-func configRelativePath(configDir, sourcePath string) (string, error) {
+// ConfigRelativePath returns a parsed file's path relative to the config
+// directory, slash separated. It refuses a file outside configDir instead of
+// reducing it to something that looks relative: the reader root and the write
+// target are separate anchors.
+func ConfigRelativePath(configDir, sourcePath string) (string, error) {
 	if rel, err := filepath.Rel(configDir, sourcePath); err == nil {
 		rel = filepath.ToSlash(rel)
 		if rel != "." && fs.ValidPath(rel) {

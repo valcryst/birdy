@@ -347,6 +347,39 @@
 				</div>
 			</div>
 
+			{{if and .Adaptive .Structures}}
+			{{/* Only the local adaptive builder fills this; the field carries no JSON. */}}
+			<div class="section-head">
+				<h2 class="section-title">{{template "icon-file"}}Structure birdy's model does not carry</h2>
+			</div>
+			<div class="card">
+				<div class="card-header">
+					<span class="card-title">Kept in your files as written</span>
+					<span class="badge">{{len .Structures}}</span>
+				</div>
+				<div class="card-body">
+					<p class="text-muted" style="margin-top:0;font-size:0.8125rem">
+						These top-level constructs have no object in birdy's model. They stay in the files untouched, no form
+						here edits them, and each location is the line where it starts in the files on disk.
+					</p>
+					<div class="table-scroll">
+						<table>
+							<thead><tr><th>Construct</th><th>Name</th><th>Where</th></tr></thead>
+							<tbody>
+								{{range .Structures}}
+								<tr>
+									<td class="mono">{{.Type}}</td>
+									<td class="mono">{{if .Name}}{{.Name}}{{else}}<span class="text-muted">none</span>{{end}}</td>
+									<td class="mono">{{.File}}:{{.Line}}</td>
+								</tr>
+								{{end}}
+							</tbody>
+						</table>
+					</div>
+				</div>
+			</div>
+			{{end}}
+
 			{{if .RenderErr}}
 			<div class="card panel-danger">
 				<div class="panel-head">{{template "icon-alert"}}{{if .Adaptive}}Cannot read the config files{{else}}Cannot render a config{{end}}</div>

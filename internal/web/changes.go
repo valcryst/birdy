@@ -83,6 +83,11 @@ type changesView struct {
 	SetCount    int `json:"setCount"`
 	PolicyCount int `json:"policyCount"`
 
+	// Structures are the top-level constructs the model cannot carry. They stay
+	// off the wire: a federation peer reads this router's change state, not its
+	// config layout.
+	Structures []unmodeledStructure `json:"-"`
+
 	// CandidateHash hashes the config birdy would write with the real passwords,
 	// and RunningHash the file on disk, so a reader on another router can see a
 	// divergence without either text leaving this one.
