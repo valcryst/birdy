@@ -172,6 +172,21 @@ func (s *Store) ReturnAdaptiveDraftToPending(applied AdaptiveDraft) (bool, error
 	return affectedAny(res)
 }
 
+// DiscardAdaptiveDraft deletes the pending draft d names and nothing else: the row
+// must still carry d's revision and base hash and still be pending. It reports
+// false when the draft moved on or an apply has claimed it. An applied draft is
+// resolved by a confirm or a rollback, never discarded here.
+func (s *Store) DiscardAdaptiveDraft(pending AdaptiveDraft) (bool, error) {
+	res, err := s.db.Exec(`
+		DELETE FROM config_drafts
+		WHERE instance = ? AND revision = ? AND base_hash = ? AND state = ?`,
+		strings.TrimSpace(pending.Instance), pending.Revision, pending.BaseHash, AdaptiveDraftPending)
+	if err != nil {
+		return false, fmt.Errorf("store: discard adaptive draft: %w", err)
+	}
+	return affectedAny(res)
+}
+
 // ConsumeAdaptiveDraft deletes an applied draft whose changes are now confirmed:
 // the config files carry them, so the draft has nothing left to write.
 //

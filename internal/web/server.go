@@ -612,6 +612,9 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /bmp/{name}/delete", s.requireAuth(s.handleBMPDelete))
 
 	s.mux.Handle("GET /changes", s.requireAuth(s.handleChanges))
+	// Discarding a draft destroys only the operator's staged changes: no file is
+	// written and BIRD is not asked anything. The write guard still applies.
+	s.mux.Handle("POST /changes/draft/discard", s.requireAuth(s.handleDiscardConfigDraft))
 	// A central Birdy applies on a remote router through these. They are
 	// deliberately outside writeGuard: the local --read-only covers this node,
 	// and the target answers with its own 403 when it is read-only.

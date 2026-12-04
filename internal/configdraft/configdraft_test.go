@@ -238,3 +238,75 @@ func TestDraftSaveWaitsForAPendingApplyToResolve(t *testing.T) {
 		t.Fatalf("CurrentDraft = (_, %v, %v), want no draft stored", ok, err)
 	}
 }
+
+// Discarding deletes exactly the pending revision a page showed. A newer draft or
+// an applied one must survive: the guarded delete is what keeps a stale page from
+// clearing work it never saw.
+func TestDraftDiscardLeavesANewerOrAppliedDraftAlone(t *testing.T) {
+	tests := []struct {
+		name         string
+		prepare      func(t *testing.T, drafts *configdraft.InstanceDrafts) configdraft.Draft
+		wantRevision int64
+		wantState    store.AdaptiveDraftState
+	}{
+		{
+			name: "a revision a newer draft replaced",
+			prepare: func(t *testing.T, drafts *configdraft.InstanceDrafts) configdraft.Draft {
+				t.Helper()
+				shown, err := drafts.SaveDraft(officePrefixes(), configHashBefore)
+				if err != nil {
+					t.Fatalf("SaveDraft: %v", err)
+				}
+				if _, err := drafts.SaveDraft(officePrefixes(), configHashBefore); err != nil {
+					t.Fatalf("SaveDraft: %v", err)
+				}
+				return shown
+			},
+			wantRevision: 2,
+			wantState:    store.AdaptiveDraftPending,
+		},
+		{
+			name: "an applied draft",
+			prepare: func(t *testing.T, drafts *configdraft.InstanceDrafts) configdraft.Draft {
+				t.Helper()
+				saved, err := drafts.SaveDraft(officePrefixes(), configHashBefore)
+				if err != nil {
+					t.Fatalf("SaveDraft: %v", err)
+				}
+				if applied, err := drafts.MarkApplied(saved, configHashAfter); err != nil || !applied {
+					t.Fatalf("MarkApplied = (%v, %v), want the draft applied", applied, err)
+				}
+				current, ok, err := drafts.CurrentDraft()
+				if err != nil || !ok {
+					t.Fatalf("CurrentDraft = (_, %v, %v), want the applied draft", ok, err)
+				}
+				return current
+			},
+			wantRevision: 1,
+			wantState:    store.AdaptiveDraftApplied,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := openDraftEnv(t)
+			drafts := newDrafts(t, env)
+			target := tt.prepare(t, drafts)
+
+			discarded, err := drafts.Discard(target)
+			if err != nil {
+				t.Fatalf("Discard: %v", err)
+			}
+			if discarded {
+				t.Fatal("Discard deleted a draft that was not the pending current row")
+			}
+			current, ok, err := drafts.CurrentDraft()
+			if err != nil || !ok {
+				t.Fatalf("CurrentDraft = (_, %v, %v), want the draft kept", ok, err)
+			}
+			if current.Revision != tt.wantRevision || current.State != tt.wantState {
+				t.Fatalf("stored draft = revision %d state %q, want revision %d state %q",
+					current.Revision, current.State, tt.wantRevision, tt.wantState)
+			}
+		})
+	}
+}

@@ -43,6 +43,7 @@ type configDraftLifecycle interface {
 	MarkApplied(draft configdraft.Draft, appliedHash string) (bool, error)
 	ReturnToPending(draft configdraft.Draft) (bool, error)
 	Confirm(draft configdraft.Draft) (bool, error)
+	Discard(draft configdraft.Draft) (bool, error)
 }
 
 func (s *Server) draftLifecycle() (configDraftLifecycle, error) {

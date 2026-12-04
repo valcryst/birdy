@@ -30,17 +30,25 @@ func (s *Server) buildAdaptiveChangesView(r *http.Request) (changesView, error) 
 	if reconcileErr != nil {
 		s.log.Error("reconcile the config draft", "error", reconcileErr)
 	}
-	source, err := s.readAdaptiveConfig()
-	if err != nil {
-		v.LiveErr = err.Error()
-		v.RenderErr = err.Error()
+	source, readErr := s.readAdaptiveConfig()
+	filesHash := ""
+	if readErr != nil {
+		v.LiveErr = readErr.Error()
+		v.RenderErr = readErr.Error()
 		v.Ownership = "unknown"
 		s.fillPendingState(&v)
+	} else {
+		filesHash = source.current.LogicalHash
+		v.Ownership = adaptiveAuthorship(source).String()
+		v.RunningHash = filesHash
+		s.fillPendingState(&v)
+	}
+	if err := s.fillPendingDraftControl(&v, filesHash); err != nil {
+		s.log.Warn("read the pending config draft for the discard control", "error", err)
+	}
+	if readErr != nil {
 		return v, nil
 	}
-	v.Ownership = adaptiveAuthorship(source).String()
-	v.RunningHash = source.current.LogicalHash
-	s.fillPendingState(&v)
 
 	candidate, blockers, err := s.adaptiveViewCandidate(source)
 	if err != nil {

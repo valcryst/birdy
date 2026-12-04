@@ -55,6 +55,7 @@ type AdaptiveDraftStore interface {
 	MarkAdaptiveDraftApplied(base store.AdaptiveDraft, appliedHash string) (bool, error)
 	ReturnAdaptiveDraftToPending(applied store.AdaptiveDraft) (bool, error)
 	ConsumeAdaptiveDraft(applied store.AdaptiveDraft) (bool, error)
+	DiscardAdaptiveDraft(pending store.AdaptiveDraft) (bool, error)
 }
 
 // InstanceDrafts is one instance's config draft and the steps that act on it. It
@@ -135,6 +136,22 @@ func (d *InstanceDrafts) SaveDraft(changes configmap.Draft, baseHash string) (Dr
 		return Draft{}, fmt.Errorf("save the config draft of %s: %w", d.instance, err)
 	}
 	return draftFromRow(row)
+}
+
+// Discard deletes the pending draft d was read from and nothing else: the row must
+// still carry d's revision and base hash and still be pending. It reports false
+// when the draft moved on or an apply claimed it. An applied draft is resolved by a
+// confirm or a rollback, never discarded here.
+func (d *InstanceDrafts) Discard(draft Draft) (bool, error) {
+	discarded, err := d.rows.DiscardAdaptiveDraft(store.AdaptiveDraft{
+		Instance: d.instance,
+		Revision: draft.Revision,
+		BaseHash: draft.BaseHash,
+	})
+	if err != nil {
+		return false, fmt.Errorf("discard the config draft of %s: %w", d.instance, err)
+	}
+	return discarded, nil
 }
 
 // draftFromRow decodes one stored row. A payload that cannot be read is an error,

@@ -596,6 +596,10 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 .token-actions label { margin: 0; }
 .token-actions select { width: auto; min-width: 110px; padding: 6px 30px 6px 10px; }
 .token-row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: 9px 0; border-top: 1px solid var(--line); }
+.draft-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-bottom: 16px; padding: 10px var(--card-gutter); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-alt); font-size: var(--fs-sm); }
+.draft-copy { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.draft-bar form { margin: 0; }
+
 .form-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .test-success { color: var(--success); }
 .test-error { color: var(--danger); }

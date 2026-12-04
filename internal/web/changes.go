@@ -59,6 +59,9 @@ type changesView struct {
 	// DraftErrs are the changes of a pending adaptive draft that the updater
 	// refuses. They block an apply the same way a render error does.
 	DraftErrs []string `json:"draftErrs"`
+	// PendingDraft is the stored draft Changes offers to discard. It is nil when
+	// no draft is pending and when an apply has already claimed it.
+	PendingDraft *pendingDraftControl `json:"-"`
 
 	LivePath       string          `json:"-"`
 	LiveErr        string          `json:"liveErr"` // why the running config could not be read

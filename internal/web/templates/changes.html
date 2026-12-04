@@ -45,6 +45,20 @@
 				<div class="{{if .Pending}}is-warning{{else if .DraftErrs}}is-blocked{{else if .InSync}}is-ready{{else if or .RenderErr (not .Check.OK)}}is-blocked{{else if .Dangers}}is-warning{{else}}is-ready{{end}}"><span>4</span><strong>Apply</strong><small>{{if .Pending}}Confirm{{else if .DraftErrs}}Blocked{{else if .InSync}}In sync{{else if or .RenderErr (not .Check.OK)}}Blocked{{else if .Dangers}}Review{{else}}Ready{{end}}</small></div>
 			</div>
 
+			{{if and .PendingDraft (not .ReadOnly)}}
+			<div class="draft-bar">
+				<div class="draft-copy">
+					<strong>Pending draft revision {{.PendingDraft.Revision}}</strong>
+					{{if .PendingDraft.Stale}}<span class="badge badge-warning">stale</span><span class="text-muted">Written against other config files. Discarding clears only the stored draft.</span>
+					{{else}}<span class="text-muted">Discarding deletes only the stored draft. No config file is written and BIRD is not touched.</span>{{end}}
+				</div>
+				<form method="post" action="/changes/draft/discard" id="discard-draft" data-confirm="Discard pending config draft revision {{.PendingDraft.Revision}}? This deletes only the stored draft. No config file is written and BIRD is not touched.">
+					<input type="hidden" name="draftView" value="{{.PendingDraft.ViewToken}}">
+					<button type="submit" class="btn btn-danger">{{template "icon-trash"}}Discard draft</button>
+				</form>
+			</div>
+			{{end}}
+
 			{{if .DraftErrs}}
 			<div class="card panel-danger">
 				<div class="panel-head">{{template "icon-alert"}}The draft cannot be written</div>
@@ -223,6 +237,7 @@
 						{{if .Adaptive}}<div class="hint" style="margin-bottom:12px">The apply is refused outright if the files changed since birdy adopted them, or if the config would remove or restrict the control socket birdy writes through.</div>{{end}}
 						<div class="form-actions" style="margin-top:0">
 							<button type="submit" class="btn btn-primary">{{template "icon-bolt"}}Apply to BIRD</button>
+							{{if .PendingDraft}}<button type="submit" form="discard-draft" class="btn btn-danger">{{template "icon-trash"}}Discard draft</button>{{end}}
 						</div>
 					</form>
 				</div>
