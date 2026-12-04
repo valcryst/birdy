@@ -171,13 +171,16 @@
 
 			<section data-tab-panel="bogons" {{if ne .Tab "bogons"}}hidden{{end}} class="tab-panel">
 				<div class="card">
-					<div class="card-header"><span class="card-title">{{template "icon-shield"}}Bogons</span></div>
-					<div class="card-body">
-						<p class="text-muted" style="margin-top:0">
+					<div class="card-header"><span class="card-title settings-help">{{template "icon-shield"}}Bogons {{template "help-button" "settings-bogons-help"}}</span></div>
+					<div popover id="settings-bogons-help" class="section-help" aria-label="About bogon lists">
+						{{template "help-close" "settings-bogons-help"}}
+						<p>
 							Address space and AS numbers that must never appear in BGP. Every import policy with
 							"reject bogon prefixes" or an AS-path check reads these lists, and generated filters name them
-							directly — which is why they live here rather than in the Library, and cannot be deleted or announced.
+							directly &mdash; which is why they live here rather than in the Library, and cannot be deleted or announced.
 						</p>
+					</div>
+					<div class="card-body">
 						<form method="post" action="/settings/bogons">
 							<div class="field-row">
 								<div class="field">
@@ -216,7 +219,17 @@
 
 			<section data-tab-panel="access" {{if ne .Tab "access"}}hidden{{end}} class="tab-panel">
 				<div class="card">
-					<div class="card-header"><span class="card-title">{{template "icon-key"}}Access control</span>{{if .WideOpen}}<span class="badge badge-warning">open to any IP</span>{{end}}</div>
+					<div class="card-header"><span class="card-title settings-help">{{template "icon-key"}}Access control {{template "help-button" "settings-access-help"}}</span>{{if .WideOpen}}<span class="badge badge-warning">open to any IP</span>{{end}}</div>
+					<div popover id="settings-access-help" class="section-help" aria-label="How IP access control works">
+						{{template "help-close" "settings-access-help"}}
+						<p>
+							An application-level firewall: only these IPs and CIDRs may reach birdy at all. A blocked client gets
+							<strong>no response</strong> &mdash; the connection is simply closed &mdash; and it applies to every
+							request, including the unauthenticated <span class="mono">/metrics</span>. Empty, or a
+							<span class="mono">0.0.0.0/0</span> entry, means no restriction; <strong>loopback is always allowed</strong>,
+							so an SSH tunnel can never be locked out.
+						</p>
+					</div>
 					<div class="card-body">
 						{{if .WideOpen}}
 						<p class="text-muted" style="margin-top:0">
@@ -227,13 +240,6 @@
 							A restricted list also switches on <span class="mono">/metrics</span>.
 						</p>
 						{{end}}
-						<p style="margin-top:0">
-							An application-level firewall: only these IPs and CIDRs may reach birdy at all. A blocked client gets
-							<strong>no response</strong> &mdash; the connection is simply closed &mdash; and it applies to every
-							request, including the unauthenticated <span class="mono">/metrics</span>. Empty, or a
-							<span class="mono">0.0.0.0/0</span> entry, means no restriction; <strong>loopback is always allowed</strong>,
-							so an SSH tunnel can never be locked out.
-						</p>
 						<p class="hint" style="margin-bottom:14px">
 							You are connecting from <span class="chip mono">{{if .ConnectingIP}}{{.ConnectingIP}}{{else}}unknown{{end}}</span>
 							&mdash; add it before you restrict, or reach birdy over an SSH tunnel (<span class="mono">ssh -L 8080:127.0.0.1:8080</span>).
@@ -250,18 +256,21 @@
 					</div>
 				</div>
 				<div class="card">
-					<div class="card-header"><span class="card-title">{{template "icon-key"}}Allowed host names</span></div>
-					<div class="card-body">
-						<p style="margin-top:0">
+					<div class="card-header"><span class="card-title settings-help">{{template "icon-key"}}Allowed host names {{template "help-button" "settings-hosts-help"}}</span></div>
+					<div popover id="settings-hosts-help" class="section-help" aria-label="How host name filtering works">
+						{{template "help-close" "settings-hosts-help"}}
+						<p>
 							A browser is answered only when it reaches birdy by <strong>IP address</strong>, as
 							<span class="mono">localhost</span>, or by a name listed here. Any other name is refused, so a hostile
 							web page that points its own name at birdy (DNS rebinding) gets nowhere, even from an allowed IP or
 							through your SSH tunnel. List the names you type into the address bar.
 						</p>
-						<p class="hint" style="margin-bottom:14px">
+						<p>
 							Machine clients are not affected: other birdy instances reading this one with a token, and
 							Prometheus scraping <span class="mono">/metrics</span>, work by any name.
 						</p>
+					</div>
+					<div class="card-body">
 						{{if .HostsErr}}<div class="error-text" style="white-space:pre-line">{{.HostsErr}}</div>{{end}}
 						<form method="post" action="/settings/hosts">
 							<div class="field">
@@ -278,14 +287,17 @@
 			<section data-tab-panel="alerts" {{if ne .Tab "alerts"}}hidden{{end}} class="tab-panel">
 				<div class="card">
 					<div class="card-header">
-						<span class="card-title">{{template "icon-bell"}}Alert destinations</span>
+						<span class="card-title settings-help">{{template "icon-bell"}}Alert destinations {{template "help-button" "settings-alerts-help"}}</span>
 						<a class="btn btn-success" href="/alerts/new">{{template "icon-plus"}}Add destination</a>
 					</div>
-					<p class="card-intro">
-						Where birdy sends a notification when a session goes down, recovers, flaps, or hits its import limit — and
-						when a config is applied or reverted. Add as many as you like; each gets a message shaped for its platform.
-						Save a destination, then use <strong>Test</strong> to confirm it before you rely on it.
-					</p>
+					<div popover id="settings-alerts-help" class="section-help" aria-label="About alert destinations">
+						{{template "help-close" "settings-alerts-help"}}
+						<p>
+							Where birdy sends a notification when a session goes down, recovers, flaps, or hits its import limit &mdash; and
+							when a config is applied or reverted. Add as many as you like; each gets a message shaped for its platform.
+							Save a destination, then use <strong>Test</strong> to confirm it before you rely on it.
+						</p>
+					</div>
 					<div class="table-scroll">
 					<table>
 						<thead><tr><th>Name</th><th>Type</th><th>Target</th><th>Enabled</th><th class="num">Actions</th></tr></thead>
@@ -315,15 +327,18 @@
 
 			<section data-tab-panel="advanced" {{if ne .Tab "advanced"}}hidden{{end}} class="tab-panel">
 				<div class="card {{if .RawErr}}panel-danger{{else}}panel-warning{{end}}">
-					<div class="panel-head">{{template "icon-terminal"}}Raw configuration</div>
-					<div class="card-body">
-						<p style="margin-top:0;font-size:0.8125rem" class="text-muted">
+					<div class="panel-head settings-help">{{template "icon-terminal"}}Raw configuration {{template "help-button" "settings-raw-help"}}</div>
+					<div popover id="settings-raw-help" class="section-help" aria-label="About raw configuration">
+						{{template "help-close" "settings-raw-help"}}
+						<p>
 							Appended verbatim to the end of the generated <span class="mono">bird.conf</span>. The escape hatch for what birdy does not
 							model &mdash; extra tables, other protocols, graceful restart tuning. (BFD for a BGP session is set on the peer, not here:
 							the generated BFD protocol takes every session that asks for BFD.) <strong>birdy does not understand any of it.</strong>
 							Nothing here is linted, diffed intelligently, or protected from you; the only check it gets is
 							<span class="mono">bird -p</span>, which runs before this saves.
 						</p>
+					</div>
+					<div class="card-body">
 						{{if .RawErr}}
 						<div class="error-text">{{.RawErr}}</div>
 						{{if .RawOutput}}<pre class="code-block" style="margin-top:12px">{{.RawOutput}}</pre>{{end}}

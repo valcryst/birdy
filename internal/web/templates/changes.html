@@ -19,8 +19,6 @@
 					<h1>Changes</h1>
 					{{if remoteView .}}
 					<div class="page-sub">What the selected instance would write to its <span class="mono">bird.conf</span> and its <span class="mono">birdy.d/</span> directory, and how it differs from what is running there.</div>
-					{{else}}
-					<div class="page-sub">What birdy would write to <span class="mono">{{.LivePath}}</span> and its <span class="mono">birdy.d/</span> directory, and how it differs from what is running now.</div>
 					{{end}}
 				</div>
 				<div class="page-header-actions">
@@ -208,14 +206,13 @@
 						<dt>Running hash</dt><dd class="mono">{{if .RunningHash}}{{shortsha .RunningHash}}{{else}}no config readable{{end}}</dd>
 						<dt>Model</dt><dd>{{.PeerCount}} peers, {{.SetCount}} prefix sets, {{.PolicyCount}} policies</dd>
 					</div>
-					<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">
-						{{if and .CandidateHash .RunningHash}}
-							{{if eq .CandidateHash .RunningHash}}The config birdy would write already matches the file on disk, session passwords included.
-							{{else}}The config birdy would write differs from the file on disk. These hashes include the session passwords, so a changed password alone counts as a difference.
-							{{end}}
-						{{else}}birdy has nothing to compare: {{if not .CandidateHash}}the model did not render a config{{else}}the running config could not be read{{end}}.
+					{{if and .CandidateHash .RunningHash}}
+						{{if eq .CandidateHash .RunningHash}}
+						<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">The config birdy would write already matches the file on disk, session passwords included.</p>
 						{{end}}
-					</p>
+					{{else}}
+					<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">birdy has nothing to compare: {{if not .CandidateHash}}the model did not render a config{{else}}the running config could not be read{{end}}.</p>
+					{{end}}
 				</div>
 			</div>
 

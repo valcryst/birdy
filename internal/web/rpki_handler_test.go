@@ -137,7 +137,7 @@ func TestInBirdColumnDistinguishesRenderedFromApplied(t *testing.T) {
 	if !strings.Contains(body, "not rendered") {
 		t.Error("a disabled server should read \"not rendered\"")
 	}
-	if strings.Contains(body, "not applied") && !strings.Contains(body, "reads <span") {
+	if strings.Contains(body, ">not applied</span>") {
 		t.Error("a disabled server must not read \"not applied\"")
 	}
 
@@ -148,11 +148,11 @@ func TestInBirdColumnDistinguishesRenderedFromApplied(t *testing.T) {
 		t.Fatal(err)
 	}
 	body = env.do(t, "GET", "/rpki", nil).Body.String()
-	if !strings.Contains(body, "not applied") {
+	if !strings.Contains(body, ">not applied</span>") {
 		t.Error("an enabled server BIRD is not running should read \"not applied\"")
 	}
-	if !strings.Contains(body, "has never written") {
-		t.Error("the page should explain why nothing is running")
+	if strings.Contains(body, "has never written") {
+		t.Error("the RTR table should not show the old explanation below the rows")
 	}
 }
 

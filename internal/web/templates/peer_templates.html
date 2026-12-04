@@ -33,14 +33,17 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-peers"}}Templates</span>
+					<span class="card-title">{{template "icon-peers"}}Templates{{if not (remoteView .)}} {{template "help-button" "peer-templates-help"}}{{end}}</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/peers/templates/new">{{template "icon-plus"}}Add template</a>{{end}}
 				</div>
 				{{if not (remoteView .)}}
-				<p class="card-intro">
-					To capture the shape of a peer you already have, open that peer and choose <strong>Save as template</strong>.
-					To add a session of a template's kind, use <strong>Add peer</strong> on its row &mdash; only the identity is left to type.
-				</p>
+				<div popover id="peer-templates-help" class="section-help" aria-label="Using peer templates">
+					{{template "help-close" "peer-templates-help"}}
+					<p>
+						To capture the shape of a peer you already have, open that peer and choose <strong>Save as template</strong>.
+						To add a session of a template's kind, use <strong>Add peer</strong> on its row &mdash; only the identity is left to type.
+					</p>
+				</div>
 				{{end}}
 				<div class="table-scroll">
 				<table>

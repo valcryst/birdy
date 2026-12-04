@@ -2,13 +2,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg">
-<link rel="stylesheet" href="/static/style.css?v=dev-ui23">
+<link rel="stylesheet" href="/static/style.css?v=dev-ui24">
 <link rel="stylesheet" href="/static/ng-dark.css">
 <script src="/static/theme-bootstrap.js?v=dev-ui14"></script>
 <script src="/static/theme.js?v=dev-ui15" defer></script>
 <script src="/static/ui.js?v=dev-ui13" defer></script>
 <script src="/static/command-palette.js?v=dev-ui12" defer></script>
 {{end}}
+
+{{define "help-button"}}<button type="button" class="help-button" popovertarget="{{.}}" aria-label="Help"><span aria-hidden="true">?</span></button>{{end}}
+
+{{define "help-close"}}<button type="button" class="help-close" popovertarget="{{.}}" popovertargetaction="hide" aria-label="Close help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>{{end}}
 
 {{define "icon-dashboard"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>{{end}}
 {{define "icon-search"}}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>{{end}}

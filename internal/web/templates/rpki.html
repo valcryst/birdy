@@ -16,17 +16,17 @@
 			</div>
 			<div class="page-header">
 				<div>
-					<h1>RPKI</h1>
+					<h1 class="card-title">RPKI {{template "help-button" "rpki-help"}}</h1>
 					<div class="page-sub">Route-origin validation: does the AS announcing a prefix have the right to?</div>
 				</div>
 			</div>
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
-			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}How this works</div>
-				<div class="card-body" style="font-size:0.8125rem">
-					<p style="margin-top:0">
+			<div popover id="rpki-help" class="section-help" aria-label="How RPKI works">
+				{{template "help-close" "rpki-help"}}
+				<div>
+					<p>
 						Prefix holders publish <strong>ROAs</strong> saying which AS may originate their prefixes. BIRD does not fetch
 						those itself: an <strong>RTR server</strong> feeds it a ROA table, and an import policy calls
 						<span class="chip">roa_check</span> on every route.
@@ -36,7 +36,7 @@
 						Only <em>invalid</em> means a ROA exists and contradicts the origin. <em>Unknown</em> is most of the internet
 						and must never be dropped.
 					</p>
-					<p style="margin-bottom:0">
+					<p>
 						Start in <strong>log only</strong>: invalid routes get tagged <span class="chip">RPKI_INVALID</span> and still used,
 						so you can count them first. Move to <strong>reject invalid</strong> once the number looks sane.
 						Running a local validator (Routinator, StayRTR, rpki-client) beats depending on someone else&rsquo;s.
@@ -49,26 +49,36 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-shield"}}RTR servers</span>
+					<h2 class="card-title">{{template "icon-shield"}}RTR servers {{template "help-button" "rtr-help"}}</h2>
 					{{if not (remoteView .)}}<div class="card-header-actions">
 						<a class="btn" href="/rpki/seed" title="Create RTR servers from the RPKI protocols BIRD is already running">{{template "icon-download"}}Import from BIRD</a>
 						<a class="btn btn-success" href="/rpki/new">{{template "icon-plus"}}Add RTR server</a>
 					</div>{{end}}
 				</div>
-				<p class="card-intro">
-					Where BIRD fetches ROA data. Two servers give you redundancy; both fill the same ROA table.
-					Cloudflare&rsquo;s public endpoint ships <strong>disabled</strong> &mdash; enable it to get going, or point at a
-					validator you run yourself. birdy never dials out until you do.
-				</p>
+				<div popover id="rtr-help" class="section-help" aria-label="How RTR servers feed BIRD">
+					{{template "help-close" "rtr-help"}}
+					<div>
+						Where BIRD fetches ROA data. Two servers give you redundancy; both fill the same ROA table.
+						Cloudflare&rsquo;s public endpoint ships <strong>disabled</strong> &mdash; enable it to get going, or point at a
+						validator you run yourself. birdy never dials out until you do.
+					</div>
+				</div>
 				<div class="table-scroll">
-				<table>
-					<thead><tr><th>Name</th><th>Remote</th><th class="num">Refresh</th><th class="num">Expire</th><th>Enabled</th><th>In BIRD</th><th>Data</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
+				<table class="rtr-server-table">
+					<thead><tr><th class="rtr-server-name">Name</th><th>Remote</th><th class="num">Refresh</th><th class="num">Expire</th><th>Enabled</th><th>In BIRD</th><th>Data</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
 					<tbody data-search-target>
 						{{range .Servers}}
 						<tr>
 							<td class="mono">
 								{{if remoteView $}}{{.Name}}{{else}}<a href="/rpki/{{.Name}}/edit">{{.Name}}</a>{{end}}
-								{{if .Description}}<div class="text-muted" style="font-size:0.75rem">{{.Description}}</div>{{end}}
+								{{if .Description}}
+								{{$descriptionID := printf "rtr-description-%s" .Name}}
+								<button type="button" class="help-button rtr-description-button" popovertarget="{{$descriptionID}}" aria-label="Description for {{.Name}}"><span aria-hidden="true">?</span></button>
+								<div popover id="{{$descriptionID}}" class="section-help rtr-description" aria-label="Description for {{.Name}}">
+									{{template "help-close" $descriptionID}}
+									<p>{{.Description}}</p>
+								</div>
+								{{end}}
 							</td>
 							<td class="mono">{{.Host}}<span class="text-muted">:{{.Port}}</span></td>
 							<td class="num mono">{{if .Refresh}}{{.Refresh}}s{{else}}<span class="text-muted">default</span>{{end}}</td>
@@ -80,7 +90,7 @@
 								{{else if not .Enabled}}<span class="text-muted" title="A disabled server is not rendered into the config at all.">not rendered</span>
 								{{else}}<span class="badge badge-warning" title="It is in the candidate config, but birdy has not applied one.">not applied</span>{{end}}
 							</td>
-							<td>
+							<td class="rtr-server-data">
 								{{$feed := index $.Feeds .Name}}
 								{{if $feed.Live}}
 								<div class="mono">{{if $feed.HasSession}}session {{$feed.SessionID}} &middot; serial {{$feed.Serial}}{{else}}{{$feed.NoDataText}}{{end}} <span class="text-muted">&middot; {{$feed.RTRVersionText}}</span></div>
@@ -108,25 +118,18 @@
 				</table>
 				</div>
 				{{template "pager" .ServerPager}}
-				<div class="card-body preview-note">
-					<strong>In BIRD</strong> shows what the router is actually running, read from its control socket.
-					birdy is read-only and has never written <span class="mono">/etc/bird/bird.conf</span>, so an enabled server
-					reads <span class="badge badge-warning">not applied</span> until you copy the config from
-					{{if remoteLink . "/changes"}}<a href="/changes">Changes</a>{{else}}Changes{{end}} across yourself.
-				</div>
 			</div>
 
 			{{if .Unmanaged}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-activity"}}RTR sessions BIRD runs that birdy does not model</span>
+					<h2 class="card-title">{{template "icon-activity"}}Unmanaged RTR sessions {{template "help-button" "unmanaged-rtr-help"}}</h2>
 				</div>
-				<p class="card-intro">
-					Read-only: BIRD runs these RPKI protocols, but no RTR server in the model names them, so there is
-					nothing to edit or restart here. The session, serial and ROA numbers are the ones the poller already read;
-					a session BIRD only started listing again shows none until birdy has read it.
-					{{if not (remoteView .)}}<a href="/rpki/seed">Import from BIRD</a> adopts one into the model.{{else}}Adopting one happens on that router, under RPKI, then Import from BIRD.{{end}}
-				</p>
+				<div popover id="unmanaged-rtr-help" class="section-help" aria-label="About unmanaged RTR sessions">
+					{{template "help-close" "unmanaged-rtr-help"}}
+					<p>BIRD runs these sessions, but birdy does not model them. Session, serial and ROA counts appear after birdy reads them.</p>
+					<p>{{if not (remoteView .)}}<a href="/rpki/seed">Import from BIRD</a> adopts one into the model.{{else}}To add one to the model, use RPKI, then Import from BIRD, on that router.{{end}}</p>
+				</div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>State</th><th>Remote</th><th>RTR</th><th>Session / Serial</th><th>ROAs</th><th>Serial age</th></tr></thead>
@@ -153,12 +156,14 @@
 			{{end}}
 
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-filter"}}Which policies validate</span></div>
-				<p class="card-intro">
-					Every import policy and what it does about RPKI. The ones doing <strong>nothing</strong> are here too:
-					a policy that carries half your sessions and never checks an origin is the thing you came to this page to find.
-					<strong>Used by</strong> is the blast radius &mdash; the sessions that change behaviour when you switch a policy to reject.
-				</p>
+				<div class="card-header">
+					<h2 class="card-title">{{template "icon-filter"}}Which policies validate {{template "help-button" "rov-help"}}</h2>
+				</div>
+				<div popover id="rov-help" class="section-help" aria-label="Reading the RPKI policy table">
+					{{template "help-close" "rov-help"}}
+					The table includes every import policy, even those that do not check RPKI.
+					<strong>Used by</strong> lists the sessions affected if you switch the policy to reject invalid routes.
+				</div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Import policy</th><th>RPKI</th><th>What it does to an invalid route</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>

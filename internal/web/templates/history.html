@@ -17,7 +17,7 @@
 			<div class="page-header">
 				<div>
 					<h1>Apply history</h1>
-					<div class="page-sub">{{if remoteView .}}Every config the selected instance has applied, newest first.{{else}}Every config birdy has applied, newest first. Open one to see it, diff it against what is running, or put it back.{{end}}</div>
+					{{if remoteView .}}<div class="page-sub">Every config the selected instance has applied, newest first.</div>{{end}}
 				</div>
 			</div>
 

@@ -19,19 +19,21 @@
 
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-peers"}}Configured peers</span>
+					<h1 class="card-title">{{template "icon-peers"}}Configured peers {{template "help-button" "peers-help"}}</h1>
 					<div class="card-header-actions">
 						<a class="btn" href="/peers/templates" title="Shared policy chains, limits and safeguards that many peers link to">{{template "icon-copy"}}Templates</a>
 						<a class="btn" href="/peers/seed" title="Create peers from the sessions BIRD is already running">{{template "icon-download"}}Import from BIRD</a>
 						<a class="btn btn-success" href="/peers/new">{{template "icon-plus"}}Add peer</a>
 					</div>
 				</div>
-				<p class="card-intro">
-					The BGP sessions birdy <strong>would configure</strong>. Nothing here is applied to the router yet &mdash;
-					review the generated config under <a href="/changes">Changes</a>.
-					Click a name for its live session; use the pencil to edit its configuration.
-					A peer BIRD has never seen reads <span class="badge badge-warning">not applied</span>.
-				</p>
+				<div popover id="peers-help" class="section-help" aria-label="Configured peers vs. live sessions">
+					{{template "help-close" "peers-help"}}
+					<div>
+						The BGP sessions birdy <strong>would configure</strong>. Review the generated config under <a href="/changes">Changes</a>.
+						Click a name for its live session; use the pencil to edit its configuration.
+						A peer BIRD has never seen reads <span class="badge badge-warning">not applied</span>.
+					</div>
+				</div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr>

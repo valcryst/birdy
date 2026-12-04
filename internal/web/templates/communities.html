@@ -24,14 +24,17 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-library"}}Named communities</span>
+					<span class="card-title">{{template "icon-library"}}Named communities {{template "help-button" "named-communities-help"}}</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/communities/new">{{template "icon-plus"}}Add community</a>{{end}}
 				</div>
-				<p class="card-intro">
-					Define a BGP community once, give it a name, and reuse it. Each renders to a BIRD
-					<code class="mono">define</code>, so the name documents your community scheme in one place and is usable
-					by name in the raw-config block.
-				</p>
+				<div popover id="named-communities-help" class="section-help" aria-label="About named communities">
+					{{template "help-close" "named-communities-help"}}
+					<p>
+						Define a BGP community once, give it a name, and reuse it. Each renders to a BIRD
+						<code class="mono">define</code>, so the name documents your community scheme in one place and is usable
+						by name in the raw-config block.
+					</p>
+				</div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Value</th><th>Kind</th><th>Description</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>

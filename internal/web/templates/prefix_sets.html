@@ -24,12 +24,15 @@
 			{{else}}
 			<div class="card">
 				<div class="card-header">
-					<span class="card-title">{{template "icon-library"}}Prefix sets</span>
+					<span class="card-title">{{template "icon-library"}}Prefix sets {{template "help-button" "prefix-sets-help"}}</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/library/prefix-sets/new">{{template "icon-plus"}}Add prefix set</a>{{end}}
 				</div>
-				<p class="card-intro">
-					Named lists of prefixes, used to filter what a peer may send you and to decide what you announce.
-				</p>
+				<div popover id="prefix-sets-help" class="section-help" aria-label="About prefix sets">
+					{{template "help-close" "prefix-sets-help"}}
+					<p>
+						Named lists of prefixes, used to filter what a peer may send you and to decide what you announce.
+					</p>
+				</div>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Family</th><th class="num">Prefixes</th><th>Originated</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>

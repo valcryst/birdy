@@ -643,6 +643,60 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 .compact tbody td, .compact thead th { padding-block: 4px; }
 .compact .section-head { margin-top: 16px; margin-bottom: 8px; }
 .card-intro { margin: 0; padding: var(--space-2) var(--card-gutter); color: var(--text-muted); font-size: var(--fs-sm); max-width: 78ch; }
+.help-button, .help-close {
+	display: inline-grid;
+	place-items: center;
+	width: var(--control-height-sm);
+	height: var(--control-height-sm);
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: transparent;
+	color: var(--text-muted);
+	cursor: help;
+}
+.help-close { position: absolute; inset: 3px 3px auto auto; cursor: pointer; }
+.help-close svg { width: 14px; height: 14px; }
+.help-button:hover, .help-close:hover { color: var(--text); background: var(--surface-alt); }
+.help-button span {
+	display: grid;
+	place-items: center;
+	width: 16px;
+	height: 16px;
+	border: 1px solid currentColor;
+	border-radius: 50%;
+	font: 600 var(--fs-2xs)/1 var(--font-sans);
+}
+.section-help {
+	position: fixed;
+	width: min(54ch, calc(100vw - 24px));
+	max-height: min(65dvh, 30rem);
+	padding: var(--space-3);
+	padding-inline-end: calc(var(--control-height-sm) + var(--space-2));
+	border: 1px solid var(--border);
+	border-radius: var(--radius-card);
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: 0 6px 24px rgba(0, 0, 0, 0.24);
+	font-size: var(--fs-sm);
+}
+@supports (position-area: block-end span-inline-end) {
+	.section-help {
+		inset: auto;
+		margin: var(--space-1);
+		position-area: block-end span-inline-end;
+		position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+	}
+	@media (max-width: 560px) {
+		.section-help {
+			position-area: block-end span-all;
+			justify-self: center;
+			position-try-fallbacks: flip-block;
+		}
+	}
+}
+.section-help p { margin: 0 0 var(--space-2); }
+.section-help p:last-child { margin-bottom: 0; }
 .choice-list {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -769,6 +823,16 @@ tbody td { border-bottom: 1px solid var(--border); background: var(--surface); }
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover td { background: var(--surface-alt); }
 td.num, th.num { text-align: right; }
+
+.rtr-server-table :is(th, td):not(:first-child, :last-child) { padding-inline: var(--space-2); }
+.rtr-server-table .rtr-server-name { width: 1%; }
+.rtr-server-table td:first-child, .rtr-server-data .mono { white-space: nowrap; }
+.rtr-description-button { color: var(--info-deep); vertical-align: middle; }
+.rtr-description {
+	font-family: var(--font-sans);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
 
 /* ---------- dashboard router header ---------- */
 .hero { margin-bottom: var(--space-4); }
@@ -1469,6 +1533,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .page-tabs svg { width: 15px; height: 15px; }
 .tab-panel[hidden] { display: none; }
 
+.settings-help .help-button:not(:hover) { color: var(--info-deep); }
 /* ---------- line-numbered config ----------
    bird -p reports errors by line, so the candidate config is numbered. The
    gutter lives in ::before and is unselectable, so a drag-select or the Copy

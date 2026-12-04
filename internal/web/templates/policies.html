@@ -17,11 +17,12 @@
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
 
-			<div class="card panel-info">
-				<div class="panel-head">{{template "icon-info"}}How policies compose</div>
-				<div class="card-body" style="font-size:0.8125rem">
+			<div class="page-header"><h1 class="card-title">Policies {{template "help-button" "policy-help"}}</h1></div>
+			<div popover id="policy-help" class="section-help" aria-label="How policies compose">
+				{{template "help-close" "policy-help"}}
+				<div>
 					A peer applies its policies <strong>in order</strong>.
-					<strong>Import policies only reject</strong>, so any one of them can veto a route — they add up to "everything must pass".
+					<strong>Import policies only reject</strong>, so any one of them can veto a route: everything must pass.
 					<strong>Export policies only accept</strong>, so a route is announced if any one of them permits it, and dropped if none do.
 					Each policy becomes a BIRD function; a peer's filter simply calls them.
 				</div>
