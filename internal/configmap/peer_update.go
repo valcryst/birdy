@@ -6,6 +6,8 @@ import (
 	"github.com/floreabogdan/birdy/internal/birdcfg"
 )
 
+const sourceAddressField = "source address"
+
 // valueOption is one peer or channel option birdy writes as "key value;".
 type valueOption struct {
 	field string
@@ -129,7 +131,11 @@ func (p *peerUpdate) applyOptions(draft PeerDraft) {
 		return
 	}
 	for _, option := range peerValueOptions(draft) {
-		if option.value != nil {
+		switch {
+		case option.value == nil:
+		case option.field == sourceAddressField:
+			p.setSourceAddress(option)
+		default:
 			p.setValueOption(option)
 		}
 	}
@@ -249,7 +255,7 @@ func authStatementsRefusal(node *birdcfg.Node) string {
 // the order a created block writes them.
 func peerValueOptions(draft PeerDraft) []valueOption {
 	return []valueOption{
-		{field: "source address", key: []string{"source", "address"}, kind: valueAddress, value: draft.SourceAddress},
+		{field: sourceAddressField, key: []string{"source", "address"}, kind: valueAddress, value: draft.SourceAddress},
 		{field: "password", key: []string{"password"}, kind: valueQuoted, value: draft.Password},
 		{field: "multihop", key: []string{"multihop"}, kind: valueNumber, value: numberText(draft.Multihop)},
 	}
@@ -315,6 +321,34 @@ func (p *peerUpdate) setValueOption(option valueOption) {
 	default:
 		p.builder.block(p.object, option.field, reasonDuplicateOption, statements[1].Span)
 	}
+}
+
+// setSourceAddress edits the address of a "local IP ..." statement in place, because
+// BIRD stores it in the same field as "source address" and a second statement would
+// leave two spellings of one setting. Only the address token changes, so an AS or port
+// on that statement survives.
+func (p *peerUpdate) setSourceAddress(option valueOption) {
+	var addresses []birdcfg.Token
+	for _, node := range p.localStatements([]string{"local"}) {
+		for _, token := range statementTokens(node)[1:] {
+			if token.Kind == birdcfg.TokenIPv4 || token.Kind == birdcfg.TokenIPv6 {
+				addresses = append(addresses, token)
+			}
+		}
+	}
+	if len(addresses) == 0 {
+		p.setValueOption(option)
+		return
+	}
+	if len(addresses) > 1 || len(p.localStatements(option.key)) != 0 {
+		p.builder.block(p.object, option.field, reasonDuplicateOption, addresses[0].Span)
+		return
+	}
+	if problem := validateDraftValue(option.kind, *option.value); problem != "" {
+		p.builder.block(p.object, option.field, problem, addresses[0].Span)
+		return
+	}
+	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: addresses[0].Span, Text: *option.value})
 }
 
 // rewrite replaces one statement of the block with the text the draft asks for. The

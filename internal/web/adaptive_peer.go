@@ -164,6 +164,11 @@ type adaptivePeerFormView struct {
 	Neighbor         string
 	NeighborOrigin   string
 	NeighborEditable bool
+
+	SourceAddress         string
+	SourceAddressOrigin   string
+	SourceAddressEditable bool
+
 	Multihop         string
 	MultihopOrigin   string
 	MultihopEditable bool
@@ -293,7 +298,7 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 }
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
-	return change.Neighbor == nil && change.Multihop == nil && change.Password == nil && len(change.Channels) == 0
+	return change.Neighbor == nil && change.SourceAddress == nil && change.Multihop == nil && change.Password == nil && len(change.Channels) == 0
 }
 
 // adaptivePeerChangeFromForm reads the fields one edit may write into the change
@@ -314,6 +319,14 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 		if v.Errs["neighbor"] != "" {
 			return change, false
 		}
+	}
+	if v.SourceAddressEditable {
+		address, problem := adaptiveSourceAddressDraft(v.SourceAddress, r.FormValue("sourceAddress"))
+		if problem != "" {
+			v.Errs["sourceAddress"] = problem
+			return change, false
+		}
+		change.SourceAddress = address
 	}
 	if v.MultihopEditable {
 		multihop, problem := adaptiveMultihopDraft(v.Multihop, r.FormValue("multihop"))
@@ -392,6 +405,9 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	message := fmt.Sprintf("saved pending config draft revision %d: peer %s", revision, change.Name)
 	if change.Neighbor != nil {
 		message += " neighbor " + *change.Neighbor
+	}
+	if change.SourceAddress != nil {
+		message += " source address " + *change.SourceAddress
 	}
 	if change.Multihop != nil {
 		message += fmt.Sprintf(" multihop %d", *change.Multihop)
@@ -479,12 +495,14 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.DraftView = status.ViewToken
 	active := adaptiveActivePeerDraft(staged, status, name)
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
+	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
 	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
 	if v.Why == "" {
 		v.Why = adaptivePeerRefusal(state, v.Draft)
 	}
 	v.CanSave = v.Why == ""
 	v.NeighborEditable = v.CanSave && local
+	v.SourceAddressEditable = v.CanSave && sourceAddress
 	v.MultihopEditable = v.CanSave && multihop
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
 	return v, nil
