@@ -88,7 +88,7 @@ func (s *Server) apiModelPeerSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	change := configmap.PeerDraft{Name: reading.peer.Name, Kind: configmap.ChangeUpdate, Neighbor: &neighbor}
-	outcome, err := s.saveAdaptivePeerChange(r, change)
+	outcome, err := s.saveAdaptivePeerChange(r, change, nil)
 	if err != nil {
 		// Candidate diagnostics can quote config secrets.
 		s.log.Error("cannot stage remote peer draft", "peer", name)

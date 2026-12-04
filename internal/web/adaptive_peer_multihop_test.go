@@ -52,7 +52,7 @@ func TestAdaptivePeerMultihopSaveOfTheInheritedValueStagesNoOverride(t *testing.
 		}
 	}
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.3"},
 		"multihop": {"2"},
 	})
@@ -67,7 +67,7 @@ func TestAdaptivePeerMultihopOverrideKeepsTheStagedPassword(t *testing.T) {
 		Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate, Password: &staged,
 	}}})
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.3"},
 		"multihop": {"3"},
 	})
@@ -106,7 +106,7 @@ func TestAdaptivePeerMultihopShowsThePendingDraftValue(t *testing.T) {
 		}
 	}
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.3"},
 		"multihop": {"5"},
 	})
@@ -128,7 +128,7 @@ func TestAdaptivePeerMultihopSaveOfTheHexValueStagesNoOverride(t *testing.T) {
 		t.Errorf("the form should contain %q", want)
 	}
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.3"},
 		"multihop": {"2"},
 	})
@@ -161,7 +161,7 @@ func TestAdaptivePeerMultihopStaysReadOnlyWhenUnsupported(t *testing.T) {
 				}
 			}
 
-			rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+			rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 				"neighbor": {"10.77.3.3"},
 				"multihop": {"4"},
 			})

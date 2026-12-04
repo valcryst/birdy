@@ -111,7 +111,7 @@ func TestAdaptivePeerPasswordSaveStagesADraftWithoutEchoingIt(t *testing.T) {
 	if page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String(); strings.Contains(page, "old-secret") {
 		t.Fatal("the edit form echoed the stored password")
 	}
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.3"},
 		"password": {newPassword},
 	})
@@ -146,7 +146,7 @@ func TestAdaptivePeerSaveKeepsAStagedPassword(t *testing.T) {
 		Name: "AS702_SR3_V4", Kind: configmap.ChangeUpdate, Password: &staged,
 	}}})
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
 	assertSeeOther(t, rec, "save")
 	draft := storedDraft(t, env)
 	assertDraftRevision(t, draft, 2)
@@ -169,7 +169,7 @@ func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 	if strings.Contains(page, `<option value="">`) {
 		t.Fatal("the create form must not offer a block without a template")
 	}
-	rec := env.do(t, "POST", "/peers/new", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/new", url.Values{
 		"name": {"AS64500_LAB"}, "template": {"verizon"}, "neighbor": {"10.77.9.2"},
 		"remoteAS": {"64500"}, "password": {newPassword}, "channel": {"ipv4"},
 	})
@@ -205,7 +205,7 @@ func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 func TestAdaptivePeerCreateRefusesABlockWithoutATemplate(t *testing.T) {
 	env := localPeerEnv(t)
 
-	rec := env.do(t, "POST", "/peers/new", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/new", url.Values{
 		"name": {"AS64500_LAB"}, "neighbor": {"10.77.9.2"}, "remoteAS": {"64500"},
 		"password": {"lab-secret"},
 	})
@@ -343,7 +343,7 @@ func TestAdaptivePeerPasswordSaveRefusesAnotherAuthenticationForm(t *testing.T) 
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfKeys)
 	adoptAdaptiveConfig(t, env)
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor": {"10.77.3.3"},
 		"password": {"md5-secret"},
 	})
@@ -368,7 +368,7 @@ func TestAdaptivePeerSaveStoresATypedPendingDraft(t *testing.T) {
 	before := readAdaptiveFile(t, peerFile(env))
 	baseHash := adoptedLogicalHash(t, env)
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
 	assertSeeOther(t, rec, "save")
 
 	draft := storedDraft(t, env)
@@ -404,7 +404,7 @@ func TestAdaptivePeerSaveRefusesFilesChangedOutsideBirdy(t *testing.T) {
 	path := peerFile(env)
 	writeAdaptiveFile(t, path, readAdaptiveFile(t, path)+"\n# edited outside birdy\n")
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -425,7 +425,7 @@ func TestAdaptivePeerEditRefusesAnInheritedNeighbor(t *testing.T) {
 	}
 	// The disabled input posts nothing, so a hand-built request cannot copy the
 	// template's address into the peer either.
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.9"}})
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.9"}})
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -437,7 +437,7 @@ func TestAdaptivePeerSaveKeepsTheRestOfAPendingDraft(t *testing.T) {
 	routerID := "10.99.0.2"
 	saveTestDraft(t, env, localDrafts(t, env), configmap.Draft{RouterID: &routerID})
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.5"}})
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.5"}})
 	assertSeeOther(t, rec, "save")
 	draft := storedDraft(t, env)
 	if draft.Revision != 2 {
@@ -460,7 +460,7 @@ func TestAdaptivePeerSaveRefusesADraftWrittenAgainstOtherFiles(t *testing.T) {
 		t.Fatalf("SaveDraft: %v", err)
 	}
 
-	rec := env.do(t, "POST", "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.5"}})
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.5"}})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
 	}

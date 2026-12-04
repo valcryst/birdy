@@ -39,6 +39,8 @@ type adaptivePeerNewView struct {
 	// Blockers are the updater's refusals, one literal each.
 	Blockers []string
 	Draft    *adaptiveDraftStatus
+	// DraftView is the token the form posts back to name the draft and files it saw.
+	DraftView string
 }
 
 // HasChannel reports whether the submitted form ticked an address family, so a
@@ -75,6 +77,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	case ok:
 		v.Draft = &status
 	}
+	v.DraftView = status.ViewToken
 	if v.Why == "" {
 		v.Why = adaptivePeerRefusal(state, v.Draft)
 	}
@@ -90,7 +93,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 // saveAdaptivePeerCreate stages the submitted block and fills the form when the
 // updater refuses it. The block's placement is the updater's: the file of the
 // template it declares from, and the entry file otherwise.
-func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request) {
+func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request, shown string) {
 	v := s.adaptivePeerNewForm()
 	if v.Err != "" || !v.CanSave {
 		render(w, s.log, "adaptive_peer_new.html", v)
@@ -106,7 +109,7 @@ func (s *Server) saveAdaptivePeerCreate(w http.ResponseWriter, r *http.Request) 
 		render(w, s.log, "adaptive_peer_new.html", v)
 		return
 	}
-	outcome, err := s.saveAdaptivePeerChange(r, change)
+	outcome, err := s.saveAdaptivePeerChange(r, change, &shown)
 	if err != nil {
 		s.serverError(w, "save the config draft", err)
 		return

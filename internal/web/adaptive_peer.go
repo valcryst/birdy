@@ -103,6 +103,9 @@ type adaptiveDraftStatus struct {
 	// Stale marks a draft authored against other files than the ones on disk, so
 	// an apply refuses it.
 	Stale bool
+	// ViewToken is what a form posts back to name the draft and files it was
+	// rendered from; it is set even when no draft exists.
+	ViewToken string
 }
 
 func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +151,7 @@ type adaptivePeerFormView struct {
 	Multihop         string
 	MultihopOrigin   string
 	MultihopEditable bool
+	DraftView        string
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
 	PasswordOrigin string
@@ -163,6 +167,9 @@ type adaptivePeerFormView struct {
 	Errs        map[string]string
 	Blockers    []string
 }
+
+const staleDraftViewRefusal = "The pending draft changed since this page was loaded; nothing was saved." +
+	" Reload the page to work from the current draft."
 
 // errAdaptivePeerMissing reports a name the config files do not declare. The page
 // answers 404, the way a name the model does not hold does.
@@ -204,17 +211,30 @@ func (s *Server) handleAdaptivePeerSave(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
-	if r.PathValue("name") == "" {
-		s.saveAdaptivePeerCreate(w, r)
+	shown, valid := adaptiveShownView(r)
+	if !valid {
+		http.Error(w, "The form does not name the draft view it was loaded with. Reload the peer page.", http.StatusBadRequest)
 		return
 	}
-	s.saveAdaptivePeerEdit(w, r)
+	if r.PathValue("name") == "" {
+		s.saveAdaptivePeerCreate(w, r, shown)
+		return
+	}
+	s.saveAdaptivePeerEdit(w, r, shown)
+}
+
+// adaptiveShownView reads the draft view token the posted form was rendered with. A
+// missing or malformed value is invalid rather than "no draft", so a form from
+// before this field existed cannot pass as one that saw no draft.
+func adaptiveShownView(r *http.Request) (string, bool) {
+	token := r.PostFormValue("draftView")
+	return token, adaptiveDraftViewShape.MatchString(token)
 }
 
 // saveAdaptivePeerEdit stages one peer's changed fields. A field the page cannot
 // write is not part of the change, so saving the other one never copies an inherited
 // neighbor into the peer.
-func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request) {
+func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, shown string) {
 	name := r.PathValue("name")
 	v, err := s.adaptivePeerForm(name)
 	switch {
@@ -239,7 +259,7 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request) {
 		s.flashRedirect(w, r, "/peers", "The form changed nothing on "+name+"; nothing was saved.", false)
 		return
 	}
-	outcome, err := s.saveAdaptivePeerChange(r, change)
+	outcome, err := s.saveAdaptivePeerChange(r, change, &shown)
 	if err != nil {
 		s.serverError(w, "save the config draft", err)
 		return
@@ -302,7 +322,11 @@ type adaptiveSaveOutcome struct {
 // saveAdaptivePeerChange checks one change against the files as they stand now and
 // stores it. The files are parsed again here, so the draft is authored against
 // exactly the config its base hash names. Nothing is written to disk or to the model.
-func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDraft) (adaptiveSaveOutcome, error) {
+//
+// shown is the draft view token the submitting page rendered, checked under the same
+// lock that stores the save so a stale tab cannot overwrite a newer draft. nil skips
+// the check, for the federation PUT whose body carries no view of the draft.
+func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDraft, shown *string) (adaptiveSaveOutcome, error) {
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		return adaptiveSaveOutcome{Err: err.Error()}, nil
@@ -315,7 +339,7 @@ func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDr
 	if err != nil {
 		return adaptiveSaveOutcome{}, err
 	}
-	changes, refusal, err := adaptivePeerChanges(drafts, source, change)
+	changes, refusal, err := adaptivePeerChanges(drafts, source, change, shown)
 	if err != nil {
 		return adaptiveSaveOutcome{}, err
 	}
@@ -357,11 +381,23 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 // the pending draft with this peer's entry merged, so another page's staged change
 // and an earlier field of this peer both survive. A refusal names why nothing may be
 // saved.
-func adaptivePeerChanges(drafts configDraftEditor, source adaptiveConfig, change configmap.PeerDraft) (configmap.Draft, string, error) {
+func adaptivePeerChanges(drafts configDraftEditor, source adaptiveConfig, change configmap.PeerDraft, shown *string) (configmap.Draft, string, error) {
 	fresh := configmap.Draft{Peers: []configmap.PeerDraft{change}}
 	current, ok, err := drafts.CurrentDraft()
-	if err != nil || !ok {
+	if err != nil {
 		return fresh, "", err
+	}
+	if shown != nil {
+		view, err := adaptiveDraftViewToken(current, ok, source.current.LogicalHash)
+		if err != nil {
+			return fresh, "", err
+		}
+		if *shown != view {
+			return configmap.Draft{}, staleDraftViewRefusal, nil
+		}
+	}
+	if !ok {
+		return fresh, "", nil
 	}
 	switch {
 	case !current.Pending():
@@ -417,6 +453,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	case ok:
 		v.Draft = &status
 	}
+	v.DraftView = status.ViewToken
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
 	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, adaptiveStagedMultihop(staged, status, name), peer.Unsupported)
 	if v.Why == "" {
@@ -482,13 +519,18 @@ func (s *Server) adaptiveStoredDraft(source adaptiveConfig) (adaptiveDraftStatus
 		return adaptiveDraftStatus{}, nil, false, err
 	}
 	draft, ok, err := drafts.CurrentDraft()
-	if err != nil || !ok {
+	if err != nil {
 		return adaptiveDraftStatus{}, nil, false, err
 	}
+	view, err := adaptiveDraftViewToken(draft, ok, source.current.LogicalHash)
+	if err != nil || !ok {
+		return adaptiveDraftStatus{ViewToken: view}, nil, false, err
+	}
 	status := adaptiveDraftStatus{
-		Revision: draft.Revision,
-		Pending:  draft.Pending(),
-		Stale:    draft.Pending() && draft.BaseHash != source.current.LogicalHash,
+		Revision:  draft.Revision,
+		Pending:   draft.Pending(),
+		Stale:     draft.Pending() && draft.BaseHash != source.current.LogicalHash,
+		ViewToken: view,
 	}
 	staged := make(map[string]configmap.PeerDraft, len(draft.Changes.Peers))
 	if status.Pending {
