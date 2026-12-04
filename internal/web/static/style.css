@@ -1579,6 +1579,12 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 
 .settings-help .help-button:not(:hover) { color: var(--info-deep); }
 .settings-general .kv dd, .settings-general .token-row > span { overflow-wrap: anywhere; }
+/* max-content, not 1fr: a value as long as Config mode's hint would otherwise
+   take the row and leave the labels one character wide. */
+.settings-general .kv { grid-template-columns: max-content minmax(0, 1fr); }
+@media (min-width: 1100px) {
+	.settings-general .kv { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+}
 .settings-router-identity input[name="kernelNetlinkRxBufferMb"] { max-width: 10rem; }
 @media (min-width: 1160px) {
 	.settings-general:not([hidden]) {
@@ -1587,7 +1593,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 		align-items: start;
 		gap: var(--space-4);
 	}
-	.settings-general-details .kv { grid-template-columns: 1fr minmax(0, auto); }
+	.settings-general-details .kv { grid-template-columns: max-content minmax(0, 1fr); }
 	.settings-general-details .kv dd:nth-of-type(odd) { margin-right: 0; }
 	.settings-general-details .kv :is(dt, dd):nth-of-type(even) { background: none; }
 	.settings-general-details .kv :is(dt, dd):nth-of-type(odd) { background: var(--surface-alt); }
