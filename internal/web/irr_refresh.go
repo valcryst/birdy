@@ -92,7 +92,7 @@ func (s *Server) refreshOneSet(ctx context.Context, client *irr.Client, set stor
 		return
 	}
 	s.emitEvent(store.EventIRRRefresh, "",
-		fmt.Sprintf("Prefix set %s refreshed from %s (+%d/-%d) — review it under Changes and apply", set.Name, set.Source, added, removed))
+		fmt.Sprintf("Prefix set %s refreshed from %s (+%d/-%d). Review it under Changes and apply", set.Name, set.Source, added, removed))
 }
 
 // refreshOneASSet re-expands one AS set's members from its IRR AS-SET and
@@ -115,7 +115,7 @@ func (s *Server) refreshOneASSet(ctx context.Context, client *irr.Client, set st
 		s.log.Warn("irr refresh: empty result, keeping previous", "as_set", set.Name)
 		msg := "IRR expansion returned no AS numbers; kept the previous members"
 		_ = s.store.MarkASSetRefreshError(set.ID, msg)
-		return set.Source + " expanded to nothing — kept " + set.Name + " as it was."
+		return set.Source + " expanded to nothing; kept " + set.Name + " as it was."
 	}
 
 	// Members carry hand-written notes ("the customer", "their downstream"); the
@@ -143,7 +143,7 @@ func (s *Server) refreshOneASSet(ctx context.Context, client *irr.Client, set st
 		return "Could not save the refreshed " + set.Name + ": " + err.Error()
 	}
 	s.emitEvent(store.EventIRRRefresh, "",
-		fmt.Sprintf("AS set %s refreshed from %s (+%d/-%d) — review it under Changes and apply", set.Name, set.Source, added, removed))
+		fmt.Sprintf("AS set %s refreshed from %s (+%d/-%d). Review it under Changes and apply", set.Name, set.Source, added, removed))
 	return fmt.Sprintf("Refreshed %s from %s: +%d/-%d, now %d members. Review it under Changes and apply.",
 		set.Name, set.Source, added, removed, len(fresh))
 }

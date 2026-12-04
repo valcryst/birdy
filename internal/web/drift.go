@@ -78,7 +78,7 @@ func (s *Server) checkDrift(lastAlerted *string) {
 	}
 	*lastAlerted = onDisk
 
-	msg := "The BIRD config on disk no longer matches what birdy applied — it was " +
+	msg := "The BIRD config on disk no longer matches what birdy applied. It was " +
 		"edited, reconfigured with birdc, or reverted outside birdy. Review it under Changes."
 	if !exists {
 		msg = "The BIRD config birdy applied is gone from disk. Review it under Changes."

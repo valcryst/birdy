@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — RPKI</title>
+	<title>birdy - RPKI</title>
 	{{template "head" .}}
 </head>
 <body{{if remoteView .}} data-remote="true"{{end}}>
@@ -59,7 +59,7 @@
 					{{template "help-close" "rtr-help"}}
 					<div>
 						Where BIRD fetches ROA data. Two servers give you redundancy; both fill the same ROA table.
-						Cloudflare&rsquo;s public endpoint ships <strong>disabled</strong> &mdash; enable it to get going, or point at a
+						Cloudflare&rsquo;s public endpoint ships <strong>disabled</strong>. Enable it to get going, or point at a
 						validator you run yourself. birdy never dials out until you do.
 					</div>
 				</div>
@@ -178,7 +178,7 @@
 							</td>
 							<td class="text-muted" style="font-size:0.8125rem">
 								{{if eq .ROV "reject"}}Dropped.
-								{{else if eq .ROV "log"}}Kept, and tagged <span class="chip">RPKI_INVALID</span> &mdash; counted in the dry run below.
+								{{else if eq .ROV "log"}}Kept, and tagged <span class="chip">RPKI_INVALID</span>; counted in the dry run below.
 								{{else}}Accepted, unchecked. No origin validation happens on this policy.{{end}}
 							</td>
 							<td>
@@ -206,11 +206,11 @@
 					{{if .InvalidTotal}}<span class="badge badge-danger">{{comma .InvalidTotal}} would be dropped</span>{{end}}
 				</div>
 				<p class="card-intro">
-					Routes BIRD is tagging <span class="chip">RPKI_INVALID</span> right now under log-only mode &mdash; exactly
+					Routes BIRD is tagging <span class="chip">RPKI_INVALID</span> right now under log-only mode: exactly
 					what a <span class="badge badge-danger">reject invalid</span> policy would drop.
 					{{if .InvalidTotal}}
-					BIRD counts <strong>{{comma .InvalidTotal}}</strong> of them{{if .InvalidByTable}} &mdash;
-						{{range $i, $t := .InvalidByTable}}{{if $i}}, {{end}}<span class="mono">{{$t.Table}}</span>: {{comma $t.Routes}}{{end}}{{end}}.
+					BIRD counts <strong>{{comma .InvalidTotal}}</strong> of them{{if .InvalidByTable}}
+						({{range $i, $t := .InvalidByTable}}{{if $i}}, {{end}}<span class="mono">{{$t.Table}}</span>: {{comma $t.Routes}}{{end}}){{end}}.
 					Decide whether that number is one you can afford to lose before switching to reject.
 					{{else}}
 					Count them before you switch.
@@ -236,7 +236,7 @@
 					{{template "pager" .Pager}}
 				{{else}}
 					<div class="card-body text-muted">
-						BIRD is tagging no invalid routes right now &mdash; either there are none, or the config carrying
+						BIRD is tagging no invalid routes right now. Either there are none, or the config carrying
 						log-only validation has not been applied to the router yet.
 					</div>
 				{{end}}

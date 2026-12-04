@@ -64,7 +64,7 @@ func (s *Server) handleIRRASNs(w http.ResponseWriter, r *http.Request) {
 	// bgpq4 reports an unknown AS-SET as an empty list, not an error. Say so
 	// rather than blanking the box the operator is about to save.
 	if len(asns) == 0 {
-		writeJSON(w, map[string]any{"err": "The IRR knows no members for " + source + " — check the name (and that it is a set, not a plain ASN with no route objects)."})
+		writeJSON(w, map[string]any{"err": "The IRR knows no members for " + source + ". Check the name (and that it is a set, not a plain ASN with no route objects)."})
 		return
 	}
 

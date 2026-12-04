@@ -60,13 +60,13 @@ fi
 if [ ! -f /var/lib/birdy/birdy.db ]; then
 	cat <<'EOF'
 
-birdy is installed. It does not start on its own — set it up first:
+birdy is installed. It does not start on its own. Set it up first:
 
   sudo -u birdy birdy init --db /var/lib/birdy/birdy.db --asn <YOUR_ASN> --router-id <ROUTER_IP>
   sudo systemctl enable --now birdy
 
 It then listens on port 8080 on every interface and enables whatever this router
-can do (bgpq4, ping/traceroute) — no flags to set, no unit to edit.
+can do (bgpq4, ping/traceroute): no flags to set, no unit to edit.
 
 FIRST THING TO DO once you log in: Settings -> Access control. Until you list the
 IPs allowed to reach birdy, it accepts connections from anywhere, and birdy has

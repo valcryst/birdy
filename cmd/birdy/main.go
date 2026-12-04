@@ -41,7 +41,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprint(os.Stderr, `birdy — single-router BIRD 2.x manager
+	fmt.Fprint(os.Stderr, `birdy - single-router BIRD 2.x manager
 
 Usage:
   birdy init [flags]     create the database and admin account

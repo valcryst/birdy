@@ -311,7 +311,7 @@ func TestRemoteChangesPageKeepsStatusWithoutWrites(t *testing.T) {
 	remote := env.do(t, http.MethodGet, "/changes").Body.String()
 	for _, want := range []string{
 		"remote danger finding", "remote_orphan_a", "remote_orphan_b", "1 established",
-		"Applied \u2014 waiting for you to confirm", `data-secs="47"`, "regressed since you applied",
+		"Applied, waiting for you to confirm", `data-secs="47"`, "regressed since you applied",
 		"diverges", remoteCandidateHash[:12], remoteRunningHash[:12],
 		"1 peers, 2 prefix sets, 3 policies", "passed",
 	} {

@@ -60,7 +60,7 @@ func Lint(in Input) []Warning {
 			for _, name := range store.NamedCommunityRefs(refs) {
 				if !communityNames[name] {
 					add(SeverityDanger, p.Name,
-						"%s communities reference %q, which is not defined in the library — bird -p would reject the config with an undefined symbol. Define it under Library → Communities, or remove the reference.",
+						"%s communities reference %q, which is not defined in the library. bird -p would reject the config with an undefined symbol. Define it under Library → Communities, or remove the reference.",
 						direction, name)
 				}
 			}
@@ -87,7 +87,7 @@ func Lint(in Input) []Warning {
 				p.RemoteASN, in.LocalASN)
 		case !p.IsIBGP() && p.RemoteASN == in.LocalASN:
 			add(SeverityDanger, p.Name,
-				"This peer carries our own AS%d but is not marked iBGP, so birdy renders eBGP filters for it — including the check that rejects our own ASN in the AS path.",
+				"This peer carries our own AS%d but is not marked iBGP, so birdy renders eBGP filters for it, including the check that rejects our own ASN in the AS path.",
 				in.LocalASN)
 		}
 
@@ -133,7 +133,7 @@ func Lint(in Input) []Warning {
 
 	if strings.TrimSpace(in.RawConfig) != "" {
 		add(SeverityWarn, "",
-			"This config ends with a raw block that birdy does not understand. It is checked by bird -p and by nothing else — no lint rule here applies to it.")
+			"This config ends with a raw block that birdy does not understand. It is checked by bird -p and by nothing else; no lint rule here applies to it.")
 	}
 
 	// Two routes to the same net, from two different protocols. BIRD picks one on
@@ -194,14 +194,14 @@ func Lint(in Input) []Warning {
 		if pol.AcceptOnlySetID.Valid {
 			if ps, ok := prefixSets[pol.AcceptOnlySetID.Int64]; ok && ps.Disabled {
 				add(SeverityDanger, "",
-					"%s accepts only prefixes in %s, which is disabled — the policy now permits nothing and rejects every route. Re-enable %s or point the policy at another set.",
+					"%s accepts only prefixes in %s, which is disabled: the policy now permits nothing and rejects every route. Re-enable %s or point the policy at another set.",
 					pol.Name, ps.Name, ps.Name)
 			}
 		}
 		for _, id := range pol.SetIDs {
 			if ps, ok := prefixSets[id]; ok && ps.Disabled {
 				add(SeverityWarn, "",
-					"%s announces %s, which is disabled — it will not be announced until you re-enable the set.",
+					"%s announces %s, which is disabled: it will not be announced until you re-enable the set.",
 					pol.Name, ps.Name)
 			}
 		}
@@ -235,7 +235,7 @@ func Lint(in Input) []Warning {
 			for _, pol := range p.ImportPolicies {
 				if pol.BogonASNs == store.BogonASNsAll {
 					add(SeverityDanger, p.Name,
-						"AS%d is a private AS number, and %s rejects private ASNs in the AS path — this session will reject every route it receives. Use a policy with \"all except private\" instead.",
+						"AS%d is a private AS number, and %s rejects private ASNs in the AS path: this session will reject every route it receives. Use a policy with \"all except private\" instead.",
 						p.RemoteASN, pol.Name)
 				}
 			}
@@ -292,7 +292,7 @@ func Lint(in Input) []Warning {
 				as, ok := asSets[pol.OriginASSetID.Int64]
 				if ok && !as.Contains(p.RemoteASN) {
 					add(SeverityDanger, p.Name,
-						"AS%d is not a member of %s, and both origin filters must pass — this session will accept nothing. Add the peer's own ASN to the set, or drop one of the two filters.",
+						"AS%d is not a member of %s, and both origin filters must pass, so this session will accept nothing. Add the peer's own ASN to the set, or drop one of the two filters.",
 						p.RemoteASN, as.Name)
 				}
 			}
@@ -321,7 +321,7 @@ func Lint(in Input) []Warning {
 				!pol.AnnounceFromIX && !pol.AnnounceFromCustomer && withEntries == 0 {
 				detail := "Attach a prefix set to it, or tick one of its route sources."
 				if len(pol.SetIDs) > 0 {
-					detail = "Its prefix sets are empty — add your aggregates to them."
+					detail = "Its prefix sets are empty. Add your aggregates to them."
 				}
 				add(SeverityDanger, p.Name,
 					"%s permits nothing, so this session announces no routes at all. %s", pol.Name, detail)
@@ -334,7 +334,7 @@ func Lint(in Input) []Warning {
 			for _, pol := range p.ExportPolicies {
 				if pol.AnnounceEverything {
 					add(SeverityDanger, p.Name,
-						"%s announces the full table to a peer whose role is %q. That is a route leak — you would be offering transit to everyone. Announce only your own prefixes and your customers'.",
+						"%s announces the full table to a peer whose role is %q. That is a route leak: you would be offering transit to everyone. Announce only your own prefixes and your customers'.",
 						pol.Name, p.Role)
 				}
 				if pol.AnnounceFromUpstream && p.Role == store.RoleUpstream {

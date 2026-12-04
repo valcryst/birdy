@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — {{if .IsNew}}new static route{{else}}{{.Route.Prefix}}{{end}}</title>
+	<title>birdy - {{if .IsNew}}new static route{{else}}{{.Route.Prefix}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -32,10 +32,10 @@
 							<div class="field">
 								<label for="action">Action</label>
 								<select id="action" name="action">
-									<option value="via" {{if eq .Route.Action "via"}}selected{{end}}>via — forward to a next hop</option>
-									<option value="blackhole" {{if eq .Route.Action "blackhole"}}selected{{end}}>blackhole — drop it silently</option>
-									<option value="unreachable" {{if eq .Route.Action "unreachable"}}selected{{end}}>unreachable — drop it, send ICMP unreachable</option>
-									<option value="prohibit" {{if eq .Route.Action "prohibit"}}selected{{end}}>prohibit — drop it, send ICMP admin-prohibited</option>
+									<option value="via" {{if eq .Route.Action "via"}}selected{{end}}>via: forward to a next hop</option>
+									<option value="blackhole" {{if eq .Route.Action "blackhole"}}selected{{end}}>blackhole: drop it silently</option>
+									<option value="unreachable" {{if eq .Route.Action "unreachable"}}selected{{end}}>unreachable: drop it, send ICMP unreachable</option>
+									<option value="prohibit" {{if eq .Route.Action "prohibit"}}selected{{end}}>prohibit: drop it, send ICMP admin-prohibited</option>
 								</select>
 								{{with index .Errs "action"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
@@ -43,7 +43,7 @@
 								<label for="nextHop">Next hop</label>
 								<input type="text" id="nextHop" name="nextHop" class="mono" value="{{.Route.NextHop}}" placeholder="10.0.0.2 or 2001:db8:ffff::2" autocomplete="off">
 								<div class="hint">
-									The router this traffic goes to. It has to be reachable another way &mdash; BIRD keeps the route down
+									The router this traffic goes to. It has to be reachable another way. BIRD keeps the route down
 									until it can resolve this address against the rest of the table, and a next hop inside the route&rsquo;s own
 									prefix can never resolve.
 								</div>

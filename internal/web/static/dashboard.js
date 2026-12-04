@@ -235,7 +235,7 @@
 			return (
 				'<div class="timeline-item">' +
 				'<div class="timeline-time" data-ts="' + escAttr(e.ts) + '" title="' + escAttr(fmtTime(e.ts)) + '">' + esc(fmtTime(e.ts)) + "</div>" +
-				'<div><span class="badge ' + b[0] + '">' + esc(b[1]) + '</span> <span class="mono">' + esc(e.protocol) + "</span> — " + esc(e.message) + who + "</div>" +
+				'<div><span class="badge ' + b[0] + '">' + esc(b[1]) + '</span> <span class="mono">' + esc(e.protocol) + "</span> · " + esc(e.message) + who + "</div>" +
 				"</div>"
 			);
 		}).join("");

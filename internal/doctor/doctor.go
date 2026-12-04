@@ -164,7 +164,7 @@ func checkApplyReady(cfg Config) Result {
 	case err != nil:
 		return Result{"apply readiness", Warn, "could not read BIRD's config path: " + err.Error()}
 	case daemonPath != path:
-		return Result{"apply readiness", Fail, fmt.Sprintf("--bird-conf is %s but BIRD loads %s — apply would reconfigure the wrong file", path, daemonPath)}
+		return Result{"apply readiness", Fail, fmt.Sprintf("--bird-conf is %s but BIRD loads %s: apply would reconfigure the wrong file", path, daemonPath)}
 	case !writable:
 		return Result{"apply readiness", Warn, fmt.Sprintf("%s matches BIRD, but is not writable by birdy; grant write access to enable apply (fine in read-only mode)", path)}
 	default:
@@ -215,7 +215,7 @@ func checkDBDir(cfg Config) Result {
 		f, err := os.OpenFile(cfg.DBPath, os.O_WRONLY, 0)
 		if err != nil {
 			return Result{"database path", Fail, fmt.Sprintf(
-				"%s exists but is not writable by this user: %v — birdy stores its own state (logins, events, history) there even in read-only mode. Fix with: sudo chown -R birdy:birdy %s", cfg.DBPath, err, dir)}
+				"%s exists but is not writable by this user: %v. birdy stores its own state (logins, events, history) there even in read-only mode. Fix with: sudo chown -R birdy:birdy %s", cfg.DBPath, err, dir)}
 		}
 		f.Close()
 	}

@@ -39,7 +39,7 @@ func detectFeatures(bgpq4Flag string, netDiag, peeringDB, metrics bool, log *slo
 			f.Bgpq4Bin = bin
 			log.Info("feature: IRR expansion enabled", "bgpq4", bin)
 		} else {
-			log.Info("feature: IRR expansion off — bgpq4 is not installed (apt install bgpq4)")
+			log.Info("feature: IRR expansion off; bgpq4 is not installed (apt install bgpq4)")
 		}
 	default:
 		// An explicit path is a promise the operator made; honour it even if the
@@ -54,7 +54,7 @@ func detectFeatures(bgpq4Flag string, netDiag, peeringDB, metrics bool, log *slo
 		if f.NetDiag {
 			log.Info("feature: diagnostics enabled", "tools", netdiag.AvailableTools())
 		} else {
-			log.Info("feature: diagnostics off — neither ping nor traceroute is installed")
+			log.Info("feature: diagnostics off; neither ping nor traceroute is installed")
 		}
 	}
 	return f

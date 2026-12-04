@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — import peers from BIRD</title>
+	<title>birdy - import peers from BIRD</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -22,12 +22,12 @@
 				</div>
 				<p class="card-intro">
 					These are the BGP sessions BIRD is running that birdy does not yet model. Importing one
-					creates an editable peer in birdy's model &mdash; it does <strong>not</strong> touch BIRD.
+					creates an editable peer in birdy's model. It does <strong>not</strong> touch BIRD.
 					Nothing goes live until you review the generated config under <a href="/changes">Changes</a> and apply it.
 					birdy reads each session off the control socket; check the role, then fine-tune anything else on the
 					peer's edit form afterwards.
-					{{if .Templates}}Pick a <a href="/peers/templates">template</a> for a row and the peer is imported already linked to it
-					&mdash; role, policy chains, limit and safeguards included, so thirty route-server sessions arrive ready to review.{{end}}
+					{{if .Templates}}Pick a <a href="/peers/templates">template</a> for a row and the peer is imported already linked to it:
+					role, policy chains, limit and safeguards included, so thirty route-server sessions arrive ready to review.{{end}}
 				</p>
 
 				{{if .Message}}
@@ -102,7 +102,7 @@
 							{{range .Templates}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
 						</select>
 						{{end}}
-						<span class="text-muted">Roles are a starting guess &mdash; the community birdy stamps on a peer's routes depends on it, so check each one. A template decides the role for its row.</span>
+						<span class="text-muted">Roles are a starting guess. The community birdy stamps on a peer's routes depends on it, so check each one. A template decides the role for its row.</span>
 					</div>
 				</form>
 				<script src="/static/seed.js"></script>

@@ -256,7 +256,7 @@ func (a alert) plainLine() string {
 	if a.Router != "" {
 		line += " (" + a.Router + ")"
 	}
-	return line + " — " + a.Message
+	return line + ": " + a.Message
 }
 
 // Notify queues an event for delivery to every enabled destination. A single

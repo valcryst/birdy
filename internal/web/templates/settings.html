@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — settings</title>
+	<title>birdy - settings</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -69,7 +69,7 @@
 								<div class="field">
 									<label for="kernelPrefsrcV4">Kernel source (IPv4)</label>
 									<input type="text" id="kernelPrefsrcV4" name="kernelPrefsrcV4" class="mono" value="{{.Settings.KernelPrefSrcV4}}" placeholder="optional" autocomplete="off">
-									<div class="hint">Pins <code class="mono">krt_prefsrc</code> on every route birdy installs into the kernel &mdash; static routes, and BGP routes when enabled below. Typically a loopback. Blank skips the stamp; static routes are still installed whenever any kernel export is active.</div>
+									<div class="hint">Pins <code class="mono">krt_prefsrc</code> on every route birdy installs into the kernel: static routes, and BGP routes when enabled below. Typically a loopback. Blank skips the stamp; static routes are still installed whenever any kernel export is active.</div>
 									{{with index .IdentityErrs "kernelPrefsrcV4"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
@@ -88,7 +88,7 @@
 							<div class="field">
 								<label for="kernelNetlinkRxBufferMb">Netlink receive buffer (MiB)</label>
 								<input type="number" id="kernelNetlinkRxBufferMb" name="kernelNetlinkRxBufferMb" class="mono" value="{{.Settings.KernelNetlinkRxBufferMB}}" min="0" max="1024">
-								<div class="hint">If BIRD logs <em>Kernel dropped some netlink messages, will resync on next scan</em>, its netlink socket overflowed during a burst of route changes &mdash; typical when full tables go into the kernel &mdash; and the FIB is out of step with BIRD until the next scan. 16&ndash;64 MiB is a common fix. 0 keeps BIRD's default (the host's <code class="mono">net.core.rmem_default</code>). Linux only; needs BIRD 2.0.9 or later.</div>
+								<div class="hint">If BIRD logs <em>Kernel dropped some netlink messages, will resync on next scan</em>, its netlink socket overflowed during a burst of route changes (typical when full tables go into the kernel), and the FIB is out of step with BIRD until the next scan. 16&ndash;64 MiB is a common fix. 0 keeps BIRD's default (the host's <code class="mono">net.core.rmem_default</code>). Linux only; needs BIRD 2.0.9 or later.</div>
 								{{with index .IdentityErrs "kernelNetlinkRxBufferMb"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<button type="submit" class="btn btn-primary">Save identity</button>
@@ -111,7 +111,7 @@
 					<div class="card">
 						<div class="card-header">Database snapshots</div>
 						<div class="card-body">
-							<p class="text-muted">birdy's entire state — settings, sessions, users, the event timeline — lives in one SQLite file. A fresh, consistent snapshot is taken nightly and can also be downloaded on demand below. The <strong>backup bundle</strong> also includes the rendered config, so you have an off-box copy of both.</p>
+							<p class="text-muted">birdy's entire state (settings, sessions, users, the event timeline) lives in one SQLite file. A fresh, consistent snapshot is taken nightly and can also be downloaded on demand below. The <strong>backup bundle</strong> also includes the rendered config, so you have an off-box copy of both.</p>
 							<p class="form-actions" style="margin-top:0">
 								<a class="btn btn-primary" href="/api/backup/download">Download backup bundle</a>
 								<a class="btn" href="/api/snapshot/download">Database only</a>
@@ -179,7 +179,7 @@
 						<p>
 							Address space and AS numbers that must never appear in BGP. Every import policy with
 							"reject bogon prefixes" or an AS-path check reads these lists, and generated filters name them
-							directly &mdash; which is why they live here rather than in the Library, and cannot be deleted or announced.
+							directly, which is why they live here rather than in the Library, and cannot be deleted or announced.
 						</p>
 					</div>
 					<div class="card-body">
@@ -204,8 +204,8 @@
 								<div class="hint">
 									One per line: <code class="mono">64512</code> or <code class="mono">64512-65534</code>, optionally followed by
 									<code class="mono">private</code> and a <code class="mono">#</code> comment.
-									Ranges marked <strong>private</strong> are the ones a policy set to "all except private" will tolerate —
-									that is what lets you peer with someone who legitimately uses a private ASN.
+									Ranges marked <strong>private</strong> are the ones a policy set to "all except private" will tolerate.
+									That is what lets you peer with someone who legitimately uses a private ASN.
 								</div>
 								{{with index .BogonErrs "bogonAsns"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
 							</div>
@@ -226,7 +226,7 @@
 						{{template "help-close" "settings-access-help"}}
 						<p>
 							An application-level firewall: only these IPs and CIDRs may reach birdy at all. A blocked client gets
-							<strong>no response</strong> &mdash; the connection is simply closed &mdash; and it applies to every
+							<strong>no response</strong> (the connection is simply closed), and it applies to every
 							request, including the unauthenticated <span class="mono">/metrics</span>. Empty, or a
 							<span class="mono">0.0.0.0/0</span> entry, means no restriction; <strong>loopback is always allowed</strong>,
 							so an SSH tunnel can never be locked out.
@@ -244,7 +244,7 @@
 						{{end}}
 						<p class="hint" style="margin-bottom:14px">
 							You are connecting from <span class="chip mono">{{if .ConnectingIP}}{{.ConnectingIP}}{{else}}unknown{{end}}</span>
-							&mdash; add it before you restrict, or reach birdy over an SSH tunnel (<span class="mono">ssh -L 8080:127.0.0.1:8080</span>).
+							Add it before you restrict, or reach birdy over an SSH tunnel (<span class="mono">ssh -L 8080:127.0.0.1:8080</span>).
 						</p>
 						{{if .AccessErr}}<div class="error-text" style="white-space:pre-line">{{.AccessErr}}</div>{{end}}
 						<form method="post" action="/settings/access">
@@ -295,7 +295,7 @@
 					<div popover id="settings-alerts-help" class="section-help" aria-label="About alert destinations">
 						{{template "help-close" "settings-alerts-help"}}
 						<p>
-							Where birdy sends a notification when a session goes down, recovers, flaps, or hits its import limit &mdash; and
+							Where birdy sends a notification when a session goes down, recovers, flaps, or hits its import limit, and
 							when a config is applied or reverted. Add as many as you like; each gets a message shaped for its platform.
 							Save a destination, then use <strong>Test</strong> to confirm it before you rely on it.
 						</p>
@@ -334,7 +334,7 @@
 						{{template "help-close" "settings-raw-help"}}
 						<p>
 							Appended verbatim to the end of the generated <span class="mono">bird.conf</span>. The escape hatch for what birdy does not
-							model &mdash; extra tables, other protocols, graceful restart tuning. (BFD for a BGP session is set on the peer, not here:
+							model: extra tables, other protocols, graceful restart tuning. (BFD for a BGP session is set on the peer, not here:
 							the generated BFD protocol takes every session that asks for BFD.) <strong>birdy does not understand any of it.</strong>
 							Nothing here is linted, diffed intelligently, or protected from you; the only check it gets is
 							<span class="mono">bird -p</span>, which runs before this saves.
@@ -350,7 +350,7 @@
 								<label for="rawConfig">Config appended to the end of the file</label>
 								<textarea id="rawConfig" name="rawConfig" rows="10" class="mono" spellcheck="false"
 									placeholder="ipv4 table extra4;">{{.RawConfig}}</textarea>
-								<div class="hint">Leave empty if you do not need it. It cannot reference the filters birdy generates &mdash; it is appended after them, not before.</div>
+								<div class="hint">Leave empty if you do not need it. It cannot reference the filters birdy generates. It is appended after them, not before.</div>
 							</div>
 							<button type="submit" class="btn btn-primary">Save raw config</button>
 						</form>

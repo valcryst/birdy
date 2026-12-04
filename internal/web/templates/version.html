@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — config version {{.Version.ID}}</title>
+	<title>birdy - config version {{.Version.ID}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -36,7 +36,7 @@
 					<p style="margin-top:0" class="text-muted">Resolve the pending apply on <a href="/changes">Changes</a> before re-applying an older version.</p>
 					{{else}}
 					<p style="margin-top:0">
-						Writes this exact config back to BIRD with the usual <strong>safety timeout</strong> &mdash; it reverts on its own
+						Writes this exact config back to BIRD with the usual <strong>safety timeout</strong>. It reverts on its own
 						unless you confirm. The emergency-rollback path: put back a config you know worked.
 					</p>
 					<form method="post" action="/changes/history/{{.Version.ID}}/reapply" data-confirm="Re-apply this config to BIRD? It reverts automatically unless you confirm within the timeout.">

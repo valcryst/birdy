@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — looking glass</title>
+	<title>birdy - looking glass</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -110,7 +110,7 @@
 					<div class="panel-head">{{template "icon-info"}}Diagnostics are disabled</div>
 					<div class="card-body" style="font-size:0.8125rem">
 						ping and traceroute run external tools on the router, so they are opt-in. Start birdy with
-						<span class="mono">--netdiag</span> to enable them. It stays a read-only operation &mdash; nothing about
+						<span class="mono">--netdiag</span> to enable them. It stays a read-only operation. Nothing about
 						BIRD or the config changes.
 					</div>
 				</div>
@@ -146,7 +146,7 @@
 						<div class="card-body text-muted">{{.Diag.Result.Skipped}}</div>
 					{{else if .Diag.Result.Output}}
 						<pre class="code-block">{{.Diag.Result.Output}}</pre>
-						{{if .Diag.Result.Err}}<div class="card-body preview-note">Exit: {{.Diag.Result.Err}} &mdash; a non-zero exit is normal for an unreachable target; the output above is what matters.</div>{{end}}
+						{{if .Diag.Result.Err}}<div class="card-body preview-note">Exit: {{.Diag.Result.Err}}. A non-zero exit is normal for an unreachable target; the output above is what matters.</div>{{end}}
 					{{else}}
 						<div class="card-body error-text">{{if .Diag.Result.Err}}{{.Diag.Result.Err}}{{else}}No output.{{end}}</div>
 					{{end}}

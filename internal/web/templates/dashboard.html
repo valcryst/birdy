@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — dashboard</title>
+	<title>birdy - dashboard</title>
 	{{template "head" .}}
 </head>
 <body data-remote="{{.InstanceRemote}}">
@@ -90,7 +90,7 @@
 							<td class="mono" data-col="table">{{.Table}}</td>
 							{{/* A peer switched off in birdy is not a session that failed. BIRD calls both
 							     "down"; painting them the same red is how you learn to ignore red. */}}
-							<td>{{if and .Disabled (not .Up)}}<span class="badge" title="Switched off in birdy — BIRD is not trying to connect.">disabled</span>{{else}}{{sessionBadge .Up .BGPState}}{{end}}</td>
+							<td>{{if and .Disabled (not .Up)}}<span class="badge" title="Switched off in birdy, so BIRD is not trying to connect.">disabled</span>{{else}}{{sessionBadge .Up .BGPState}}{{end}}</td>
 							<td class="mono" data-col="since">{{.Since}}</td>
 							{{if .HasCounts}}
 							<td class="num mono">{{comma .Imported}}</td>
@@ -145,7 +145,7 @@
 				</table>
 				</div>
 				<div class="card-body preview-note">
-					Device, kernel, static and direct protocols &mdash; the plumbing BIRD needs to talk to the machine.
+					Device, kernel, static and direct protocols: the plumbing BIRD needs to talk to the machine.
 					Not BGP sessions, and not something birdy asks you to configure.
 				</div>
 			</details>
@@ -160,7 +160,7 @@
 					{{range .RecentEvents}}
 					<div class="timeline-item">
 						<div class="timeline-time" data-ts="{{isotime .Ts}}" title="{{fmttime .Ts}}">{{fmttime .Ts}}</div>
-						<div>{{eventBadge .Kind}} <span class="mono">{{.Protocol}}</span> — {{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</div>
+						<div>{{eventBadge .Kind}} <span class="mono">{{.Protocol}}</span> &middot; {{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</div>
 					</div>
 					{{else}}
 					<div class="empty">No events yet.</div>

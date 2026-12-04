@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — profile</title>
+	<title>birdy - profile</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -26,7 +26,7 @@
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-user"}}Username</span></div>
 				<div class="card-body">
-					<p class="text-muted" style="margin-top:0">This is the name you type at the login screen. Changing it does not sign you out, but it needs your current password &mdash; a stolen session alone should not be enough to rename the account out from under you.</p>
+					<p class="text-muted" style="margin-top:0">This is the name you type at the login screen. Changing it does not sign you out, but it needs your current password. A stolen session alone should not be enough to rename the account out from under you.</p>
 					<form method="post" action="/profile/identity">
 						<div class="field-row">
 							<div class="field">
@@ -49,7 +49,7 @@
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-key"}}Password</span></div>
 				<div class="card-body">
-					<p class="text-muted" style="margin-top:0">Confirming your current password is required &mdash; a stolen session alone should not be enough to change it.</p>
+					<p class="text-muted" style="margin-top:0">Confirming your current password is required. A stolen session alone should not be enough to change it.</p>
 					<form method="post" action="/profile/password" autocomplete="off">
 						<div class="field">
 							<label for="currentPassword">Current password</label>

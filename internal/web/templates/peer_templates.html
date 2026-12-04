@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — peer templates</title>
+	<title>birdy - peer templates</title>
 	{{template "head" .}}
 </head>
 <body{{if remoteView .}} data-remote="true"{{end}}>
@@ -22,7 +22,7 @@
 				<div class="card-body" style="font-size:0.8125rem">
 					A template is a peer without an identity: the <strong>role, policy chains, import limit, transport safeguards and export
 					transforms</strong> a kind of session should have, kept once. Link peers to it and they take that shape; <strong>save the
-					template and every linked peer is rewritten</strong> &mdash; thirty IX peers change in one edit. Each peer keeps its own name,
+					template and every linked peer is rewritten</strong>: thirty IX peers change in one edit. Each peer keeps its own name,
 					neighbor, AS, password and enabled/drain switches. {{if remoteLink . "/changes"}}Nothing reaches the router until you review the
 					result under <a href="/changes">Changes</a> and apply.{{end}}
 				</div>
@@ -41,7 +41,7 @@
 					{{template "help-close" "peer-templates-help"}}
 					<p>
 						To capture the shape of a peer you already have, open that peer and choose <strong>Save as template</strong>.
-						To add a session of a template's kind, use <strong>Add peer</strong> on its row &mdash; only the identity is left to type.
+						To add a session of a template's kind, use <strong>Add peer</strong> on its row, so only the identity is left to type.
 					</p>
 				</div>
 				{{end}}

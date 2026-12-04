@@ -40,7 +40,7 @@
 				var limitEl = document.getElementById("importLimit");
 				if (limitEl && limit && (!limitEl.value || limitEl.value === "0")) limitEl.value = limit;
 				var msg = "Filled from PeeringDB: " + (d.description || d.name);
-				if (d.asSet) msg += " · AS-SET " + d.asSet + " — build an AS set from it under Library.";
+				if (d.asSet) msg += " · AS-SET " + d.asSet + ": build an AS set from it under Library.";
 				show(msg, false);
 				document.querySelector("form[data-preview-url]") && document.getElementById("name").dispatchEvent(new Event("input", { bubbles: true }));
 			})

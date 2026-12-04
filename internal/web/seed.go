@@ -84,7 +84,7 @@ func seedPeerFromDetail(name string, d birdc.ProtocolDetail) (store.Peer, string
 		// BIRD reports that a session is multihop but not the TTL it was configured
 		// with, so seed a common value and flag it for review.
 		multihop = 2
-		notes = append(notes, "multihop session — confirm the hop count")
+		notes = append(notes, "multihop session, confirm the hop count")
 	}
 
 	localIP := ""

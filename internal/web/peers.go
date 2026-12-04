@@ -424,10 +424,10 @@ func (s *Server) handlePeersAttach(w http.ResponseWriter, r *http.Request) {
 	var msg string
 	if tmpl.ID != 0 {
 		s.audit(r, fmt.Sprintf("attached %d peer(s) to template %s: %s", len(done), tmpl.Name, strings.Join(done, ", ")))
-		msg = fmt.Sprintf("Attached %d %s to %s — their chains, limits and safeguards now come from the template. Review them under Changes and apply to take effect on the router.", len(done), plural(len(done), "peer"), tmpl.Name)
+		msg = fmt.Sprintf("Attached %d %s to %s. Their chains, limits and safeguards now come from the template. Review them under Changes and apply to take effect on the router.", len(done), plural(len(done), "peer"), tmpl.Name)
 	} else {
 		s.audit(r, fmt.Sprintf("detached %d peer(s) from their templates: %s", len(done), strings.Join(done, ", ")))
-		msg = fmt.Sprintf("Detached %d %s — each keeps the settings it had and owns them from now on.", len(done), plural(len(done), "peer"))
+		msg = fmt.Sprintf("Detached %d %s. Each keeps the settings it had and owns them from now on.", len(done), plural(len(done), "peer"))
 	}
 	if len(missing) > 0 {
 		msg += " Not found: " + strings.Join(missing, ", ") + "."
@@ -499,7 +499,7 @@ func (s *Server) handlePeerToggle(w http.ResponseWriter, r *http.Request) {
 		verb = "Enabled"
 	}
 	s.audit(r, strings.ToLower(verb)+" peer "+p.Name)
-	s.flashRedirect(w, r, "/peers", verb+" "+p.Name+" — review it under Changes and apply to take effect on the router.", false)
+	s.flashRedirect(w, r, "/peers", verb+" "+p.Name+". Review it under Changes and apply to take effect on the router.", false)
 }
 
 // renderPeerForm fills in the live BIRD-code preview and the lint findings

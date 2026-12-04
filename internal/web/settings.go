@@ -490,7 +490,7 @@ func (s *Server) handleSettingsAccess(w http.ResponseWriter, r *http.Request) {
 
 	msg := "Access whitelist saved."
 	if ip := clientAddr(r); ip.IsValid() && !ip.IsLoopback() && !store.AccessAllowed(prefixes, ip) {
-		msg = "Access whitelist saved — heads up: your current IP " + ip.String() +
+		msg = "Access whitelist saved. Heads up: your current IP " + ip.String() +
 			" is not in it. You can still reach birdy over an SSH tunnel (loopback is always allowed)."
 	}
 	s.audit(r, "updated the access whitelist")

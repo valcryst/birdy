@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — {{if .IsNew}}new prefix set{{else}}{{.Set.Name}}{{end}}</title>
+	<title>birdy - {{if .IsNew}}new prefix set{{else}}{{.Set.Name}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -67,7 +67,7 @@
 							<div class="field">
 								<label class="check"><input type="checkbox" name="autoRefresh" {{if .Set.AutoRefresh}}checked{{end}}> Auto-refresh from IRR on a schedule</label>
 								<div class="hint">
-									birdy re-expands this AS-SET periodically and updates the set. It never applies on its own &mdash;
+									birdy re-expands this AS-SET periodically and updates the set. It never applies on its own;
 									the change appears on <a href="/changes">Changes</a> for you to review and apply.
 									{{if .Set.LastRefreshed}}<div class="text-muted" style="margin-top:6px">Last refreshed: <span class="mono">{{.Set.LastRefreshed}}</span></div>{{end}}
 									{{if .Set.RefreshError}}<div class="field-error" style="margin-top:6px">Last refresh: {{.Set.RefreshError}}</div>{{end}}
@@ -95,16 +95,16 @@
 							<div class="checks">
 								<label class="check"><input type="checkbox" name="originate" {{if .Set.Originate}}checked{{end}}> Originate these prefixes</label>
 							</div>
-							<div class="hint">Originating adds a static protocol that anchors each prefix in the table. You must originate what you announce &mdash; an export filter permitting a prefix does nothing unless some protocol puts that route there.</div>
+							<div class="hint">Originating adds a static protocol that anchors each prefix in the table. You must originate what you announce: an export filter permitting a prefix does nothing unless some protocol puts that route there.</div>
 							<div class="field" style="max-width:22rem">
 								<label for="originateAction">The anchor route</label>
 								<select id="originateAction" name="originateAction">
-									<option value="blackhole" {{if eq .Set.OriginateAction "blackhole"}}selected{{end}}>blackhole — drop it silently</option>
-									<option value="unreachable" {{if eq .Set.OriginateAction "unreachable"}}selected{{end}}>unreachable — drop it, send ICMP unreachable</option>
-									<option value="prohibit" {{if eq .Set.OriginateAction "prohibit"}}selected{{end}}>prohibit — drop it, send ICMP admin-prohibited</option>
+									<option value="blackhole" {{if eq .Set.OriginateAction "blackhole"}}selected{{end}}>blackhole: drop it silently</option>
+									<option value="unreachable" {{if eq .Set.OriginateAction "unreachable"}}selected{{end}}>unreachable: drop it, send ICMP unreachable</option>
+									<option value="prohibit" {{if eq .Set.OriginateAction "prohibit"}}selected{{end}}>prohibit: drop it, send ICMP admin-prohibited</option>
 								</select>
 								<div class="hint">
-									The anchor only ever catches addresses inside the aggregate that no longer prefix matches &mdash; unassigned space.
+									The anchor only ever catches addresses inside the aggregate that no longer prefix matches: unassigned space.
 									Subnets that are up win on longest match, whether they come from an interface or from iBGP.
 									Dropping the rest here is the point: otherwise it follows your default route back to your upstream, which sends it back to you.
 								</div>

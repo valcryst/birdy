@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — timeline</title>
+	<title>birdy - timeline</title>
 	{{template "head" .}}
 </head>
 <body data-remote="{{.InstanceRemote}}">
@@ -29,7 +29,7 @@
 							<div>{{fmttime .Ts}}</div>
 							<div class="rel" data-ts="{{isotime .Ts}}"></div>
 						</div>
-						<div><span class="timeline-new-dot" aria-label="new"></span>{{eventBadge .Kind}} <span class="mono">{{.Protocol}}</span> — {{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</div>
+						<div><span class="timeline-new-dot" aria-label="new"></span>{{eventBadge .Kind}} <span class="mono">{{.Protocol}}</span> &middot; {{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</div>
 					</div>
 					{{else}}
 					<div class="empty">No events yet. Session ups and downs, flaps and limit hits will appear here as they happen.</div>

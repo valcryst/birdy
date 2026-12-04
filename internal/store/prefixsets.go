@@ -130,7 +130,7 @@ func (ps *PrefixSet) Validate() map[string]string {
 		// 10.0.0.1/8 is a host address wearing a prefix length. BIRD rejects
 		// it; catch it here where we can say why.
 		if p.Masked() != p {
-			errs[field] = line("%s has host bits set — did you mean %s?", p, p.Masked())
+			errs[field] = line("%s has host bits set. Did you mean %s?", p, p.Masked())
 			continue
 		}
 		ps.Entries[i].Prefix = p.String()

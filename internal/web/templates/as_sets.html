@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — AS sets</title>
+	<title>birdy - AS sets</title>
 	{{template "head" .}}
 </head>
 <body{{if remoteView .}} data-remote="true"{{end}}>
@@ -26,18 +26,18 @@
 				<div class="card-body" style="font-size:0.8125rem">
 					<p style="margin-top:0">
 						BIRD has no idea what an IRR <strong>AS-SET</strong> is. When a customer hands you <span class="chip">AS-CUSTOMER</span>,
-						it has to be <strong>expanded</strong> — with <span class="chip">bgpq4</span> — into the list of member AS numbers before
+						it has to be <strong>expanded</strong> (with <span class="chip">bgpq4</span>) into the list of member AS numbers before
 						the router can filter on it. That list is what lives here.
 					</p>
 					<p{{if not .Bgpq4}} style="margin-bottom:0"{{end}}>
-						An import policy then requires every route&rsquo;s <strong>origin AS</strong> — the last hop of its AS path — to be a
+						An import policy then requires every route&rsquo;s <strong>origin AS</strong> (the last hop of its AS path) to be a
 						member. That is the origin half of a customer filter; the <a href="/library/prefix-sets">prefix set</a> is the other
 						half, saying which prefixes may come from those origins.
 					</p>
 					{{if .Bgpq4}}
 					<p style="margin-bottom:0">
 						Give a set its AS-SET name and birdy runs the expansion for you: <strong>Expand from IRR</strong> on the form fills the
-						members in, and <strong>auto-refresh</strong> keeps them current on a schedule. Refreshes only update the model — they
+						members in, and <strong>auto-refresh</strong> keeps them current on a schedule. Refreshes only update the model; they
 						show up under {{if remoteView .}}Changes{{else}}<a href="/changes">Changes</a>{{end}} for you to review and apply.
 					</p>
 					{{else}}

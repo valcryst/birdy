@@ -25,7 +25,7 @@ type confirmSpec struct {
 
 var confirmSpecs = map[string]confirmSpec{
 	"peer-delete": {
-		title: "Delete peer", message: "Delete peer %s? This only changes birdy's model — the running BIRD session is untouched until you apply.",
+		title: "Delete peer", message: "Delete peer %s? This only changes birdy's model. The running BIRD session is untouched until you apply.",
 		post: "/peers/%s/delete", label: "Delete peer", cancel: "/peers", needsTarget: true,
 	},
 	"alert-delete": {

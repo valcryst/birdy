@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — {{if .IsNew}}new AS set{{else}}{{.Set.Name}}{{end}}</title>
+	<title>birdy - {{if .IsNew}}new AS set{{else}}{{.Set.Name}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -51,7 +51,7 @@
 							<div class="field">
 								<label class="check"><input type="checkbox" name="autoRefresh" {{if .Set.AutoRefresh}}checked{{end}}> Auto-refresh from IRR on a schedule</label>
 								<div class="hint">
-									birdy re-expands this AS-SET periodically and updates the members. It never applies on its own &mdash;
+									birdy re-expands this AS-SET periodically and updates the members. It never applies on its own;
 									the change appears on <a href="/changes">Changes</a> for you to review and apply.
 									{{if .Set.LastRefreshed}}<div class="text-muted" style="margin-top:6px">Last refreshed: <span class="mono">{{.Set.LastRefreshed}}</span></div>{{end}}
 									{{if .Set.RefreshError}}<div class="field-error" style="margin-top:6px">Last refresh: {{.Set.RefreshError}}</div>{{end}}
@@ -102,7 +102,7 @@
 						{{end}}
 						</div>
 						<div class="card-body preview-note">
-							An import policy compares each route&rsquo;s origin AS &mdash; the last AS in its path &mdash; against this set.
+							An import policy compares each route&rsquo;s origin AS (the last AS in its path) against this set.
 						</div>
 					</div>
 				</div>

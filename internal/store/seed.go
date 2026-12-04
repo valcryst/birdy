@@ -75,7 +75,7 @@ func seedPolicies(tx *sql.Tx) error {
 			"min_len_v4": 8, "max_len_v4": 24, "min_len_v6": 12, "max_len_v6": 48,
 			"reject_own_asn": 1, "max_as_path_len": 64, "bogon_asns": BogonASNsAll,
 		}},
-		{"IMPORT_SANITY_PRIVATE_AS", "Like IMPORT_SANITY, but tolerates private AS numbers in the path — for peers that legitimately use one.", map[string]any{
+		{"IMPORT_SANITY_PRIVATE_AS", "Like IMPORT_SANITY, but tolerates private AS numbers in the path, for peers that legitimately use one.", map[string]any{
 			"direction": DirImport, "default_route": DefaultReject, "reject_bogon_prefixes": 1,
 			"min_len_v4": 8, "max_len_v4": 24, "min_len_v6": 12, "max_len_v6": 48,
 			"reject_own_asn": 1, "max_as_path_len": 64, "bogon_asns": BogonASNsExceptPrivate,
@@ -84,7 +84,7 @@ func seedPolicies(tx *sql.Tx) error {
 			"direction": DirImport, "default_route": DefaultOnly, "reject_bogon_prefixes": 0,
 			"reject_own_asn": 1, "bogon_asns": BogonASNsOff,
 		}},
-		{"EXPORT_OWN", "Announce only our own prefixes and nothing else. Attach the prefix set holding your aggregates — until you do, this policy announces nothing.", map[string]any{
+		{"EXPORT_OWN", "Announce only our own prefixes and nothing else. Attach the prefix set holding your aggregates. Until you do, this policy announces nothing.", map[string]any{
 			"direction": DirExport, "reject_bogon_prefixes": 1,
 		}},
 		{"EXPORT_FULL_TABLE", "Announce everything we have. For a customer buying full transit.", map[string]any{

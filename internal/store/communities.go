@@ -204,8 +204,8 @@ func (s *Store) DeleteCommunityDef(id int64) error {
 // library is not empty and the feature is discoverable.
 func seedCommunities(tx *sql.Tx) error {
 	defs := []CommunityDef{
-		{Name: "BLACKHOLE", Description: "RFC 7999 — ask the neighbor to blackhole this prefix", A: 65535, B: 666},
-		{Name: "GRACEFUL_SHUTDOWN", Description: "RFC 8326 — deprefer routes during maintenance", A: 65535, B: 0},
+		{Name: "BLACKHOLE", Description: "RFC 7999: ask the neighbor to blackhole this prefix", A: 65535, B: 666},
+		{Name: "GRACEFUL_SHUTDOWN", Description: "RFC 8326: deprefer routes during maintenance", A: 65535, B: 0},
 	}
 	ts := now()
 	for _, d := range defs {

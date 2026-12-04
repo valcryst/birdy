@@ -45,15 +45,15 @@ func (b BogonASN) String() string {
 // RFC 6996, RFC 7300, plus the ranges IANA has reserved.
 func DefaultBogonASNs() []BogonASN {
 	return []BogonASN{
-		{Low: 0, High: 0, Note: "RFC 7607 — reserved"},
-		{Low: 23456, High: 23456, Note: "RFC 4893 — AS_TRANS"},
-		{Low: 64496, High: 64511, Note: "RFC 5398 — documentation"},
-		{Low: 64512, High: 65534, Private: true, Note: "RFC 6996 — private use"},
-		{Low: 65535, High: 65535, Note: "RFC 7300 — last 16-bit ASN"},
-		{Low: 65536, High: 65551, Note: "RFC 5398 — documentation"},
+		{Low: 0, High: 0, Note: "RFC 7607: reserved"},
+		{Low: 23456, High: 23456, Note: "RFC 4893: AS_TRANS"},
+		{Low: 64496, High: 64511, Note: "RFC 5398: documentation"},
+		{Low: 64512, High: 65534, Private: true, Note: "RFC 6996: private use"},
+		{Low: 65535, High: 65535, Note: "RFC 7300: last 16-bit ASN"},
+		{Low: 65536, High: 65551, Note: "RFC 5398: documentation"},
 		{Low: 65552, High: 131071, Note: "IANA reserved"},
-		{Low: 4200000000, High: 4294967294, Private: true, Note: "RFC 6996 — private use"},
-		{Low: 4294967295, High: 4294967295, Note: "RFC 7300 — last 32-bit ASN"},
+		{Low: 4200000000, High: 4294967294, Private: true, Note: "RFC 6996: private use"},
+		{Low: 4294967295, High: 4294967295, Note: "RFC 7300: last 32-bit ASN"},
 	}
 }
 
@@ -104,7 +104,7 @@ func ParseBogonASNs(text string) ([]BogonASN, map[string]string) {
 		})
 	}
 	if len(out) == 0 && len(errs) == 0 {
-		errs["bogonAsns"] = "The list is empty. Every import policy that checks the AS path needs at least one entry — restore the defaults if you are unsure."
+		errs["bogonAsns"] = "The list is empty. Every import policy that checks the AS path needs at least one entry; restore the defaults if you are unsure."
 	}
 	return out, errs
 }

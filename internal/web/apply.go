@@ -404,7 +404,7 @@ func (s *Server) restoreConfig(backup string) error {
 func (s *Server) rollbackConfig(backup string) string {
 	if err := s.restoreConfig(backup); err != nil {
 		s.log.Error("config rollback failed; bird.conf on disk may not match the running config", "error", err)
-		return " WARNING: rolling the config files back also failed, so bird.conf on disk may not match what BIRD is running — check it before retrying."
+		return " WARNING: rolling the config files back also failed, so bird.conf on disk may not match what BIRD is running; check it before retrying."
 	}
 	return ""
 }
@@ -595,7 +595,7 @@ func (s *Server) canStartApply(w http.ResponseWriter, r *http.Request) bool {
 		s.serverError(w, "pending check", err)
 		return false
 	} else if ok {
-		s.redirectChanges(w, r, "There is already a pending apply — confirm or roll it back first.")
+		s.redirectChanges(w, r, "There is already a pending apply; confirm or roll it back first.")
 		return false
 	}
 	return true
@@ -659,7 +659,7 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request, cfg string,
 		return
 	}
 	if !auth.canApply() {
-		s.redirectChanges(w, r, "birdy has not adopted this router — bird.conf was not written by birdy. Adopt it first.")
+		s.redirectChanges(w, r, "birdy has not adopted this router. bird.conf was not written by birdy. Adopt it first.")
 		return
 	}
 	strict := s.bird3Writer()
@@ -771,7 +771,7 @@ func (s *Server) applyConfig(w http.ResponseWriter, r *http.Request, cfg string,
 		// above, and the rollback path): a dropped browser must not cancel the reload
 		// that makes the filter change visible while the config is still revertible.
 		if ok, msg := s.reloadFilters(applyCtx, "apply"); !ok && msg != "" {
-			reloadNote = " Heads up — a peer could not be refreshed, so an import-policy" +
+			reloadNote = " Heads up: a peer could not be refreshed, so an import-policy" +
 				" change to it may need a session restart to fully apply: " + msg
 		}
 	}
@@ -873,7 +873,7 @@ func (s *Server) handleApplyConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		s.redirectChanges(w, r, "Nothing to confirm — the apply already resolved.")
+		s.redirectChanges(w, r, "Nothing to confirm: the apply already resolved.")
 		return
 	}
 

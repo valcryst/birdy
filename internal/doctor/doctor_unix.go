@@ -64,7 +64,7 @@ func checkConfigReadable(cfg Config) Result {
 		return Result{name, OK, fmt.Sprintf("birdy writes group %d, which is BIRD's group, so its 0640 files are group-readable by BIRD", writeGID)}
 	default:
 		return Result{name, Warn, fmt.Sprintf(
-			"%s writes as uid %d / gid %d but BIRD runs as uid %d / gid %d — BIRD may not be able to read the 0640 files under %s. Run birdy as BIRD's user, add birdy to BIRD's group, or make %s setgid to that group.",
+			"%s writes as uid %d / gid %d but BIRD runs as uid %d / gid %d. BIRD may not be able to read the 0640 files under %s. Run birdy as BIRD's user, add birdy to BIRD's group, or make %s setgid to that group.",
 			who, euid, writeGID, sockUID, sockGID, incDir, dir)}
 	}
 }
@@ -120,7 +120,7 @@ func serviceReadable(name string, svc svcIdentity, sockUID, sockGID int, incDir,
 		}
 	}
 	return Result{name, Warn, fmt.Sprintf(
-		"the service runs as %s (uid %d), which is not BIRD's user (uid %d) and not in BIRD's group (gid %d) — BIRD could not read the 0640 files birdy writes under %s. Fix with: sudo usermod -aG %d %s && sudo systemctl restart birdy",
+		"the service runs as %s (uid %d), which is not BIRD's user (uid %d) and not in BIRD's group (gid %d). BIRD could not read the 0640 files birdy writes under %s. Fix with: sudo usermod -aG %d %s && sudo systemctl restart birdy",
 		svc.name, svc.uid, sockUID, sockGID, incDir, sockGID, svc.name)}
 }
 

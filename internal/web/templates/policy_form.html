@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — {{if .IsNew}}new policy{{else}}{{.Policy.Name}}{{end}}</title>
+	<title>birdy - {{if .IsNew}}new policy{{else}}{{.Policy.Name}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -51,7 +51,7 @@
 							<div class="field">
 								<label for="defaultRoute">The default route</label>
 								<select id="defaultRoute" name="defaultRoute">
-									<option value="reject" {{if eq .Policy.DefaultRoute "reject"}}selected{{end}}>Reject it — normal for a peer sending a full table</option>
+									<option value="reject" {{if eq .Policy.DefaultRoute "reject"}}selected{{end}}>Reject it: normal for a peer sending a full table</option>
 									<option value="accept" {{if eq .Policy.DefaultRoute "accept"}}selected{{end}}>Accept it, alongside everything else</option>
 									<option value="only" {{if eq .Policy.DefaultRoute "only"}}selected{{end}}>Accept only the default route, nothing else</option>
 								</select>
@@ -102,7 +102,7 @@
 									{{end}}
 								</select>
 								<div class="hint">
-									Checks each route&rsquo;s <strong>origin AS</strong> &mdash; the last AS in its path &mdash; against an
+									Checks each route&rsquo;s <strong>origin AS</strong> (the last AS in its path) against an
 									<a href="/library/as-sets">AS set</a>. This is how an expanded IRR AS-SET is enforced: the customer may
 									announce their own prefixes and their downstreams&rsquo;, and nobody else&rsquo;s.
 								</div>
@@ -116,9 +116,9 @@
 							<div class="field">
 								<label for="rov">Route-origin validation</label>
 								<select id="rov" name="rov">
-									<option value="off" {{if eq .Policy.ROV "off"}}selected{{end}}>Off &mdash; do not check ROAs</option>
-									<option value="log" {{if eq .Policy.ROV "log"}}selected{{end}}>Log only &mdash; tag invalid routes, keep using them</option>
-									<option value="reject" {{if eq .Policy.ROV "reject"}}selected{{end}}>Reject invalid &mdash; drop routes a ROA contradicts</option>
+									<option value="off" {{if eq .Policy.ROV "off"}}selected{{end}}>Off: do not check ROAs</option>
+									<option value="log" {{if eq .Policy.ROV "log"}}selected{{end}}>Log only: tag invalid routes, keep using them</option>
+									<option value="reject" {{if eq .Policy.ROV "reject"}}selected{{end}}>Reject invalid: drop routes a ROA contradicts</option>
 								</select>
 								<div class="hint">
 									Compares each route&rsquo;s origin AS against the ROAs its prefix holder published.
@@ -164,7 +164,7 @@
 								<label for="matchCommunity">Reject routes carrying community</label>
 								<input type="text" id="matchCommunity" name="matchCommunity" class="mono" value="{{.Policy.MatchCommunity}}" placeholder="e.g. 65000:666 or BLACKHOLE (blank = off)" autocomplete="off" list="community-names">
 								{{template "community-datalist" .Communities}}
-								<div class="hint">Drop any route tagged with this community &mdash; a blocklist signal. A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a <a href="/library/communities">named community</a>.</div>
+								<div class="hint">Drop any route tagged with this community: a blocklist signal. A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a <a href="/library/communities">named community</a>.</div>
 								{{with index .Errs "matchCommunity"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="checks">
@@ -172,7 +172,7 @@
 							</div>
 							<div class="hint">
 								A host route (a <span class="mono">/32</span> or <span class="mono">/128</span>) tagged with the well-known
-								<span class="mono">BLACKHOLE</span> community <span class="mono">65535:666</span> is turned into a discard &mdash; so a
+								<span class="mono">BLACKHOLE</span> community <span class="mono">65535:666</span> is turned into a discard, so a
 								customer can null-route an address under attack. It must still pass every policy in the peer&rsquo;s import chain
 								(only the length limits and RPKI are waived) and fall inside its accept-only prefix set; a chain without one honours no blackhole.
 							</div>
@@ -183,7 +183,7 @@
 						<div class="card-header"><span class="card-title">{{template "icon-route"}}Announce</span></div>
 						<div class="card-body">
 							<div class="checks">
-								<label class="check"><input type="checkbox" name="announceEverything" {{if .Policy.AnnounceEverything}}checked{{end}}> <strong>The full table</strong> — everything we know</label>
+								<label class="check"><input type="checkbox" name="announceEverything" {{if .Policy.AnnounceEverything}}checked{{end}}> <strong>The full table</strong>: everything we know</label>
 							</div>
 							<div class="hint">Only ever right towards a customer buying transit. Announcing the full table to an upstream or an IX peer is a route leak.</div>
 
@@ -212,7 +212,7 @@
 								<label for="matchCommunity">Or announce routes carrying community</label>
 								<input type="text" id="matchCommunity" name="matchCommunity" class="mono" value="{{.Policy.MatchCommunity}}" placeholder="e.g. 65000:100 or A_NAME (blank = off)" autocomplete="off" list="community-names">
 								{{template "community-datalist" .Communities}}
-								<div class="hint">Announce a route if it carries this community &mdash; how a customer signals &ldquo;announce this one&rdquo; with a community you publish. A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a <a href="/library/communities">named community</a>.</div>
+								<div class="hint">Announce a route if it carries this community: how a customer signals &ldquo;announce this one&rdquo; with a community you publish. A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a <a href="/library/communities">named community</a>.</div>
 								{{with index .Errs "matchCommunity"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 

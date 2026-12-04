@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — changes</title>
+	<title>birdy - changes</title>
 	{{template "head" .}}
 </head>
 <body{{if remoteView .}} data-remote="true"{{end}}>
@@ -49,7 +49,7 @@
 				<div class="card-body">
 					<p style="margin-top:0">
 						birdy renders the <em>whole</em> config from its model and keeps nothing it does not model. These sessions BIRD
-						is running now have no matching peer in birdy &mdash; applying would tear them down:
+						is running now have no matching peer in birdy, so applying would tear them down:
 					</p>
 					<div class="kv" style="margin:4px 0 12px">
 						{{range .WouldRemove}}
@@ -69,7 +69,7 @@
 			     revert unless it is confirmed. This is the one screen state that is
 			     time-critical, so it leads and it carries a countdown. */}}
 			<div class="card panel-warning" id="apply-pending" data-secs="{{.PendingSecs}}">
-				<div class="panel-head">{{template "icon-alert"}}Applied — waiting for you to confirm</div>
+				<div class="panel-head">{{template "icon-alert"}}Applied, waiting for you to confirm</div>
 				<div class="card-body">
 					<p style="margin-top:0">
 						BIRD is running this config now, but it will <strong>revert on its own</strong>
@@ -80,7 +80,7 @@
 					<div class="error-text" style="margin:2px 0 12px">
 						<strong>{{len .Regressed}} session{{if ne (len .Regressed) 1}}s{{end}} regressed since you applied:</strong>
 						{{range .Regressed}}<span class="chip">{{.}}</span> {{end}}
-						&mdash; these were established before and are not now. Consider rolling back.
+						These were established before and are not now. Consider rolling back.
 					</div>
 					{{end}}
 					{{if .LiveSessions}}
@@ -96,7 +96,7 @@
 					<p class="text-muted" style="font-size:0.8125rem;margin-bottom:0">birdy is read-only; the timeout will let this revert.</p>
 					{{else}}
 					<div class="form-actions">
-						<form method="post" action="/apply/confirm"><button type="submit" class="btn btn-success">Keep it — confirm</button></form>
+						<form method="post" action="/apply/confirm"><button type="submit" class="btn btn-success">Keep it</button></form>
 						<form method="post" action="/apply/rollback"><button type="submit" class="btn btn-danger">Roll back now</button></form>
 					</div>
 					{{end}}
@@ -107,10 +107,10 @@
 				<div class="panel-head">{{template "icon-alert"}}birdy has not adopted this router</div>
 				<div class="card-body">
 					{{if eq .Ownership "foreign"}}
-					<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> was not written by birdy. Applying would replace it entirely &mdash;
+					<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> was not written by birdy. Applying would replace it entirely.
 					birdy renders the <em>whole</em> file and keeps nothing it does not model.</p>
 					{{else}}
-					<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> has changed since birdy last wrote it &mdash; something edited it out of band.
+					<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> has changed since birdy last wrote it. Something edited it out of band.
 					Applying would overwrite those changes.</p>
 					{{end}}
 					<p>Adopting backs up the current file and lets birdy manage it from here. Nothing about the running daemon changes.</p>
@@ -122,9 +122,9 @@
 					<p style="margin-bottom:0">
 						<strong>You cannot adopt from here:</strong> birdy is running as a viewer, started with
 						<span class="mono">--read-only</span>, so it never writes <span class="mono">{{.LivePath}}</span>.
-						Drop that flag from its systemd unit &mdash;
-						<span class="mono">sudo systemctl edit birdy</span>, then <span class="mono">systemctl restart birdy</span>
-						&mdash; and this button appears.
+						Drop that flag from its systemd unit
+						(<span class="mono">sudo systemctl edit birdy</span>, then <span class="mono">systemctl restart birdy</span>)
+						and this button appears.
 					</p>
 					{{else}}
 					<a class="btn btn-primary" href="/confirm?do=adopt" data-post="/apply/adopt" data-confirm="Back up the current bird.conf and let birdy manage it?">Adopt this router</a>
@@ -147,7 +147,7 @@
 			{{else if and (not .RenderErr) (not .Check.OK) (not .Check.Skipped)}}
 			<div class="card panel-danger">
 				<div class="panel-head">{{template "icon-alert"}}Fix the syntax error before applying</div>
-				<div class="card-body"><span class="mono">bird -p</span> rejected the rendered config, so applying is blocked &mdash; BIRD would refuse it. The error is in the syntax check below.</div>
+				<div class="card-body"><span class="mono">bird -p</span> rejected the rendered config, so applying is blocked: BIRD would refuse it. The error is in the syntax check below.</div>
 			</div>
 			{{else if and (not (remoteView .)) (not .RenderErr)}}
 			<div class="card panel-info">
@@ -158,8 +158,8 @@
 						(so a mistake reverts itself), and waits for you to confirm. The current file is backed up first.
 					</p>
 					<form method="post" action="/apply" data-confirm="Apply this config to BIRD? It reverts automatically unless you confirm within the timeout.">
-						<label class="check" style="margin-bottom:4px"><input type="checkbox" name="soft" checked> Soft reload &mdash; keep BGP sessions up. birdy re-runs the changed filters against existing routes with a route-refresh, so the change still takes effect without a session bounce.</label>
-						<div class="hint" style="margin-bottom:12px">Uncheck to restart affected protocols instead — a harder apply that bounces sessions but needs no route-refresh support. A peer that cannot route-refresh is noted after applying.</div>
+						<label class="check" style="margin-bottom:4px"><input type="checkbox" name="soft" checked> Soft reload: keep BGP sessions up. birdy re-runs the changed filters against existing routes with a route-refresh, so the change still takes effect without a session bounce.</label>
+						<div class="hint" style="margin-bottom:12px">Uncheck to restart affected protocols instead: a harder apply that bounces sessions but needs no route-refresh support. A peer that cannot route-refresh is noted after applying.</div>
 						{{if or .Dangers .WouldRemove}}
 						<label class="check" style="margin-bottom:12px">
 							<input type="checkbox" name="ackRisks" required>
@@ -261,7 +261,7 @@
 					</div>
 					<pre class="code-block code-numbered" id="candidate-config">{{range .CandidateLines}}<span class="cl">{{.}}</span>{{end}}</pre>
 					<div class="card-body preview-note">
-						This is every section concatenated &mdash; what BIRD loads once the <span class="mono">birdy.d/</span> includes are
+						This is every section concatenated: what BIRD loads once the <span class="mono">birdy.d/</span> includes are
 						spliced in. Passwords are masked; applying with them as-is would set every session's password to the literal
 						<span class="mono">********</span>, so fill in the real ones by hand if you copy this out.
 					</div>

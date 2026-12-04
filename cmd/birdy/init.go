@@ -23,7 +23,7 @@ func cmdInit(args []string) error {
 	asn := fs.Int64("asn", 0, "local AS number (used by the config renderer)")
 	routerID := fs.String("router-id", "", "BGP router ID, as an IPv4 address (used by the config renderer; settable later in the UI)")
 	username := fs.String("username", "admin", "admin username")
-	password := fs.String("password", "", "admin password (if omitted, you'll be prompted — preferred, since flags can end up in shell history)")
+	password := fs.String("password", "", "admin password (if omitted, you'll be prompted, which is preferred since flags can end up in shell history)")
 	fs.Parse(args)
 
 	// Everything that can be checked without the database is checked before it
@@ -112,7 +112,7 @@ func cmdInit(args []string) error {
 }
 
 func promptPassword() (string, error) {
-	fmt.Print("Admin password (not hidden — run in a private session): ")
+	fmt.Print("Admin password (not hidden; run in a private session): ")
 	r := bufio.NewReader(os.Stdin)
 	line, err := r.ReadString('\n')
 	if err != nil {

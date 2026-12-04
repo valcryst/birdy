@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — {{if .IsNew}}new RTR server{{else}}{{.Server.Name}}{{end}}</title>
+	<title>birdy - {{if .IsNew}}new RTR server{{else}}{{.Server.Name}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -41,7 +41,7 @@
 							<label for="host">Host</label>
 							<input type="text" id="host" name="host" class="mono" value="{{.Server.Host}}" placeholder="rtr.rpki.cloudflare.com" autocomplete="off" required>
 							<div class="hint">
-								A local validator is the production answer &mdash; <code class="mono">127.0.0.1</code> with Routinator, StayRTR or
+								A local validator is the production answer: <code class="mono">127.0.0.1</code> with Routinator, StayRTR or
 								rpki-client. Public endpoints work to start: <code class="mono">rtr.rpki.cloudflare.com</code> on port 8282.
 							</div>
 							{{with index .Errs "host"}}<div class="field-error">{{.}}</div>{{end}}
@@ -86,8 +86,8 @@
 						</select>
 						<div class="hint">
 							BIRD 2.16 and later offer RTR version 2 first and step down when the cache answers that it does not
-							support it. If the session never comes up against a cache that only speaks version 1 &mdash; seen with
-							Cloudflare's public RTR &mdash; pin <span class="mono">1</span>. Needs BIRD 2.16 or later.
+							support it. If the session never comes up against a cache that only speaks version 1 (seen with
+							Cloudflare's public RTR) pin <span class="mono">1</span>. Needs BIRD 2.16 or later.
 						</div>
 						{{with index .Errs "max_version"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>

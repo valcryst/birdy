@@ -71,7 +71,7 @@ func cmdServer(args []string) error {
 	// only the commands run as root (birdy init) refuse one. Say so, once: the
 	// link is something whoever owns the directory can repoint.
 	if target, isLink := store.SymlinkTarget(*dbPath); isLink {
-		log.Warn("the database path is a symbolic link; following it — \"birdy init\" and database restore refuse a symlinked path, so prefer pointing --db at the real file",
+		log.Warn("the database path is a symbolic link; following it, but \"birdy init\" and database restore refuse a symlinked path, so prefer pointing --db at the real file",
 			"path", *dbPath, "target", target)
 	}
 	st, err := store.OpenFollowingSymlink(*dbPath)
@@ -106,7 +106,7 @@ Fix it with:
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("birdy has not been initialized — run \"birdy init\" first")
+		return fmt.Errorf("birdy has not been initialized; run \"birdy init\" first")
 	}
 
 	effSocket := firstNonEmpty(*socketPath, settings.BirdSocketPath, defaultSocketPath)
@@ -169,10 +169,10 @@ Fix it with:
 	// the network in the clear to anyone who finds the port.
 	if srv.WideOpen() {
 		if *tlsCert == "" {
-			log.Warn("birdy is reachable from any IP and has no TLS — set the access list under Settings > Access control, configure --tls-cert/--tls-key, or bind loopback",
+			log.Warn("birdy is reachable from any IP and has no TLS: set the access list under Settings > Access control, configure --tls-cert/--tls-key, or bind loopback",
 				"addr", effListen)
 		} else {
-			log.Warn("birdy is reachable from any IP — narrow the access list under Settings > Access control",
+			log.Warn("birdy is reachable from any IP: narrow the access list under Settings > Access control",
 				"addr", effListen)
 		}
 	}

@@ -233,7 +233,7 @@ func TestPreview(t *testing.T) {
 		ImportPolicies: []store.Policy{impSanity}, ExportPolicies: []store.Policy{expDownstream}}
 	templates := []store.PeerTemplate{customersTemplate, ixTemplate, transitTemplate}
 	templatesV := peerTemplatesView{Active: "peers", Templates: templates, Usage: map[int64]int{1: 31, 2: 2, 3: 4},
-		Flash: "Saved template IX_PEERS. Its 31 linked peers were updated — review them under Changes and apply to take effect on the router."}
+		Flash: "Saved template IX_PEERS. Its 31 linked peers were updated. Review them under Changes and apply to take effect on the router."}
 
 	linked := store.Peer{ID: 4, Name: "lonap_rs1", Description: "LONAP route server 1", Enabled: true,
 		NeighborIP: "198.51.100.20", RemoteASN: 64510, LocalIP: "198.51.100.2", Password: "hunter2",

@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — peers</title>
+	<title>birdy - peers</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -76,21 +76,21 @@
 									{{/* The model says off. If BIRD still has the session up, the disable has not
 									     been applied yet — say so, rather than claim a state that is not real. */}}
 									<span class="badge" title="Switched off in birdy. Once applied, BIRD does not even try to connect.">disabled</span>
-									{{if $live.Up}}<span class="badge badge-warning" title="BIRD is still running this session — apply the pending change to stop it.">pending apply</span>{{end}}
+									{{if $live.Up}}<span class="badge badge-warning" title="BIRD is still running this session. Apply the pending change to stop it.">pending apply</span>{{end}}
 								{{else if $live.Name}}<a href="/peers/{{.Name}}">{{sessionBadge $live.Up $live.BGPState}}</a>
 								{{else}}<span class="badge badge-warning" title="BIRD has no protocol by this name. birdy has not applied a config.">not applied</span>{{end}}
 							</td>
 							<td class="row-actions">
 								<form method="post" action="/peers/{{.Name}}/toggle">
 									{{if .Enabled}}
-									<button type="submit" class="icon-action a-danger" title="Disable {{.Name}} — once applied, BIRD stops connecting" aria-label="Disable {{.Name}}">{{template "icon-power"}}</button>
+									<button type="submit" class="icon-action a-danger" title="Disable {{.Name}}: once applied, BIRD stops connecting" aria-label="Disable {{.Name}}">{{template "icon-power"}}</button>
 									{{else}}
 									<button type="submit" class="icon-action a-success" title="Enable {{.Name}}" aria-label="Enable {{.Name}}">{{template "icon-power"}}</button>
 									{{end}}
 								</form>
 								<a class="icon-action" href="/peers/new?from={{.Name}}" title="Clone {{.Name}} into a new peer" aria-label="Clone {{.Name}}">{{template "icon-copy"}}</a>
 								<a class="icon-action a-primary" href="/peers/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
-								<a class="icon-action a-danger" href="/confirm?do=peer-delete&target={{.Name}}" data-post="/peers/{{.Name}}/delete" data-confirm="Delete peer {{.Name}}? This only changes birdy's model — the running session is untouched." title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</a>
+								<a class="icon-action a-danger" href="/confirm?do=peer-delete&target={{.Name}}" data-post="/peers/{{.Name}}/delete" data-confirm="Delete peer {{.Name}}? This only changes birdy's model. The running session is untouched." title="Delete {{.Name}}" aria-label="Delete {{.Name}}">{{template "icon-trash"}}</a>
 							</td>
 						</tr>
 						{{else}}
@@ -112,7 +112,7 @@
 						<option value="detach">Detach from template</option>
 					</select>
 					<button type="submit" class="btn">Apply to selected</button>
-					<span class="hint">Attaching gives each selected peer the template's chains, limit and safeguards; detaching leaves every value in place and makes the peer own it.{{if not .Templates}} No templates yet &mdash; <a href="/peers/templates/new">create one</a>.{{end}}</span>
+					<span class="hint">Attaching gives each selected peer the template's chains, limit and safeguards; detaching leaves every value in place and makes the peer own it.{{if not .Templates}} No templates yet: <a href="/peers/templates/new">create one</a>.{{end}}</span>
 				</form>
 				{{end}}
 				{{template "pager" .Pager}}

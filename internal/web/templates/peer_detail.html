@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — peer {{.Name}}</title>
+	<title>birdy - peer {{.Name}}</title>
 	{{template "head" .}}
 </head>
 <body{{if .InstanceRemote}} data-remote="true"{{end}}>
@@ -37,7 +37,7 @@
 				<div class="panel-head">{{template "icon-alert"}}Not applied</div>
 				<div class="card-body">
 					BIRD has no protocol named <span class="mono">{{.Name}}</span>. birdy holds this peer in its model but has never
-					written <span class="mono">/etc/bird/bird.conf</span> &mdash; it is read-only. Take the config from
+					written <span class="mono">/etc/bird/bird.conf</span>. It is read-only. Take the config from
 					<a href="/changes">Changes</a> across yourself, and this page fills with live state.
 					<div class="text-muted" style="margin-top:10px;font-size:0.75rem">BIRD said: {{.Err}}</div>
 				</div>

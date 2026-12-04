@@ -191,7 +191,7 @@ func writeEntryHeader(b *strings.Builder, version string) {
 #
 # birdy owns this file and the %s/ directory beside it, and rewrites them in
 # full from its database on every apply. This file only pulls in the generated
-# sections below; change the model in the birdy UI, not the files — hand edits
+# sections below; change the model in the birdy UI, not the files. Hand edits
 # are lost on the next apply.
 #
 

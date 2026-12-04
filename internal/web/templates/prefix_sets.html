@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — prefix sets</title>
+	<title>birdy - prefix sets</title>
 	{{template "head" .}}
 </head>
 <body{{if remoteView .}} data-remote="true"{{end}}>
@@ -59,7 +59,7 @@
 									{{if .Disabled}}
 									<button type="submit" class="icon-action a-success" title="Enable {{.Name}}" aria-label="Enable {{.Name}}">{{template "icon-power"}}</button>
 									{{else}}
-									<button type="submit" class="icon-action a-danger" title="Disable {{.Name}} — stops rendering its define and originator" aria-label="Disable {{.Name}}">{{template "icon-power"}}</button>
+									<button type="submit" class="icon-action a-danger" title="Disable {{.Name}}: stops rendering its define and originator" aria-label="Disable {{.Name}}">{{template "icon-power"}}</button>
 									{{end}}
 								</form>
 								{{end}}
@@ -82,7 +82,7 @@
 				<div class="panel-head">{{template "icon-info"}}About the starter pack</div>
 				<div class="card-body text-muted" style="font-size:0.8125rem">
 					The bogon lists are not here. <span class="chip">BOGONS_V4</span>, <span class="chip">BOGONS_V6</span> and the
-					bogon AS numbers are router-wide settings, named directly by every generated filter — so they cannot be
+					bogon AS numbers are router-wide settings, named directly by every generated filter, so they cannot be
 					deleted, renamed, or announced to a peer by accident. Edit them under
 					{{if remoteView .}}Settings &rarr; Bogons{{else}}<a href="/settings">Settings &rarr; Bogons</a>{{end}}.
 				</div>

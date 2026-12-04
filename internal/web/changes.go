@@ -311,7 +311,7 @@ func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 	case liveErr != nil:
 		v.LiveErr = liveErr.Error()
 	case !liveExists:
-		v.LiveErr = "No config at this path yet — the whole candidate would be new."
+		v.LiveErr = "No config at this path yet. The whole candidate would be new."
 	}
 
 	// The live file holds real passwords; the candidate holds masked ones. A

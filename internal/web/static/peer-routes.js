@@ -22,7 +22,7 @@
 	var EMPTY_TEXT = {
 		protocol: "No routes imported from this peer.",
 		export: "No routes exported to this peer.",
-		noexport: "Nothing is rejected on export — everything eligible is announced.",
+		noexport: "Nothing is rejected on export: everything eligible is announced.",
 	};
 
 	// renderRows returns the number of route rows drawn so the caller can

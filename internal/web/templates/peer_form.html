@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy — {{if .IsTemplate}}{{if .IsNew}}new peer template{{else}}template {{.Peer.Name}}{{end}}{{else if .IsNew}}new peer{{else}}{{.Peer.Name}}{{end}}</title>
+	<title>birdy - {{if .IsTemplate}}{{if .IsNew}}new peer template{{else}}template {{.Peer.Name}}{{end}}{{else if .IsNew}}new peer{{else}}{{.Peer.Name}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -24,9 +24,9 @@
 					<h1>{{if .IsTemplate}}{{if .IsNew}}Add peer template{{else}}Edit template {{.Peer.Name}}{{end}}{{else if .IsNew}}Add peer{{else}}Edit {{.Peer.Name}}{{end}}</h1>
 					<div class="page-sub">
 						{{if .IsTemplate}}
-							{{if .LinkSource}}Captured from <span class="mono">{{.LinkSource}}</span> &mdash; name the template, and that peer can be linked to it on save.
+							{{if .LinkSource}}Captured from <span class="mono">{{.LinkSource}}</span>. Name the template, and that peer can be linked to it on save.
 							{{else}}A template is a peer without an identity: the shape of a kind of session, kept once. Saving rewrites every peer linked to it. The router is not touched until you apply a config.{{end}}
-						{{else if .ClonedFrom}}Cloned from <span class="mono">{{.ClonedFrom}}</span> &mdash; fill in the name, neighbor and AS, and set a password.
+						{{else if .ClonedFrom}}Cloned from <span class="mono">{{.ClonedFrom}}</span>. Fill in the name, neighbor and AS, and set a password.
 						{{else}}Saved to birdy's model. The router is not touched until you apply a config.{{end}}
 					</div>
 				</div>
@@ -119,14 +119,14 @@
 							<div class="field">
 								<label for="templateId">Template</label>
 								<select id="templateId" name="templateId">
-									<option value="">None — this peer owns its own settings</option>
-									{{range .Templates}}<option value="{{.ID}}" {{if and $.Peer.TemplateID.Valid (eq .ID $.Peer.TemplateID.Int64)}}selected{{end}}>{{.Name}}{{if .Description}} — {{.Description}}{{end}}</option>{{end}}
+									<option value="">None (this peer owns its own settings)</option>
+									{{range .Templates}}<option value="{{.ID}}" {{if and $.Peer.TemplateID.Valid (eq .ID $.Peer.TemplateID.Int64)}}selected{{end}}>{{.Name}}{{if .Description}}: {{.Description}}{{end}}</option>{{end}}
 								</select>
 								<div class="hint">
 									Link this peer to a <a href="/peers/templates">peer template</a> and its role, policy chains, import limit,
-									transport safeguards and export transforms come from the template &mdash; change the template once and every
+									transport safeguards and export transforms come from the template. Change the template once and every
 									linked peer follows. The name, neighbor, AS, password and the enabled/drain switches stay this peer's own.
-									{{if not .Templates}}No templates yet &mdash; <a href="/peers/templates/new">create one</a>, or save this peer and use <strong>Save as template</strong>.{{end}}
+									{{if not .Templates}}No templates yet: <a href="/peers/templates/new">create one</a>, or save this peer and use <strong>Save as template</strong>.{{end}}
 								</div>
 								{{with index .Errs "template"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
@@ -135,10 +135,10 @@
 								<div class="field">
 									<label for="role">Role</label>
 									<select id="role" name="role" data-governed {{if $inh}}disabled{{end}}>
-										<option value="upstream" {{if eq .Peer.Role "upstream"}}selected{{end}}>Upstream — sells us transit</option>
-										<option value="ix_peer" {{if eq .Peer.Role "ix_peer"}}selected{{end}}>IX peer — settlement-free peering</option>
-										<option value="customer" {{if eq .Peer.Role "customer"}}selected{{end}}>Customer — buys transit from us</option>
-										<option value="ibgp" {{if eq .Peer.Role "ibgp"}}selected{{end}}>iBGP — inside our own AS</option>
+										<option value="upstream" {{if eq .Peer.Role "upstream"}}selected{{end}}>Upstream: sells us transit</option>
+										<option value="ix_peer" {{if eq .Peer.Role "ix_peer"}}selected{{end}}>IX peer: settlement-free peering</option>
+										<option value="customer" {{if eq .Peer.Role "customer"}}selected{{end}}>Customer: buys transit from us</option>
+										<option value="ibgp" {{if eq .Peer.Role "ibgp"}}selected{{end}}>iBGP: inside our own AS</option>
 									</select>
 									<div class="hint">{{if .IsTemplate}}Peers of this template are tagged with its role, so export policies can say "announce what my customers sent me". A template is either external or internal: an iBGP template has no use for the eBGP safeguards below.{{else}}Routes from this peer are tagged with its role, so export policies can say "announce what my customers sent me".{{end}}</div>
 									{{if not .IsTemplate}}<div class="hint" data-inherit-only {{if not $inh}}hidden{{end}}>Set by the template.</div>{{end}}
@@ -196,14 +196,14 @@
 						<div class="card-body">
 							{{template "peer-inherit-note" .}}
 							<div class="hint" data-role-only="ibgp" {{if ne .Peer.Role "ibgp"}}hidden{{end}} style="margin-bottom:10px">
-								<strong>Leave both chains empty</strong> and this internal session carries everything, in both directions &mdash;
+								<strong>Leave both chains empty</strong> and this internal session carries everything, in both directions:
 								the conventional full-mesh config. That includes any <span class="mono">0.0.0.0/0</span> the other router learned
 								from <em>its</em> upstream: if this session runs over a tunnel, that default can make the tunnel&rsquo;s own endpoint
 								route through the tunnel, and it dies. Attach policies to carry only what you mean to.
-								Your own large communities are <strong>never stripped</strong> on an internal session &mdash; they are the origin tags
+								Your own large communities are <strong>never stripped</strong> on an internal session. They are the origin tags
 								the route was stamped with at the edge.
 							</div>
-							<label>Import chain — what we accept from {{if .IsTemplate}}these peers{{else}}this peer{{end}}</label>
+							<label>Import chain: what we accept from {{if .IsTemplate}}these peers{{else}}this peer{{end}}</label>
 							<div class="hint" style="margin-bottom:8px">Applied in order. Each policy can only reject, so a route must survive all of them.</div>
 							<div class="chain" data-name="importPolicyIds" data-governed{{if $inh}} data-locked{{end}}>
 								<div class="chain-rows">
@@ -243,14 +243,14 @@
 
 							<hr style="border:none;border-top:1px solid var(--border);margin:20px 0">
 
-							<label>Export chain — what we announce to {{if .IsTemplate}}these peers{{else}}this peer{{end}}</label>
+							<label>Export chain: what we announce to {{if .IsTemplate}}these peers{{else}}this peer{{end}}</label>
 							<div class="hint" data-role-only="ebgp"{{if eq .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:8px">A route is announced if any policy permits it. With no export policy the session is receive-only (RFC 8212 default-deny).</div>
 							<div class="hint" data-role-only="ibgp"{{if ne .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:8px">A route is announced if any policy permits it. With no export policy, this iBGP session uses the fallback you choose below.</div>
 							<div class="field" data-role-only="ibgp"{{if ne .Peer.Role "ibgp"}} hidden{{end}} style="margin-bottom:12px">
 								<label for="ibgpExportDefault">With no export policy attached</label>
 								<select id="ibgpExportDefault" name="ibgpExportDefault" data-governed {{if $inh}}disabled{{end}}>
-									<option value="all"{{if ne .Peer.IBGPExportDefault "none"}} selected{{end}}>Announce everything (export all) — the full-mesh default</option>
-									<option value="none"{{if eq .Peer.IBGPExportDefault "none"}} selected{{end}}>Announce nothing (export none) — receive-only</option>
+									<option value="all"{{if ne .Peer.IBGPExportDefault "none"}} selected{{end}}>Announce everything (export all), the full-mesh default</option>
+									<option value="none"{{if eq .Peer.IBGPExportDefault "none"}} selected{{end}}>Announce nothing (export none), receive-only</option>
 								</select>
 								<div class="hint">Applies only while this session has no export policy. Attach one above to filter precisely what it announces.</div>
 								{{with index .Errs "ibgpExportDefault"}}<div class="field-error">{{.}}</div>{{end}}
@@ -312,7 +312,7 @@
 							</div>
 							<div class="hint">
 								Signals <strong>graceful shutdown</strong> (RFC 8326) to the peer and deprefers its routes, so traffic moves off this
-								session before you take it down. It does <em>not</em> disable the session &mdash; undrain it when maintenance is done.
+								session before you take it down. It does <em>not</em> disable the session. Undrain it when maintenance is done.
 								{{if $inh}}Draining is this peer's own switch; the template does not set it.{{end}}
 							</div>
 							{{end}}
@@ -375,9 +375,9 @@
 									<label for="gracefulRestart">Graceful restart</label>
 									{{$gr := .Peer.GracefulRestart}}
 									<select id="gracefulRestart" name="gracefulRestart" data-governed {{if $inh}}disabled{{end}}>
-										<option value="aware" {{if or (eq $gr "aware") (eq $gr "")}}selected{{end}}>aware &mdash; help a restarting neighbour (BIRD default)</option>
-										<option value="on" {{if eq $gr "on"}}selected{{end}}>on &mdash; negotiate in both directions</option>
-										<option value="off" {{if eq $gr "off"}}selected{{end}}>off &mdash; tear routes down immediately</option>
+										<option value="aware" {{if or (eq $gr "aware") (eq $gr "")}}selected{{end}}>aware: help a restarting neighbour (BIRD default)</option>
+										<option value="on" {{if eq $gr "on"}}selected{{end}}>on: negotiate in both directions</option>
+										<option value="off" {{if eq $gr "off"}}selected{{end}}>off: tear routes down immediately</option>
 									</select>
 									<div class="hint">Keep forwarding across a control-plane restart on either end instead of dropping routes at once.</div>
 									{{with index .Errs "gracefulRestart"}}<div class="field-error">{{.}}</div>{{end}}
@@ -385,17 +385,17 @@
 							</div>
 							<div class="checks">
 								{{if not .IsTemplate}}<label class="check"><input type="checkbox" name="enabled" {{if .Peer.Enabled}}checked{{end}}> Enabled</label>{{end}}
-								<label class="check"><input type="checkbox" name="passive" {{if .Peer.Passive}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Passive — wait for the peer to connect</label>
-								<label class="check"><input type="checkbox" name="bfd" {{if .Peer.BFD}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> BFD — detect a link failure in well under a second, instead of waiting out the hold timer</label>
+								<label class="check"><input type="checkbox" name="passive" {{if .Peer.Passive}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Passive: wait for the peer to connect</label>
+								<label class="check"><input type="checkbox" name="bfd" {{if .Peer.BFD}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> BFD: detect a link failure in well under a second, instead of waiting out the hold timer</label>
 								<span data-role-only="ebgp" {{if eq .Peer.Role "ibgp"}}hidden{{end}} class="checks">
 									<label class="check"><input type="checkbox" name="enforceFirstAs" {{if .Peer.EnforceFirstAS}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Require the peer to be the first AS in the path</label>
-									<label class="check"><input type="checkbox" name="originPeerOnly" {{if .Peer.OriginPeerOnly}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Accept only prefixes this peer originates &mdash; no downstreams</label>
-									<label class="check"><input type="checkbox" name="bgpRole" {{if .Peer.BGPRole}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> RFC 9234 role &mdash; negotiate a BGP role and drop route leaks with the Only-To-Customer attribute</label>
-									<label class="check"><input type="checkbox" name="gtsm" {{if .Peer.GTSM}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> GTSM (RFC 5082) &mdash; drop packets arriving with an unexpected TTL, so an off-path attacker cannot spoof the session</label>
+									<label class="check"><input type="checkbox" name="originPeerOnly" {{if .Peer.OriginPeerOnly}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Accept only prefixes this peer originates: no downstreams</label>
+									<label class="check"><input type="checkbox" name="bgpRole" {{if .Peer.BGPRole}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> RFC 9234 role: negotiate a BGP role and drop route leaks with the Only-To-Customer attribute</label>
+									<label class="check"><input type="checkbox" name="gtsm" {{if .Peer.GTSM}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> GTSM (RFC 5082): drop packets arriving with an unexpected TTL, so an off-path attacker cannot spoof the session</label>
 								</span>
 								<span data-role-only="ibgp" {{if ne .Peer.Role "ibgp"}}hidden{{end}} class="checks">
-									<label class="check"><input type="checkbox" name="nextHopSelf" {{if .Peer.NextHopSelf}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Next-hop-self &mdash; announce these routes with our own address as the next hop</label>
-									<label class="check"><input type="checkbox" name="rrClient" {{if .Peer.RRClient}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Route reflector client &mdash; we reflect iBGP routes to this peer</label>
+									<label class="check"><input type="checkbox" name="nextHopSelf" {{if .Peer.NextHopSelf}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Next-hop-self: announce these routes with our own address as the next hop</label>
+									<label class="check"><input type="checkbox" name="rrClient" {{if .Peer.RRClient}}checked{{end}} data-governed {{if $inh}}disabled{{end}}> Route reflector client: we reflect iBGP routes to this peer</label>
 								</span>
 							</div>
 							<div class="field-row">
@@ -437,9 +437,9 @@
 									<a href="/library/as-sets">AS set</a> holding their expanded AS-SET.
 								</div>
 								<div class="hint">
-									<strong>RFC 9234</strong> pushes leak prevention into the protocol. birdy derives the role it sends from the one above &mdash;
-									we are a <span class="mono">customer</span> of an upstream, a <span class="mono">provider</span> to a customer, a lateral
-									<span class="mono">peer</span> at an IX &mdash; and BIRD then tags routes with the Only-To-Customer attribute and rejects any that
+									<strong>RFC 9234</strong> pushes leak prevention into the protocol. birdy derives the role it sends from the one above
+									(we are a <span class="mono">customer</span> of an upstream, a <span class="mono">provider</span> to a customer, a lateral
+									<span class="mono">peer</span> at an IX), and BIRD then tags routes with the Only-To-Customer attribute and rejects any that
 									arrive as a leak. Turning it on can briefly reset the session if the far end has a conflicting role configured.
 								</div>
 							</div>
@@ -503,6 +503,6 @@
      unlinked; the form script shows it and rewrites the name on a link. */}}
 {{define "peer-inherit-note"}}
 <div class="hint inherit-note" data-inherit-note {{if not (and .Peer.TemplateID.Valid (not .IsTemplate))}}hidden{{end}} style="margin-bottom:12px">
-	Inherited from template <a href="/peers/templates/{{.Peer.TemplateName}}/edit" class="mono" data-inherit-link>{{.Peer.TemplateName}}</a> &mdash; edit the template to change these settings for every linked peer, or choose <strong>None</strong> above to make this peer own them.
+	Inherited from template <a href="/peers/templates/{{.Peer.TemplateName}}/edit" class="mono" data-inherit-link>{{.Peer.TemplateName}}</a>. Edit the template to change these settings for every linked peer, or choose <strong>None</strong> above to make this peer own them.
 </div>
 {{end}}

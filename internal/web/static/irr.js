@@ -27,7 +27,7 @@
 		var url = endpoint + "?source=" + encodeURIComponent(src);
 		if (family) url += "&family=" + encodeURIComponent(family.value);
 		btn.disabled = true;
-		show("Expanding " + src + " with bgpq4 — this can take a few seconds…", false);
+		show("Expanding " + src + " with bgpq4. This can take a few seconds…", false);
 		fetch(url, { credentials: "same-origin" })
 			.then(function (r) { return r.json(); })
 			.then(function (d) {

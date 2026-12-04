@@ -72,7 +72,7 @@ func (r *StaticRoute) Validate() map[string]string {
 		errs["prefix"] = "Enter a valid prefix, e.g. 192.0.2.0/24 or 2001:db8::/48."
 		return errs
 	case p.Masked() != p:
-		errs["prefix"] = fmt.Sprintf("%s has host bits set — did you mean %s?", p, p.Masked())
+		errs["prefix"] = fmt.Sprintf("%s has host bits set. Did you mean %s?", p, p.Masked())
 		return errs
 	}
 	r.Prefix = p.String()

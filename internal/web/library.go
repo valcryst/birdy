@@ -226,7 +226,7 @@ func (s *Server) handlePrefixSetToggle(w http.ResponseWriter, r *http.Request) {
 		verb = "Enabled"
 	}
 	s.audit(r, strings.ToLower(verb)+" prefix set "+ps.Name)
-	s.flashRedirect(w, r, "/library/prefix-sets", verb+" "+ps.Name+" — review it under Changes and apply to take effect on the router.", false)
+	s.flashRedirect(w, r, "/library/prefix-sets", verb+" "+ps.Name+". Review it under Changes and apply to take effect on the router.", false)
 }
 
 func (s *Server) renderPrefixSetForm(w http.ResponseWriter, v prefixSetFormView) {

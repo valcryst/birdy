@@ -75,10 +75,10 @@ func (s *Server) handleBackupDownload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	manifest := fmt.Sprintf("birdy backup\nversion: %s\ncreated: %s\n\n"+
-		"birdy.db      — the complete model; restore it under Settings, or point a\n"+
-		"                fresh birdy at it. This is the real backup.\n"+
-		"bird.conf     — the config birdy would write right now, for reference.\n"+
-		"                Passwords are masked; the real ones live in birdy.db.\n",
+		"birdy.db: the complete model; restore it under Settings, or point a\n"+
+		"          fresh birdy at it. This is the real backup.\n"+
+		"bird.conf: the config birdy would write right now, for reference.\n"+
+		"           Passwords are masked; the real ones live in birdy.db.\n",
 		buildinfo.Version, stamp)
 
 	add("MANIFEST.txt", []byte(manifest))

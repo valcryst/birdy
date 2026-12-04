@@ -276,9 +276,9 @@ func (s *Server) handlePeerTemplateSave(w http.ResponseWriter, r *http.Request) 
 		case 0:
 			msg += " No peers are linked to it yet."
 		case 1:
-			msg += " Its 1 linked peer was updated — review it under Changes and apply to take effect on the router."
+			msg += " Its 1 linked peer was updated. Review it under Changes and apply to take effect on the router."
 		default:
-			msg += fmt.Sprintf(" Its %d linked peers were updated — review them under Changes and apply to take effect on the router.", rewrote)
+			msg += fmt.Sprintf(" Its %d linked peers were updated. Review them under Changes and apply to take effect on the router.", rewrote)
 		}
 		s.flashRedirect(w, r, "/peers/templates", msg, false)
 		return
