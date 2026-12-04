@@ -1,6 +1,7 @@
 package configfs
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -51,26 +52,59 @@ func (t *Tree) Snapshot(paths []string) (*Manifest, error) {
 
 // Restore puts back what a Snapshot captured: every recorded file gets its
 // previous bytes and mode, and a file that did not exist before is removed. A
-// file that is not in the manifest is never read, written or removed.
-//
-// A manifest is data from a caller that may have loaded it from a record, so its
-// paths are validated again here. Every entry is attempted even when one fails;
-// the failures come back joined. A directory the transaction created is not in
-// the manifest and stays behind; the manifest records files.
+// file that is not in the manifest is never read, written or removed, and a
+// directory a transaction created stays behind: the manifest records files.
 func (t *Tree) Restore(manifest *Manifest) error {
+	_, err := t.RestoreIfUnchanged(manifest, nil)
+	return err
+}
+
+// RestoreIfUnchanged puts back what a Snapshot captured, but only for the files the
+// caller can still tell apart from an edit made since: unchanged is asked about what
+// is on disk right before that file is written, and a file it refuses is left as it is
+// and returned in skipped. nil unchanged accepts every file.
+//
+// A file that already holds its captured state is not written and not reported. A
+// manifest may come from a record, so its paths are validated again; an entry that
+// cannot be read or written is joined into the error and does not stop the others.
+// unchanged reads and the restore writes are separate syscalls, so an edit landing
+// between them is still overwritten: the window is one file wide, not the manifest's.
+func (t *Tree) RestoreIfUnchanged(manifest *Manifest, unchanged func(current ManifestEntry) bool) (skipped []string, err error) {
 	if manifest == nil {
-		return errors.New("configfs: restore without a manifest")
+		return nil, errors.New("configfs: restore without a manifest")
 	}
 	var failures []error
 	for _, entry := range manifest.Entries {
+		path, err := localConfigPath(entry.Path)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		current, err := t.captureFile(path)
+		if err != nil {
+			failures = append(failures, err)
+			continue
+		}
+		if holdsCapturedState(entry, current) {
+			continue
+		}
+		if unchanged != nil && !unchanged(current) {
+			skipped = append(skipped, path)
+			continue
+		}
 		if err := t.restoreEntry(entry); err != nil {
 			failures = append(failures, err)
 		}
 	}
 	if err := errors.Join(failures...); err != nil {
-		return fmt.Errorf("configfs: restore %q: %w", t.dir, err)
+		return skipped, fmt.Errorf("configfs: restore %q: %w", t.dir, err)
 	}
-	return nil
+	return skipped, nil
+}
+
+func holdsCapturedState(captured, current ManifestEntry) bool {
+	return captured.Existed == current.Existed && captured.Mode == current.Mode &&
+		bytes.Equal(captured.Content, current.Content)
 }
 
 // captureFile records one file as it is now, following no symlink.
@@ -107,7 +141,7 @@ func (t *Tree) restoreEntry(entry ManifestEntry) error {
 	if err != nil {
 		return fmt.Errorf("configfs: restore %q: %w", path, err)
 	}
-	if err := t.writeFileAtomic(path, entry.Content, mode); err != nil {
+	if _, err := t.writeFileAtomic(path, entry.Content, mode); err != nil {
 		return fmt.Errorf("configfs: restore %q: %w", path, err)
 	}
 	return nil

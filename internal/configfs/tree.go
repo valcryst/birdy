@@ -42,6 +42,10 @@ var (
 	// would read the link's target while the rename replaces the link itself, so
 	// the transaction would restore the wrong file at the wrong name.
 	ErrSymlinkFile = errors.New("planned file is a symlink")
+
+	// ErrFileChanged reports a planned file whose content is no longer the one the
+	// caller's change was computed from.
+	ErrFileChanged = errors.New("file changed since the caller read it")
 )
 
 // Tree is an open config directory. It is the only way this package reaches a

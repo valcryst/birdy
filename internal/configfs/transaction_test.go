@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/floreabogdan/birdy/internal/configfs"
@@ -230,5 +231,156 @@ func assertDirEmpty(t *testing.T, dir string) {
 	}
 	if len(names) != 0 {
 		t.Errorf("%s entries = %v, want none", dir, names)
+	}
+}
+
+// A file that changed after the caller read it is not written and the files written
+// before it are put back, so a plan built on another state leaves none of itself behind.
+func TestCommitIfUnchangedStopsAtAFileThatChangedUnderThePlan(t *testing.T) {
+	dir := newTestTreeDir(t)
+	writeTestFile(t, dir, "first.conf", "first v1\n", 0o640)
+	writeTestFile(t, dir, "second.conf", "second v1\n", 0o640)
+	tree := openTestTree(t, dir)
+
+	manifest, err := tree.CommitIfUnchanged([]configfs.FileChange{
+		{Path: "first.conf", Content: []byte("first v2\n")},
+		{Path: "second.conf", Content: []byte("second v2\n")},
+	}, func(current configfs.ManifestEntry) bool {
+		if current.Path == "second.conf" {
+			// The guard is where another writer can land between the snapshot and
+			// this check, which is the window this test is about.
+			writeTestFile(t, dir, "second.conf", "second edited elsewhere\n", 0o640)
+			return false
+		}
+		return string(current.Content) == "first v1\n"
+	})
+
+	if !errors.Is(err, configfs.ErrFileChanged) {
+		t.Fatalf("CommitIfUnchanged error = %v, want ErrFileChanged", err)
+	}
+	if manifest == nil {
+		t.Fatal("CommitIfUnchanged returned no manifest, so the caller cannot restore")
+	}
+	assertFileContent(t, dir, "first.conf", "first v1\n")
+	assertFileContent(t, dir, "second.conf", "second edited elsewhere\n")
+}
+
+// A rename that lands before the directory sync fails has still replaced the file, so
+// the rollback has to put that file back, not only the entries before it.
+func TestCommitRestoresTheFileWhoseDirectorySyncFailedAfterTheRename(t *testing.T) {
+	dir := newTestTreeDir(t)
+	writeTestFile(t, dir, "bird.conf", "bird v1\n", 0o640)
+	writeTestFile(t, dir, "bgp.d/peer.conf", "peer v1\n", 0o640)
+	tree := openTestTree(t, dir)
+	// Write and execute let the temporary file and the rename through; opening a
+	// directory to flush it needs read permission, which the root loses only after
+	// the snapshot.
+	if err := os.Chmod(dir, 0o300); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Errorf("make %s readable again: %v", dir, err)
+		}
+	})
+
+	manifest, err := tree.Commit([]configfs.FileChange{
+		{Path: "bgp.d/peer.conf", Content: []byte("peer v2\n")},
+		{Path: "bird.conf", Content: []byte("bird v2\n")},
+	})
+
+	if err == nil {
+		t.Fatal("Commit into a directory it cannot sync error = nil, want the sync to fail")
+	}
+	if manifest == nil {
+		t.Fatal("Commit returned no manifest, so the caller cannot restore")
+	}
+	assertFileContent(t, dir, "bgp.d/peer.conf", "peer v1\n")
+	assertFileContent(t, dir, "bird.conf", "bird v1\n")
+}
+
+// The pending flow restores from a manifest kept in a record, so an entry birdy cannot
+// read back is reported and the entries it can verify still go back.
+func TestRestoreIfUnchangedPutsBackTheFilesItCanStillVerify(t *testing.T) {
+	dir := newTestTreeDir(t)
+	writeTestFile(t, dir, "bird.conf", "candidate\n", 0o640)
+	// A directory where the manifest expects a file cannot be read back.
+	if err := os.MkdirAll(filepath.Join(dir, "bgp.d", "peer.conf"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	tree := openTestTree(t, dir)
+	confirmed := &configfs.Manifest{Entries: []configfs.ManifestEntry{
+		{Path: "bgp.d/peer.conf", Existed: true, Content: []byte("confirmed peer\n"), Mode: 0o640},
+		{Path: "bird.conf", Existed: true, Content: []byte("confirmed\n"), Mode: 0o640},
+	}}
+
+	skipped, err := tree.RestoreIfUnchanged(confirmed, func(current configfs.ManifestEntry) bool {
+		return string(current.Content) == "candidate\n"
+	})
+
+	if err == nil {
+		t.Fatal("RestoreIfUnchanged error = nil, want the unreadable entry reported")
+	}
+	if len(skipped) != 0 {
+		t.Errorf("skipped = %v, want none: the unreadable entry is a failure, not an edit", skipped)
+	}
+	assertFileContent(t, dir, "bird.conf", "confirmed\n")
+}
+
+// A file that holds neither the confirmed nor the candidate bytes belongs to someone
+// else. The restore leaves it as it is, names it, and still puts the others back.
+func TestRestoreIfUnchangedLeavesAFileItCannotAttribute(t *testing.T) {
+	dir := newTestTreeDir(t)
+	writeTestFile(t, dir, "bird.conf", "candidate\n", 0o640)
+	writeTestFile(t, dir, "bgp.d/peer.conf", "written outside birdy\n", 0o640)
+	tree := openTestTree(t, dir)
+	confirmed := &configfs.Manifest{Entries: []configfs.ManifestEntry{
+		{Path: "bird.conf", Existed: true, Content: []byte("confirmed\n"), Mode: 0o640},
+		{Path: "bgp.d/peer.conf", Existed: true, Content: []byte("confirmed peer\n"), Mode: 0o640},
+	}}
+
+	skipped, err := tree.RestoreIfUnchanged(confirmed, func(current configfs.ManifestEntry) bool {
+		return string(current.Content) == "candidate\n"
+	})
+
+	if err != nil {
+		t.Fatalf("RestoreIfUnchanged error = %v, want the attributable file restored", err)
+	}
+	if len(skipped) != 1 || skipped[0] != "bgp.d/peer.conf" {
+		t.Errorf("skipped = %v, want [bgp.d/peer.conf]", skipped)
+	}
+	assertFileContent(t, dir, "bird.conf", "confirmed\n")
+	assertFileContent(t, dir, "bgp.d/peer.conf", "written outside birdy\n")
+}
+
+// A rollback may only replace a file that still holds what this plan wrote there. An
+// edit someone else made to an earlier path while a later one is refused stays.
+func TestCommitIfUnchangedKeepsAnEarlierFileEditedDuringTheRollback(t *testing.T) {
+	dir := newTestTreeDir(t)
+	writeTestFile(t, dir, "first.conf", "first v1\n", 0o640)
+	writeTestFile(t, dir, "second.conf", "second v1\n", 0o640)
+	tree := openTestTree(t, dir)
+
+	manifest, err := tree.CommitIfUnchanged([]configfs.FileChange{
+		{Path: "first.conf", Content: []byte("first v2\n")},
+		{Path: "second.conf", Content: []byte("second v2\n")},
+	}, func(current configfs.ManifestEntry) bool {
+		if current.Path == "second.conf" {
+			writeTestFile(t, dir, "first.conf", "first edited elsewhere\n", 0o640)
+			return false
+		}
+		return string(current.Content) == "first v1\n"
+	})
+
+	if !errors.Is(err, configfs.ErrFileChanged) {
+		t.Fatalf("CommitIfUnchanged error = %v, want ErrFileChanged", err)
+	}
+	if manifest == nil {
+		t.Fatal("CommitIfUnchanged returned no manifest, so the caller cannot restore")
+	}
+	assertFileContent(t, dir, "first.conf", "first edited elsewhere\n")
+	assertFileContent(t, dir, "second.conf", "second v1\n")
+	if got := err.Error(); !strings.Contains(got, "first.conf") {
+		t.Errorf("error = %q, want it to name the path the rollback left alone", got)
 	}
 }
