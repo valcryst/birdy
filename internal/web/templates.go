@@ -20,7 +20,7 @@ import (
 //go:embed templates/*.html
 var templateFS embed.FS
 
-//go:embed static/*.css static/*.js static/fonts/*.woff2
+//go:embed static/*.css static/*.js static/fonts/*.woff2 static/brand/*.svg
 var staticFS embed.FS
 
 var funcs = template.FuncMap{

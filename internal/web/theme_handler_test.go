@@ -18,7 +18,7 @@ func TestThemePersistsPerUser(t *testing.T) {
 		t.Fatalf("theme accent status = %d, body=%s", rec.Code, rec.Body.String())
 	}
 	// The mode endpoint persists ONLY the mode.
-	rec = env.do(t, http.MethodPost, "/settings/theme/mode", url.Values{"mode": {"dark"}})
+	rec = env.do(t, http.MethodPost, "/settings/theme/mode", url.Values{"mode": {"ng-dark"}})
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("theme mode status = %d", rec.Code)
 	}
@@ -27,14 +27,17 @@ func TestThemePersistsPerUser(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatal("admin user missing")
 	}
-	if u.ThemeMode != "dark" || u.ThemeAccent != "ocean" {
-		t.Errorf("persisted %q/%q, want dark/ocean", u.ThemeMode, u.ThemeAccent)
+	if u.ThemeMode != "ng-dark" || u.ThemeAccent != "ocean" {
+		t.Errorf("persisted %q/%q, want ng-dark/ocean", u.ThemeMode, u.ThemeAccent)
 	}
 
-	// An unknown accent falls back to green; the mode (dark) is untouched.
-	env.do(t, http.MethodPost, "/settings/theme", url.Values{"accent": {"chartreuse"}})
-	if u, _, _ := env.store.GetUserByID(1); u.ThemeAccent != "green" || u.ThemeMode != "dark" {
-		t.Errorf("invalid accent gave %q/%q, want green/dark", u.ThemeMode, u.ThemeAccent)
+	// An unknown accent falls back to green; the mode is untouched.
+	rec = env.do(t, http.MethodPost, "/settings/theme", url.Values{"accent": {"chartreuse"}})
+	if cookie := findCookie(rec.Result().Cookies(), "birdy_theme"); cookie == nil || cookie.Value != "ng-dark.green" {
+		t.Errorf("theme cookie = %v, want ng-dark.green", cookie)
+	}
+	if u, _, _ := env.store.GetUserByID(1); u.ThemeAccent != "green" || u.ThemeMode != "ng-dark" {
+		t.Errorf("invalid accent gave %q/%q, want green/ng-dark", u.ThemeMode, u.ThemeAccent)
 	}
 
 	// Changing the mode leaves the accent alone.

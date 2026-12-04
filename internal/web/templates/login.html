@@ -8,8 +8,7 @@
 <div class="login-wrap">
 	<div class="card login-card">
 		<div class="card-body">
-			<span class="brand">birdy</span>
-			<div class="login-sub">single-router BIRD manager</div>
+			<div class="login-brand">{{template "brand-logo"}}</div>
 			{{if .Error}}<div class="error-text">{{.Error}}</div>{{end}}
 			<form method="post" action="/login">
 				<div class="field">

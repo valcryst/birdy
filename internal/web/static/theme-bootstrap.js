@@ -13,7 +13,7 @@
 			if (parts[1]) accent = parts[1];
 		}
 		// system → no data-theme, so the prefers-color-scheme media query decides.
-		if (mode === "light" || mode === "dark") el.setAttribute("data-theme", mode);
+		if (mode === "light" || mode === "dark" || mode === "ng-dark") el.setAttribute("data-theme", mode);
 		else el.removeAttribute("data-theme");
 		// green is the base :root, so it needs no attribute.
 		if (accent && accent !== "green") el.setAttribute("data-theme-accent", accent);

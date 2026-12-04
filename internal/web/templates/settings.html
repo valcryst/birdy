@@ -145,23 +145,25 @@
 				<div class="card">
 					<div class="card-header"><span class="card-title">{{template "icon-sun"}}Accent colour</span></div>
 					<div class="card-body">
-						<p class="text-muted" style="margin-top:0">The accent used for links, primary buttons and highlights. Green is Birdy’s default; the neutral surfaces stay the same. Saved to your account, so it follows you across browsers.</p>
-						<div class="accent-grid">
+						<p class="theme-custom-accent text-muted" style="margin-top:0">The accent used for links, primary buttons and highlights. Green is Birdy’s default; the neutral surfaces stay the same. Saved to your account, so it follows you across browsers.</p>
+						<div class="accent-grid theme-custom-accent">
 							<label class="accent-choice"><input type="radio" name="accent" value="green" data-accent-choice="green"><span class="accent-swatch" data-accent="green"></span>Green</label>
 							<label class="accent-choice"><input type="radio" name="accent" value="ocean" data-accent-choice="ocean"><span class="accent-swatch" data-accent="ocean"></span>Ocean</label>
 							<label class="accent-choice"><input type="radio" name="accent" value="violet" data-accent-choice="violet"><span class="accent-swatch" data-accent="violet"></span>Violet</label>
 							<label class="accent-choice"><input type="radio" name="accent" value="amber" data-accent-choice="amber"><span class="accent-swatch" data-accent="amber"></span>Amber</label>
 						</div>
+						<p class="theme-fixed-accent text-muted" style="margin-top:0">NG Dark uses gold. Your chosen accent is kept for the other themes.</p>
 					</div>
 				</div>
 				<div class="card">
 					<div class="card-header">Light &amp; dark</div>
 					<div class="card-body">
-						<p class="text-muted" style="margin-top:0">Follow your system, or pin light or dark. The sun button in the top bar toggles light/dark too.</p>
+						<p class="text-muted" style="margin-top:0">Follow your system or choose a theme. NG Dark pairs near-black surfaces with a fixed gold accent.</p>
 						<div class="mode-grid">
 							<label class="mode-choice"><input type="radio" name="mode" value="system" data-mode-choice="system"> System</label>
 							<label class="mode-choice"><input type="radio" name="mode" value="light" data-mode-choice="light"> Light</label>
 							<label class="mode-choice"><input type="radio" name="mode" value="dark" data-mode-choice="dark"> Dark</label>
+							<label class="mode-choice"><input type="radio" name="mode" value="ng-dark" data-mode-choice="ng-dark"> NG Dark</label>
 						</div>
 					</div>
 				</div>

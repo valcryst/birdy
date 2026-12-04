@@ -6,12 +6,11 @@
 	var el = document.documentElement;
 
 	function currentMode() {
-		var m = el.getAttribute("data-theme");
-		return m === "light" || m === "dark" ? m : "system";
+		return el.getAttribute("data-theme") || "system";
 	}
 	function effectiveDark() {
 		var m = el.getAttribute("data-theme");
-		if (m === "dark") return true;
+		if (m === "dark" || m === "ng-dark") return true;
 		if (m === "light") return false;
 		return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
 	}
@@ -34,8 +33,8 @@
 	}
 
 	function applyMode(mode) {
-		if (mode === "light" || mode === "dark") el.setAttribute("data-theme", mode);
-		else el.removeAttribute("data-theme");
+		if (mode === "system") el.removeAttribute("data-theme");
+		else el.setAttribute("data-theme", mode);
 		writeCookie(mode, currentAccent());
 		persist("/settings/theme/mode", { mode: mode });
 		sync();

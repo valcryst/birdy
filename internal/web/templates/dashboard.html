@@ -10,23 +10,34 @@
 	<div class="main">
 		{{template "topbar" .}}
 		<div class="page">
-			<div class="page-top">
-				<span class="page-eyebrow">Overview</span>
-				<div class="breadcrumb"><span class="current">Dashboard</span></div>
-			</div>
-
 			<section class="hero">
-				<div class="hero-main">
-					<h1 class="hero-title mono">{{if .Status.Hostname}}{{.Status.Hostname}}{{else}}{{.InstanceName}}{{end}}</h1>
-					<p class="hero-sub">{{if .Status.Version}}BIRD {{.Status.Version}}{{end}}{{if .LocalASN}} &middot; AS{{.LocalASN}}{{end}}{{if .Status.RouterID}} &middot; router id {{.Status.RouterID}}{{end}}</p>
-					{{if .InstanceRemote}}<span class="remote-note">Remote dashboard · view only</span>{{else}}<span class="remote-note">Local control plane</span>{{end}}
-				</div>
-				<div class="hero-side">
-					<div id="hero-status" class="hero-status {{if .StatusOK}}ok{{else}}bad{{end}}">
-						<span class="dot"></span><span id="hero-status-text">{{.StatusText}}</span>
+				<div class="hero-heading">
+					<div class="hero-main">
+						<h1 class="hero-title mono">{{if .Status.Hostname}}{{.Status.Hostname}}{{else}}{{.InstanceName}}{{end}}</h1>
+						<div class="hero-sub">
+							{{if .Status.Version}}<span>BIRD {{.Status.Version}}</span>{{end}}
+							{{if .LocalASN}}<span>AS{{.LocalASN}}</span>{{end}}
+							{{if .Status.RouterID}}<span>router id {{.Status.RouterID}}</span>{{end}}
+						</div>
+						{{if .InstanceRemote}}<span class="remote-note">Remote dashboard · view only</span>{{else}}<span class="remote-note">Local control plane</span>{{end}}
 					</div>
-					<div class="hero-updated">updated <span id="updated-at" data-ts="{{isotime .UpdatedAt}}" title="{{fmttime .UpdatedAt}}">{{fmttime .UpdatedAt}}</span></div>
-					<div class="hero-actions"><a class="icon-btn" href="/export/sessions" title="Export sessions" aria-label="Export sessions">{{template "icon-download"}}</a><a class="icon-btn" href="/export/events" title="Export events" aria-label="Export events">{{template "icon-clock"}}</a></div>
+					<div class="hero-meta">
+						<div id="hero-status" class="hero-status {{if .StatusOK}}ok{{else}}bad{{end}}">
+							<span class="dot"></span><span id="hero-status-text">{{.StatusText}}</span>
+						</div>
+						<div class="hero-updated">updated <span id="updated-at" data-ts="{{isotime .UpdatedAt}}" title="{{fmttime .UpdatedAt}}">{{fmttime .UpdatedAt}}</span></div>
+					</div>
+				</div>
+				<div class="hero-actions" role="group" aria-label="Dashboard actions">
+					{{if not .InstanceRemote}}<div class="hero-action-group">
+						<a class="btn" href="/lg">{{template "icon-search"}}Looking glass</a>
+						<a class="btn" href="/timeline">{{template "icon-clock"}}Timeline</a>
+					</div>{{end}}
+					<div class="hero-action-group">
+						<a class="btn btn-ghost" href="/export/sessions">{{template "icon-download"}}Export sessions</a>
+						<a class="btn btn-ghost" href="/export/events">{{template "icon-download"}}Export events</a>
+						{{if not .InstanceRemote}}<a class="btn btn-ghost" href="/api/snapshot/download">{{template "icon-download"}}Download snapshot</a>{{end}}
+					</div>
 				</div>
 			</section>
 
@@ -34,49 +45,30 @@
 			<div class="card card-danger"><div class="card-body error-text">Could not reach BIRD: {{.PollErr}}</div></div>
 			{{end}}
 
-			<div class="stat-grid">
-				<div class="stat tint-primary">
+			<div class="stat-grid dashboard-stats">
+				<div class="stat">
 					<div class="stat-label">Sessions</div>
-					<div class="stat-main">
-						<span class="stat-icon">{{template "icon-activity"}}</span>
-						<span class="stat-value" id="stat-total">{{len .Sessions}}</span>
-					</div>
-					<div class="stat-rule"></div>
+					<span class="stat-value" id="stat-total">{{len .Sessions}}</span>
 					<span class="stat-note">BGP sessions{{if .Infra}} · {{len .Infra}} infra{{end}}</span>
 				</div>
-				<div class="stat tint-success">
+				<div class="stat">
 					<div class="stat-label">Established</div>
-					<div class="stat-main">
-						<span class="stat-icon">{{template "icon-check"}}</span>
-						<span class="stat-value"><span id="stat-up">{{.SessionUp}}</span><span class="stat-total"> / <span id="stat-up-total">{{len .Sessions}}</span></span></span>
-					</div>
+					<span class="stat-value"><span id="stat-up">{{.SessionUp}}</span><span class="stat-total"> / <span id="stat-up-total">{{len .Sessions}}</span></span></span>
 					<div class="stat-rule"><span class="stat-rule-fill" id="bar-up" style="width:{{printf "%.0f" (ratio .SessionUp (len .Sessions))}}%"></span></div>
-					{{if not .InstanceRemote}}<a class="stat-link" href="/lg"><span class="arr" aria-hidden="true">&#8599;</span>Looking glass</a>{{end}}
 				</div>
-				<div class="stat tint-danger">
+				<div class="stat">
 					<div class="stat-label">Down</div>
-					<div class="stat-main">
-						<span class="stat-icon">{{template "icon-alert"}}</span>
-						<span class="stat-value" id="stat-down">{{.SessionDown}}</span>
-					</div>
+					<span class="stat-value" id="stat-down">{{.SessionDown}}</span>
 					<div class="stat-rule"><span class="stat-rule-fill" id="bar-down" style="width:{{printf "%.0f" (ratio .SessionDown (len .Sessions))}}%"></span></div>
-					<a class="stat-link" href="/timeline"><span class="arr" aria-hidden="true">&#8599;</span>Timeline</a>
 				</div>
-				<div class="stat tint-secondary">
+				<div class="stat">
 					<div class="stat-label">Routes in RIB</div>
-					<div class="stat-main">
-						<span class="stat-icon">{{template "icon-route"}}</span>
-						<span class="stat-value" id="stat-routes">{{comma .TotalRoutes}}</span>
-					</div>
-					<div class="stat-rule"></div>
+					<span class="stat-value" id="stat-routes">{{comma .TotalRoutes}}</span>
 					<span class="stat-note">excludes RPKI ROA tables</span>
 				</div>
-				<div class="stat {{if .SessionUnmanaged}}tint-warning{{else}}tint-success{{end}}">
+				<div class="stat">
 					<div class="stat-label">Model coverage</div>
-					<div class="stat-main">
-						<span class="stat-icon">{{if .SessionUnmanaged}}{{template "icon-alert"}}{{else}}{{template "icon-check"}}{{end}}</span>
-						<span class="stat-value"><span id="stat-managed">{{.SessionManaged}}</span><span class="stat-total"> / <span id="stat-model-total">{{len .Sessions}}</span></span></span>
-					</div>
+					<span class="stat-value"><span id="stat-managed">{{.SessionManaged}}</span><span class="stat-total"> / <span id="stat-model-total">{{len .Sessions}}</span></span></span>
 					<div class="stat-rule"><span class="stat-rule-fill" id="bar-managed" style="width:{{printf "%.0f" (ratio .SessionManaged (len .Sessions))}}%"></span></div>
 					{{if and .SessionUnmanaged (not .InstanceRemote)}}
 					<a class="stat-link" href="/peers/seed"><span class="arr" aria-hidden="true">&#8599;</span><span id="model-note">{{.SessionUnmanaged}} unmanaged</span></a>
@@ -158,24 +150,6 @@
 				</div>
 			</details>
 			{{end}}
-
-			{{if not .InstanceRemote}}<div class="section-head">
-				<h2 class="section-title">{{template "icon-bolt"}}Quick actions</h2>
-			</div>
-			<div class="quick-actions">
-				<a class="quick-action" href="/lg">
-					<span class="quick-action-icon">{{template "icon-search"}}</span>
-					Looking glass
-				</a>
-				<a class="quick-action" href="/timeline">
-					<span class="quick-action-icon">{{template "icon-clock"}}</span>
-					Timeline
-				</a>
-				<a class="quick-action" href="/api/snapshot/download">
-					<span class="quick-action-icon">{{template "icon-download"}}</span>
-					Download snapshot
-				</a>
-			</div>{{end}}
 
 			<div class="section-head">
 				<h2 class="section-title">{{template "icon-clock"}}Recent activity</h2>

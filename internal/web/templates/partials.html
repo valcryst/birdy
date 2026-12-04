@@ -1,9 +1,11 @@
 {{define "head"}}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/static/style.css?v=dev-ui22">
-<script src="/static/theme-bootstrap.js?v=dev-ui13"></script>
-<script src="/static/theme.js?v=dev-ui14" defer></script>
+<link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg">
+<link rel="stylesheet" href="/static/style.css?v=dev-ui23">
+<link rel="stylesheet" href="/static/ng-dark.css">
+<script src="/static/theme-bootstrap.js?v=dev-ui14"></script>
+<script src="/static/theme.js?v=dev-ui15" defer></script>
 <script src="/static/ui.js?v=dev-ui13" defer></script>
 <script src="/static/command-palette.js?v=dev-ui12" defer></script>
 {{end}}
@@ -76,12 +78,14 @@
 </div>
 {{end}}
 
+{{define "brand-logo"}}
+<img class="brand-logo brand-logo-light" src="/static/brand/header-light.svg" width="168" height="50" alt="birdy-ng, BIRD 3.3.x Manager">
+<img class="brand-logo brand-logo-dark" src="/static/brand/header-dark.svg" width="168" height="50" alt="birdy-ng, BIRD 3.3.x Manager">
+{{end}}
+
 {{define "sidebar"}}
 <aside class="sidebar" id="sidebar">
-	<div class="sidebar-brand-row">
-		<a class="sidebar-brand" href="/" aria-label="Birdy dashboard"><span class="brand-mark" aria-hidden="true">b</span><span class="brand-copy">birdy<span class="brand-stage">BIRD 2.x manager</span></span></a>
-		<button id="sidebar-collapse" class="sidebar-collapse" type="button" title="Collapse navigation" aria-label="Collapse navigation" aria-pressed="false">{{template "icon-menu"}}</button>
-	</div>
+	<a class="sidebar-brand" href="/" aria-label="Birdy dashboard"><span class="brand-copy">{{template "brand-logo"}}</span><img class="brand-mark" src="/static/brand/app-icon.svg" width="32" height="32" alt=""></a>
 	<nav class="sidebar-nav">
 		<div class="nav-label">Observe</div>
 		{{if remoteLink . "/"}}<a href="/" title="Dashboard" class="{{if eq .Active "dashboard"}}active{{end}}">{{template "icon-dashboard"}}<span class="nav-copy">Dashboard</span></a>{{end}}
@@ -119,6 +123,7 @@
 <div class="nav-scrim" id="nav-scrim"></div>
 <div class="topbar">
 	<div class="topbar-left">
+		<button id="sidebar-collapse" class="icon-btn sidebar-collapse" type="button" title="Collapse navigation" aria-label="Collapse navigation" aria-controls="sidebar" aria-pressed="false">{{template "icon-menu"}}</button>
 		<button id="nav-toggle" class="icon-btn nav-toggle" title="Menu" type="button" aria-label="Open navigation">{{template "icon-menu"}}</button>
 		<div class="topbar-search">
 			{{template "icon-search"}}

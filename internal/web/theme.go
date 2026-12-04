@@ -9,7 +9,7 @@ import "net/http"
 // and birdy has no shared layout to carry the attributes.
 const themeCookieName = "birdy_theme"
 
-var themeModes = map[string]bool{"system": true, "light": true, "dark": true}
+var themeModes = map[string]bool{"system": true, "light": true, "dark": true, "ng-dark": true}
 var themeAccents = map[string]bool{"green": true, "ocean": true, "violet": true, "amber": true}
 
 // userTheme returns the logged-in user's saved (mode, accent), falling back to
@@ -52,7 +52,7 @@ func (s *Server) currentUserID(r *http.Request) (int64, bool) {
 	return uid, ok
 }
 
-// handleThemeMode persists ONLY the light/dark/system mode. The top-bar toggle
+// handleThemeMode persists only the display mode. The top-bar toggle
 // calls it with fetch and flips the attribute (and writes the cookie) itself, so
 // it just records the choice and answers 204 — it does not touch the cookie,
 // which would risk overwriting a concurrent accent change's value.
