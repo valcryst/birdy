@@ -125,6 +125,9 @@ func peerDraftHasFields(draft PeerDraft) bool {
 }
 
 func (p *peerUpdate) applyOptions(draft PeerDraft) {
+	if draft.Password != nil && !p.passwordWritable() {
+		return
+	}
 	for _, option := range peerValueOptions(draft) {
 		if option.value != nil {
 			p.setValueOption(option)
@@ -135,6 +138,15 @@ func (p *peerUpdate) applyOptions(draft PeerDraft) {
 			p.setSwitch(option)
 		}
 	}
+}
+
+func (p *peerUpdate) passwordWritable() bool {
+	reason := p.builder.authFormRefusal(p.ref.node, p.template)
+	if reason == "" {
+		return true
+	}
+	p.builder.block(p.object, "password", reason, p.ref.node.Span)
+	return false
 }
 
 // applyNeighbor rewrites the address and the AS of the one statement they share. The
@@ -194,6 +206,43 @@ func (p *peerUpdate) neighborAS(remoteAS *int64, token birdcfg.Token) {
 		return
 	}
 	p.builder.edits = append(p.builder.edits, birdcfg.Edit{Span: token.Span, Text: *text})
+}
+
+// A derived session can inherit authentication from its template.
+func (u *draftBuilder) authFormRefusal(block *birdcfg.Node, template string) string {
+	if reason := authStatementsRefusal(block); reason != "" {
+		return reason
+	}
+	if template == "" {
+		return ""
+	}
+	refs := u.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: template})
+	if len(refs) != 1 {
+		return ""
+	}
+	return authStatementsRefusal(refs[0].node)
+}
+
+// BIRD pairs a plain password with MD5, not a TCP-AO key block.
+func authStatementsRefusal(node *birdcfg.Node) string {
+	if node == nil {
+		return ""
+	}
+	for _, child := range node.Body {
+		words := statementWords(child)
+		if len(words) == 0 {
+			continue
+		}
+		switch words[0] {
+		case "keys":
+			return reasonAuthKeys
+		case "authentication":
+			if len(words) != 2 || words[1] != "md5" {
+				return reasonAuthType
+			}
+		}
+	}
+	return ""
 }
 
 // peerValueOptions lists the peer options birdy writes as one value statement, in

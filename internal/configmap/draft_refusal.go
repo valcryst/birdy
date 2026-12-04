@@ -99,4 +99,6 @@ const (
 	reasonCommentInSpan       = "the statement carries a comment birdy would drop"
 	reasonNeighborInherited   = "the neighbor address comes from the template; a local AS would copy it into the peer"
 	reasonCreateBlockMissing  = "the updater does not add a protocol block of this type"
+	reasonAuthKeys            = "the block or its template uses TCP-AO keys; birdy writes only a plain password statement"
+	reasonAuthType            = "the block or its template declares an authentication option birdy does not write"
 )

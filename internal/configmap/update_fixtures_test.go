@@ -157,6 +157,7 @@ include "bgp.d/old.conf";
 
 protocol bgp STANDALONE_V4 {
   neighbor 10.99.10.10 as 197269;
+  password "router-secret";
 }
 `
 
@@ -176,6 +177,20 @@ protocol static AS197269_PI4 {
   ipv4;
   route 198.51.100.0/24 blackhole;
   route 198.51.100.0/25 blackhole;
+}
+`
+
+const passwordPeerConfig = `protocol bgp AS702_SR3_V4 {
+  neighbor 10.77.3.3 as 702;
+  authentication md5;
+  password "old-secret";
+}
+`
+
+const passwordPeerChanged = `protocol bgp AS702_SR3_V4 {
+  neighbor 10.77.3.3 as 702;
+  authentication md5;
+  password "new-secret";
 }
 `
 

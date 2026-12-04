@@ -120,6 +120,7 @@ func TestApplyDraftCreatesAndDeletesPeers(t *testing.T) {
 				Kind:     configmap.ChangeCreate,
 				Neighbor: pointer("10.99.10.10"),
 				RemoteAS: pointer(int64(197269)),
+				Password: pointer("router-secret"),
 			},
 		},
 	})
@@ -182,6 +183,35 @@ protocol bgp P from T {
 			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "P", Kind: configmap.ChangeUpdate, Passive: pointer(false)}}},
 			reason: "the template this peer declares from sets the same option",
 		},
+		{
+			name: "password beside local TCP-AO keys",
+			files: map[string]string{"bird.conf": `protocol bgp P {
+  neighbor 10.0.0.2 as 65000;
+  keys { key { id 1; secret "ao-secret"; }; };
+}
+`},
+			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "P", Kind: configmap.ChangeUpdate, Password: pointer("md5-secret")}}},
+			reason: "the block or its template uses TCP-AO keys; birdy writes only a plain password statement",
+		},
+		{
+			name: "password beside an inherited authentication option",
+			files: map[string]string{"bird.conf": `template bgp T {
+  authentication ao;
+}
+
+protocol bgp P from T {
+  neighbor 10.0.0.2 as 65000;
+}
+`},
+			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "P", Kind: configmap.ChangeUpdate, Password: pointer("md5-secret")}}},
+			reason: "the block or its template declares an authentication option birdy does not write",
+		},
+		{
+			name:   "new peer whose name is not a single word",
+			files:  map[string]string{"bird.conf": "router id 10.99.0.1;\n"},
+			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "AS702 SR3", Kind: configmap.ChangeCreate, Neighbor: pointer("10.0.0.2"), RemoteAS: pointer(int64(65000))}}},
+			reason: "the value is not a single word",
+		},
 	}
 }
 
@@ -231,6 +261,31 @@ protocol bgp P {
 			draft:  configmap.Draft{Policies: []configmap.PolicyDraft{{Name: "upstream_import", Kind: configmap.ChangeUpdate}}},
 			reason: "birdy never writes filter code; a policy can only be deleted",
 		},
+	}
+}
+
+// TestApplyDraftPeerPassword_RewritesOnlyTheLiteral keeps the statement a password
+// change has to pair with, and the neighbor statement beside it, byte for byte.
+func TestApplyDraftPeerPassword_RewritesOnlyTheLiteral(t *testing.T) {
+	parsed, root := parseConfigFiles(t, map[string]string{"bird.conf": passwordPeerConfig})
+
+	candidate := applyDraft(t, parsed, root, configmap.Draft{
+		Peers: []configmap.PeerDraft{{
+			Name:     "AS702_SR3_V4",
+			Kind:     configmap.ChangeUpdate,
+			Password: pointer("new-secret"),
+		}},
+	})
+
+	if got := candidate["bird.conf"]; got != passwordPeerChanged {
+		t.Errorf("config after the draft:\n%s\nwant:\n%s", got, passwordPeerChanged)
+	}
+	peer := configmap.ProjectConfig(candidateConfig(t, candidate)).Peers[0]
+	if got, want := peer.Password.Value, `"new-secret"`; got != want {
+		t.Errorf("password after the draft = %q, want %q", got, want)
+	}
+	if got, want := peer.Neighbor.Value, "10.77.3.3"; got != want {
+		t.Errorf("neighbor after the draft = %q, want %q", got, want)
 	}
 }
 

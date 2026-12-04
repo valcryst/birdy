@@ -12,13 +12,23 @@ func (u *draftBuilder) createPeer(draft PeerDraft) {
 	if !u.claim("peer:"+draft.Name, object, "") {
 		return
 	}
-	if draft.Name == "" || u.index.declaresName(draft.Name) {
+	if problem := validateDraftValue(valueWord, draft.Name); problem != "" {
+		u.block(object, "name", problem, birdcfg.Span{})
+		return
+	}
+	if u.index.declaresName(draft.Name) {
 		u.block(object, "", reasonNameTaken, birdcfg.Span{})
 		return
 	}
 	file, ok := u.peerTargetFile(draft)
 	if !ok {
 		return
+	}
+	if draft.Password != nil {
+		if reason := u.authFormRefusal(nil, draft.Template); reason != "" {
+			u.block(object, "password", reason, birdcfg.Span{})
+			return
+		}
 	}
 	statements, ok := u.newPeerStatements(draft)
 	if !ok {
