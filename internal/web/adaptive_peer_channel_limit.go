@@ -21,6 +21,11 @@ type adaptiveChannelLimitField struct {
 	Value    string
 	Origin   string
 	Editable bool
+
+	// Removable and Removed work as on adaptiveChannelFilterField.
+	Removable   bool
+	RemoveInput string
+	Removed     bool
 }
 
 // adaptiveChannelLimitFields lists the import limit of each unicast channel. A
@@ -32,9 +37,14 @@ func adaptiveChannelLimitFields(peer configmap.BGPSession, staged []configmap.Ch
 		if channel.Family != "ipv4" && channel.Family != "ipv6" {
 			continue
 		}
-		field := adaptiveChannelLimitField{Family: channel.Family, Input: channel.Family + "_import_limit"}
-		adaptiveChannelLimitValue(&field, peer, channel, stagedChannelDraft(staged, channel.Family).ImportLimit)
+		stagedChannel := stagedChannelDraft(staged, channel.Family)
+		field := adaptiveChannelLimitField{
+			Family: channel.Family, Input: channel.Family + "_import_limit",
+			RemoveInput: channel.Family + "_import_limit_remove", Removed: stagedChannel.RemoveImportLimit,
+		}
+		adaptiveChannelLimitValue(&field, peer, channel, stagedChannel.ImportLimit)
 		field.Editable = field.Editable && canSave
+		field.Removable = field.Editable && channel.ImportLimit.Origin == configmap.OriginLocal
 		fields = append(fields, field)
 	}
 	return fields
@@ -49,6 +59,9 @@ func adaptiveChannelLimitValue(field *adaptiveChannelLimitField, peer configmap.
 	}
 	field.Editable = true
 	switch {
+	case field.Removed:
+		field.Value = limit.Value
+		field.Origin = "The pending draft removes the import limit statement of this channel; the template's limit or BIRD's default, no limit, then applies."
 	case staged != nil:
 		field.Value = strconv.FormatInt(*staged, 10)
 		field.Origin = "Staged in the pending draft; the same number or an empty field keeps it. " + importLimitDefaultAction
@@ -103,14 +116,18 @@ func adaptiveChannelLimitChanges(r *http.Request, v *adaptivePeerFormView, chang
 			continue
 		}
 		limit, problem := adaptiveImportLimitDraft(field.Value, r.FormValue(field.Input))
+		remove := field.Removable && r.FormValue(field.RemoveInput) != ""
+		if remove && limit != nil {
+			problem = removeOverrideConflict
+		}
 		if problem != "" {
 			v.Errs[field.Input] = problem
 			valid = false
 		}
-		if limit != nil {
+		if limit != nil || remove {
 			var draft *configmap.ChannelDraft
 			changes, draft = channelDraftFor(changes, field.Family)
-			draft.ImportLimit = limit
+			draft.ImportLimit, draft.RemoveImportLimit = limit, remove
 		}
 	}
 	return changes, valid

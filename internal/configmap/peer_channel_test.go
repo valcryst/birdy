@@ -323,3 +323,61 @@ protocol bgp TWICE {
 		{name: "the limit set twice", files: files, draft: importLimit("TWICE"), reason: duplicateReason},
 	})
 }
+
+const removableOverrideConfig = `template bgp T {
+  local as 1;
+  ipv4 { import all; };
+}
+
+protocol bgp EXTERNAL from T {
+  neighbor 10.0.0.2 as 65001;
+  ipv4 {
+    import none;
+    export all;
+    import limit 50;
+  };
+}
+
+protocol bgp INTERNAL from T {
+  neighbor 10.0.0.3 as 1;
+  ipv4 {
+    export all;
+  };
+}
+`
+
+func TestApplyDraftPeerChannel_RemovesOnlyTheNamedOwnStatements(t *testing.T) {
+	runWriteCases(t, []writeCase{
+		{
+			name: "a policy the template states again and a limit", files: birdConf(removableOverrideConfig),
+			draft: channelDraftFor("EXTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true, RemoveImportLimit: true}),
+			want:  birdConf(with(removableOverrideConfig, "    import none;\n    export all;\n    import limit 50;\n", "    export all;\n")),
+		},
+		{
+			name: "an iBGP policy no template states", files: birdConf(removableOverrideConfig),
+			draft: channelDraftFor("INTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveExport: true}),
+			want:  birdConf(with(removableOverrideConfig, "as 1;\n  ipv4 {\n    export all;\n  };", "as 1;\n  ipv4 {\n  };")),
+		},
+	})
+}
+
+func TestApplyDraftPeerChannel_RefusesARemovalBIRDWouldRejectOrCannotMean(t *testing.T) {
+	files := birdConf(removableOverrideConfig)
+	runRefusalCases(t, []refusalCase{
+		{
+			name: "an eBGP export no template states", files: files,
+			draft:  channelDraftFor("EXTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveExport: true}),
+			reason: "removing this statement leaves an eBGP channel without an explicit policy, which BIRD 3 rejects, and the template states none",
+		},
+		{
+			name: "an option the channel does not state itself", files: files,
+			draft:  channelDraftFor("INTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true}),
+			reason: "the channel states no such option itself, so there is nothing to remove",
+		},
+		{
+			name: "removing and setting one option", files: files,
+			draft:  channelDraftFor("EXTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true, Import: filterNone}),
+			reason: "the draft removes and sets the same channel option",
+		},
+	})
+}

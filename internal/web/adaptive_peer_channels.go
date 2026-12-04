@@ -16,7 +16,15 @@ type adaptiveChannelFilterField struct {
 	Value     string
 	Origin    string
 	Editable  bool
+
+	// Removable is set for an option the channel states itself, the only kind a
+	// draft can delete; Removed shows a deletion the pending draft already holds.
+	Removable   bool
+	RemoveInput string
+	Removed     bool
 }
+
+const removeOverrideConflict = "Remove the statement or enter a new value, not both."
 
 var adaptiveFilterDirections = []string{"import", "export"}
 
@@ -30,15 +38,17 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 		}
 		stagedChannel := stagedChannelDraft(staged, channel.Family)
 		for _, direction := range adaptiveFilterDirections {
-			filter, stagedRef := channel.Import, stagedChannel.Import
+			filter, stagedRef, stagedRemoved := channel.Import, stagedChannel.Import, stagedChannel.RemoveImport
 			if direction == "export" {
-				filter, stagedRef = channel.Export, stagedChannel.Export
+				filter, stagedRef, stagedRemoved = channel.Export, stagedChannel.Export, stagedChannel.RemoveExport
 			}
 			field := adaptiveChannelFilterField{
 				Family: channel.Family, Direction: direction, Input: channel.Family + "_" + direction,
+				RemoveInput: channel.Family + "_" + direction + "_remove", Removed: stagedRemoved,
 			}
 			adaptiveChannelFilterValue(&field, channel, filter, stagedRef, peer.InheritanceProblem)
 			field.Editable = field.Editable && canSave
+			field.Removable = field.Editable && filter.Origin == configmap.OriginLocal
 			fields = append(fields, field)
 		}
 	}
@@ -65,6 +75,12 @@ func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel confi
 	case policy.Issue != configmap.PolicyIssueNone:
 		field.Value = policy.Construct.Text
 		field.Origin = "The " + field.Direction + " option is one birdy cannot rewrite: " + policy.Construct.Reason
+		return
+	}
+	if field.Removed {
+		field.Value = filesText
+		field.Origin = "The pending draft removes the " + field.Direction + " statement of this channel; the template's value or BIRD's default then applies."
+		field.Editable = true
 		return
 	}
 	if staged != nil {
@@ -116,23 +132,27 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 			continue
 		}
 		ref, problem := adaptiveChannelFilterDraft(field.Value, r.FormValue(field.Input))
+		remove := field.Removable && r.FormValue(field.RemoveInput) != ""
+		if remove && ref != nil {
+			problem = removeOverrideConflict
+		}
 		if problem != "" {
 			v.Errs[field.Input] = problem
 			valid = false
 		}
-		if ref != nil {
-			changes = addChannelFilterDraft(changes, field, ref)
+		if ref != nil || remove {
+			changes = addChannelFilterDraft(changes, field, ref, remove)
 		}
 	}
 	return changes, valid
 }
 
-func addChannelFilterDraft(changes []configmap.ChannelDraft, field adaptiveChannelFilterField, ref *configmap.ChannelFilterRef) []configmap.ChannelDraft {
+func addChannelFilterDraft(changes []configmap.ChannelDraft, field adaptiveChannelFilterField, ref *configmap.ChannelFilterRef, remove bool) []configmap.ChannelDraft {
 	changes, draft := channelDraftFor(changes, field.Family)
 	if field.Direction == "import" {
-		draft.Import = ref
+		draft.Import, draft.RemoveImport = ref, remove
 	} else {
-		draft.Export = ref
+		draft.Export, draft.RemoveExport = ref, remove
 	}
 	return changes
 }
@@ -155,13 +175,20 @@ func adaptiveChannelAudit(drafts []configmap.ChannelDraft) string {
 		for _, option := range []struct {
 			direction string
 			ref       *configmap.ChannelFilterRef
-		}{{"import", draft.Import}, {"export", draft.Export}} {
+			removed   bool
+		}{{"import", draft.Import, draft.RemoveImport}, {"export", draft.Export, draft.RemoveExport}} {
 			if option.ref != nil {
 				message += " " + draft.Family + " " + option.direction + " " + option.ref.CanonicalText()
+			}
+			if option.removed {
+				message += " " + draft.Family + " " + option.direction + " removed"
 			}
 		}
 		if draft.ImportLimit != nil {
 			message += fmt.Sprintf(" %s import limit %d", draft.Family, *draft.ImportLimit)
+		}
+		if draft.RemoveImportLimit {
+			message += " " + draft.Family + " import limit removed"
 		}
 	}
 	return message

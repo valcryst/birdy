@@ -164,7 +164,7 @@ func (u *draftBuilder) ebgpPolicyStated(draft PeerDraft, template *birdcfg.Node,
 	if !ok || session.InheritanceProblem != "" || session.policyHidden != nil || draft.RemoteAS == nil {
 		return true
 	}
-	if !providesEBGP(template, *draft.RemoteAS) {
+	if !providesEBGP(*draft.RemoteAS, template) {
 		return true
 	}
 	object := "peer " + draft.Name
@@ -182,17 +182,38 @@ func (u *draftBuilder) ebgpPolicyStated(draft PeerDraft, template *birdcfg.Node,
 	return stated
 }
 
-// providesEBGP reports whether the template's local AS is a plain number that
-// differs from the remote one. A confederation member is interior to BIRD whatever
-// the numbers say, so it counts as unknown.
-func providesEBGP(template *birdcfg.Node, remoteAS int64) bool {
+// providesEBGP reports whether the local AS the blocks state is a plain number that
+// differs from the remote one. The first block that states a local AS decides, so
+// the peer goes before its template. A confederation member is interior to BIRD
+// whatever the numbers say, so it counts as unknown, like any block whose local AS
+// is not one plain number.
+func providesEBGP(remoteAS int64, blocks ...*birdcfg.Node) bool {
 	local, found := int64(0), false
-	for _, child := range template.Body {
+	for _, block := range blocks {
+		if block == nil {
+			continue
+		}
+		number, stated, known := plainLocalAS(block)
+		if !known {
+			return false
+		}
+		if stated && !found {
+			local, found = number, true
+		}
+	}
+	return found && local != remoteAS
+}
+
+// plainLocalAS returns the AS of the block's "local ... as N" statement. known is
+// false for a confederation, a second local statement or an AS that is not a plain
+// number.
+func plainLocalAS(block *birdcfg.Node) (as int64, stated, known bool) {
+	for _, child := range block.Body {
 		tokens := statementTokens(child)
 		words := tokenTexts(tokens)
 		switch {
 		case len(words) > 0 && words[0] == "confederation":
-			return false
+			return 0, false, false
 		case len(words) == 0 || words[0] != "local":
 			continue
 		}
@@ -200,16 +221,16 @@ func providesEBGP(template *birdcfg.Node, remoteAS int64) bool {
 		if at < 0 {
 			continue
 		}
-		if found || at+1 >= len(words) || tokens[at+1].Kind != birdcfg.TokenNumber {
-			return false
+		if stated || at+1 >= len(words) || tokens[at+1].Kind != birdcfg.TokenNumber {
+			return 0, false, false
 		}
 		number, err := strconv.ParseInt(words[at+1], 10, 64)
 		if err != nil {
-			return false
+			return 0, false, false
 		}
-		local, found = number, true
+		as, stated = number, true
 	}
-	return found && local != remoteAS
+	return as, stated, true
 }
 
 func peerHeader(draft PeerDraft) string {

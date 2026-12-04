@@ -666,9 +666,10 @@ func mergeChannelDrafts(staged, change []configmap.ChannelDraft) []configmap.Cha
 			merged = append(merged, draft)
 			continue
 		}
-		merged[at].Import = keepStagedValue(merged[at].Import, draft.Import)
-		merged[at].Export = keepStagedValue(merged[at].Export, draft.Export)
-		merged[at].ImportLimit = keepStagedValue(merged[at].ImportLimit, draft.ImportLimit)
+		held := &merged[at]
+		held.Import, held.RemoveImport = keepStagedOption(held.Import, held.RemoveImport, draft.Import, draft.RemoveImport)
+		held.Export, held.RemoveExport = keepStagedOption(held.Export, held.RemoveExport, draft.Export, draft.RemoveExport)
+		held.ImportLimit, held.RemoveImportLimit = keepStagedOption(held.ImportLimit, held.RemoveImportLimit, draft.ImportLimit, draft.RemoveImportLimit)
 	}
 	return merged
 }
@@ -680,6 +681,15 @@ func keepStagedValue[T any](staged, change *T) *T {
 		return change
 	}
 	return staged
+}
+
+// keepStagedOption lets the save that sets or removes an option replace what the
+// draft holds for it, so a removal and a new value never stand side by side.
+func keepStagedOption[T any](staged *T, stagedRemoved bool, change *T, changeRemoved bool) (*T, bool) {
+	if change != nil || changeRemoved {
+		return change, changeRemoved
+	}
+	return staged, stagedRemoved
 }
 
 // adaptivePeerByName finds the projection of one peer. A name the config declares

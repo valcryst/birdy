@@ -44,12 +44,19 @@ type PeerDraft struct {
 	Channels []ChannelDraft
 }
 
-// ChannelDraft overrides only the requested options of an inherited channel.
+// ChannelDraft overrides only the requested options of an inherited channel. A
+// Remove flag deletes the channel's own statement of that option, so the template's
+// value, or BIRD's default, applies again; it is never written as an explicit "off"
+// or "none", and a draft that removes and sets the same option is refused.
 type ChannelDraft struct {
 	Family      string
 	Import      *ChannelFilterRef
 	Export      *ChannelFilterRef
 	ImportLimit *int64
+
+	RemoveImport      bool
+	RemoveExport      bool
+	RemoveImportLimit bool
 }
 
 type ChannelFilterRef struct {

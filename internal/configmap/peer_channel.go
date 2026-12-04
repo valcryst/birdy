@@ -38,10 +38,14 @@ func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
 
 func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	channel := channelEdit{peer: p, family: draft.Family, readLimit: p.builder.index.statementLimit(p.ref.node)}
+	if draft.conflictsWithRemoval() {
+		p.builder.block(p.object, "channel "+draft.Family, reasonRemoveAndSet, birdcfg.Span{})
+		return
+	}
 	if !p.builder.directionsWritable(p.object, p.ref.node, draft.Family, draft) {
 		return
 	}
-	if draft.ImportLimit != nil && !p.builder.limitWritable(p.object, p.ref.node, draft.Family) {
+	if (draft.ImportLimit != nil || draft.RemoveImportLimit) && !p.builder.limitWritable(p.object, p.ref.node, draft.Family) {
 		return
 	}
 	blocks := p.localChannels(draft.Family)
@@ -52,16 +56,29 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	if len(blocks) == 1 {
 		channel.block, channel.hasBlock = blocks[0], true
 	}
-	if !channel.setFilter("import", draft.Import) {
-		return
-	}
-	if !channel.setFilter("export", draft.Export) {
-		return
-	}
-	if !channel.setLimit(draft.ImportLimit) {
+	if !channel.setFilter("import", draft.Import) || !channel.setFilter("export", draft.Export) ||
+		!channel.setLimit(draft.ImportLimit) || !channel.removeOptions(draft) {
 		return
 	}
 	channel.write()
+}
+
+func (d ChannelDraft) conflictsWithRemoval() bool {
+	return (d.RemoveImport && d.Import != nil) || (d.RemoveExport && d.Export != nil) ||
+		(d.RemoveImportLimit && d.ImportLimit != nil)
+}
+
+// removeOptions deletes the statements the draft takes out of the channel's own
+// block. Setting and removing an option are mutually exclusive, so the edits never
+// touch the same statement.
+func (c *channelEdit) removeOptions(draft ChannelDraft) bool {
+	if draft.RemoveImport && !c.removeFilter("import") {
+		return false
+	}
+	if draft.RemoveExport && !c.removeFilter("export") {
+		return false
+	}
+	return !draft.RemoveImportLimit || c.removeLimit()
 }
 
 // localChannels returns the peer's blocks for a family. Only a head that is the
@@ -144,10 +161,10 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 // the new one.
 func (u *draftBuilder) directionsWritable(object string, node *birdcfg.Node, family string, draft ChannelDraft) bool {
 	writable := true
-	if draft.Import != nil {
+	if draft.Import != nil || draft.RemoveImport {
 		writable = u.policyWritable(object, node, family, "import") && writable
 	}
-	if draft.Export != nil {
+	if draft.Export != nil || draft.RemoveExport {
 		writable = u.policyWritable(object, node, family, "export") && writable
 	}
 	return writable
@@ -264,4 +281,78 @@ func (c *channelEdit) limitStatements() []*birdcfg.Node {
 		}
 	}
 	return nodes
+}
+
+// removeFilter deletes the channel's own import or export statement. policyWritable
+// has already ruled out every form but one plain statement, so no filter code is
+// ever deleted.
+func (c *channelEdit) removeFilter(direction string) bool {
+	field := c.family + " " + direction
+	nodes := c.policyStatements(direction)
+	if len(nodes) == 0 {
+		c.peer.builder.block(c.peer.object, field, reasonRemoveNothing, birdcfg.Span{})
+		return false
+	}
+	if !c.ebgpPolicyRemains(direction) {
+		return false
+	}
+	return c.removeStatement(nodes[0], field)
+}
+
+func (c *channelEdit) removeLimit() bool {
+	nodes := c.limitStatements()
+	if len(nodes) == 0 {
+		c.peer.builder.block(c.peer.object, c.family+" import limit", reasonRemoveNothing, birdcfg.Span{})
+		return false
+	}
+	return c.removeStatement(nodes[0], c.family+" import limit")
+}
+
+func (c *channelEdit) removeStatement(node *birdcfg.Node, field string) bool {
+	ref := blockRef{file: c.peer.ref.file, node: node}
+	if carriesComment(ref.source(), node.Span) {
+		c.peer.builder.block(c.peer.object, field, reasonCommentInSpan, node.Span)
+		return false
+	}
+	c.peer.builder.edits = append(c.peer.builder.edits, deleteStatement(ref))
+	return true
+}
+
+// ebgpPolicyRemains refuses to delete a policy statement when the session is
+// provably eBGP and no template statement takes its place: BIRD 3 rejects an eBGP
+// channel without an explicit policy and has no default to fall back on. Like
+// ebgpPolicyStated it speaks only for a session it reads in full; a symbolic AS, an
+// include or an unresolved template leave the verdict to the check BIRD runs on the
+// candidate.
+func (c *channelEdit) ebgpPolicyRemains(direction string) bool {
+	p := c.peer
+	session, ok := p.builder.projectedSession(p.ref.node)
+	if !ok || session.RemoteAS.Origin == OriginUnsupported {
+		return true
+	}
+	remoteAS, err := strconv.ParseInt(session.RemoteAS.Value, 10, 64)
+	if err != nil {
+		return true
+	}
+	var template *birdcfg.Node
+	var inherited PolicyBlock
+	if p.template != "" {
+		refs := p.builder.index.blocks(declaration{kind: declareTemplate, proto: "bgp", name: p.template})
+		if len(refs) != 1 {
+			return true
+		}
+		templateSession, ok := p.builder.projectedSession(refs[0].node)
+		if !ok || templateSession.InheritanceProblem != "" || templateSession.policyHidden != nil {
+			return true
+		}
+		template, inherited = refs[0].node, templateSession.channelPolicy(c.family, direction)
+	}
+	if !providesEBGP(remoteAS, p.ref.node, template) {
+		return true
+	}
+	if inherited.Issue == PolicyIssueNone && !inherited.stated {
+		p.builder.block(p.object, c.family+" "+direction, reasonEBGPPolicyRemoval, birdcfg.Span{})
+		return false
+	}
+	return true
 }
