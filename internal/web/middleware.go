@@ -51,7 +51,10 @@ func (s *Server) requireAuth(next http.HandlerFunc) http.Handler {
 
 // requireDashboardAuth also accepts a configured instance bearer token. It is
 // intentionally separate from requireAuth so a remote token can never reach a
-// write endpoint or a sensitive page.
+// sensitive page. The apply commands it fronts are a deliberate exception to
+// "token never reaches a write": the write boundary is the target's own
+// --read-only state, not what the token may address, and a token that arrives
+// at a read-only target is answered with 403 there.
 func (s *Server) requireDashboardAuth(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token, ok := bearerToken(r); ok {
@@ -61,10 +64,10 @@ func (s *Server) requireDashboardAuth(next http.HandlerFunc) http.Handler {
 				return
 			}
 			if valid {
-				// A remote token authorizes read-only observation of THIS
-				// instance only. Drop any cookies (notably birdy_instance) so a
+				// A remote token authorizes THIS instance only, for reads and the
+				// apply commands. Drop any cookies (notably birdy_instance) so a
 				// token holder cannot set the selection cookie and make us relay
-				// another federated instance's dashboard with our stored token.
+				// another federated instance's data with our stored token.
 				r.Header.Del("Cookie")
 				next(w, r.WithContext(context.WithValue(r.Context(), ctxViaToken, true)))
 				return

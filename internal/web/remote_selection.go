@@ -12,6 +12,9 @@ const remoteUnavailable = "Not available for a remote instance."
 
 // remotePages is the single source of truth for what a remote instance serves, as
 // exact mux patterns. Menu and guard read it together, or they drift into 403s.
+// The remote apply commands are rows too: they are aimed at the selected router,
+// so the guard must let them through while this instance's own --read-only only
+// covers the local write routes.
 var remotePages = remotePagePatterns()
 
 // remotePagePatterns adds one browser page and one JSON read per collection row,
@@ -43,6 +46,12 @@ func remotePagePatterns() []string {
 		"GET /instances/select",
 		"GET /api/me",
 		"POST /logout",
+		// The remote apply commands. They act on the selected router, never on
+		// this one, so they are also served while this instance is read-only;
+		// the target refuses them itself when it is.
+		"POST /changes/remote/apply",
+		"POST /changes/remote/confirm",
+		"POST /changes/remote/rollback",
 	}
 	for _, c := range modelCollections {
 		patterns = append(patterns, "GET "+c.page)

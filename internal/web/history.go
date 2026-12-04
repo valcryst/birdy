@@ -174,6 +174,13 @@ func (s *Server) apiHistory(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
 		return
 	}
+	// A token read is a metadata read: the version's message is this router's own
+	// account of the apply and stays behind, where a signed-in operator sees it.
+	if viaToken(r) {
+		for i := range v.Versions {
+			v.Versions[i].Message = ""
+		}
+	}
 	writeJSON(w, v)
 }
 

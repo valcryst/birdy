@@ -42,9 +42,13 @@ func formInt(r *http.Request, key string) int {
 }
 
 // actor resolves the username of the operator behind a request, for the audit
-// trail. Best-effort: returns "" if it cannot be determined, since auditing must
-// never fail a request.
+// trail. An instance token has no username, so its writes are attributed to the
+// mechanism that made them. Best-effort: returns "" if it cannot be determined,
+// since auditing must never fail a request.
 func (s *Server) actor(r *http.Request) string {
+	if viaToken(r) {
+		return "instance token"
+	}
 	id, ok := r.Context().Value(ctxUserID).(int64)
 	if !ok {
 		return ""

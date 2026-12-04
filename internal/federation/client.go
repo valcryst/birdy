@@ -1,5 +1,7 @@
-// Package federation contains the deliberately small, read-only protocol used
-// when one Birdy panel observes another Birdy instance.
+// Package federation carries the deliberately small protocol one Birdy panel
+// uses towards another Birdy instance: the read-only observation of its live
+// state, and the apply commands a central panel sends to its own routers. The
+// target renders, checks and writes its own config; no config bytes travel.
 package federation
 
 import (
@@ -24,7 +26,14 @@ const maxDashboardBytes = 1 << 20
 // defaultHTTPClient is what every remote read goes through unless a caller
 // supplies its own client: bounded, never following a redirect, and refusing at
 // connect time any address BlockedAddr names.
-var defaultHTTPClient = newHTTPClient(BlockedAddr)
+var defaultHTTPClient = newHTTPClient(BlockedAddr, 5*time.Second)
+
+// writeHTTPClient is the same guarded client without a whole-request deadline.
+// A write makes the target render and check a config and arm BIRD's own safety
+// timeout, which takes as long as BIRD's parse does. Every write call carries a
+// context deadline instead; a fixed ceiling here would abort an apply the
+// target is still completing.
+var writeHTTPClient = newHTTPClient(BlockedAddr, 0)
 
 // BlockedAddr reports whether an address can only be an SSRF pivot rather than
 // a reachable remote Birdy: loopback, link-local (including the cloud metadata
@@ -59,8 +68,9 @@ var errBlockedAddr = errors.New("that address cannot be a remote Birdy target")
 //
 // blocked is BlockedAddr in production. It is a parameter only so tests, whose
 // httptest servers listen on loopback, can build the same client with that one
-// range let through.
-func newHTTPClient(blocked func(netip.Addr) bool) *http.Client {
+// range let through. timeout bounds the whole request and the wait for response
+// headers; zero leaves both to the caller's context.
+func newHTTPClient(blocked func(netip.Addr) bool, timeout time.Duration) *http.Client {
 	// Otherwise a zero Dialer, which is what the transport used before it had
 	// a DialContext: the client's own timeouts bound the attempt.
 	dialer := &net.Dialer{
@@ -78,22 +88,26 @@ func newHTTPClient(blocked func(netip.Addr) bool) *http.Client {
 		},
 	}
 	return &http.Client{
-		Timeout: 5 * time.Second,
+		Timeout: timeout,
 		Transport: &http.Transport{
 			DialContext:           dialer.DialContext,
 			MaxIdleConns:          16,
 			MaxIdleConnsPerHost:   4,
 			IdleConnTimeout:       30 * time.Second,
 			TLSHandshakeTimeout:   3 * time.Second,
-			ResponseHeaderTimeout: 4 * time.Second,
+			ResponseHeaderTimeout: timeout,
 		},
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
 
-func (c Client) httpClient() *http.Client {
+// httpClient picks the read or write client unless a test supplied its own.
+func (c Client) httpClient(write bool) *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
+	}
+	if write {
+		return writeHTTPClient
 	}
 	return defaultHTTPClient
 }
@@ -136,7 +150,7 @@ func (c Client) remoteGet(ctx context.Context, pathAndQuery, userAgent string) (
 	req.Header.Set("Authorization", "Bearer "+c.Token)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
-	resp, err := c.httpClient().Do(req)
+	resp, err := c.httpClient(false).Do(req)
 	if err != nil {
 		return nil, describeTransportError(err)
 	}

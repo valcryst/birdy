@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/floreabogdan/birdy/internal/birdcfg"
 	birdconf "github.com/floreabogdan/birdy/internal/render"
 	"github.com/floreabogdan/birdy/internal/renderinput"
 	"github.com/floreabogdan/birdy/internal/store"
@@ -87,6 +88,10 @@ type changesView struct {
 	// divergence without either text leaving this one.
 	CandidateHash string `json:"candidateHash"`
 	RunningHash   string `json:"runningHash"`
+
+	// RemoteTarget is the selected target's own capabilities and redacted
+	// preview. It stays off the wire: /api/changes carries this instance's state.
+	RemoteTarget *remoteTargetView `json:"-"`
 }
 
 // Adaptive reports whether this view was built from the operator's own config
@@ -314,6 +319,9 @@ func (s *Server) fillNativeFileDiff(v *changesView, in birdconf.Input, candidate
 	unmasked := in
 	unmasked.MaskSecrets = false
 	if realCfg, rerr := birdconf.Config(unmasked); rerr == nil {
+		_, liveMaskErr := birdcfg.MaskConfigSecrets(live)
+		_, candidateMaskErr := birdcfg.MaskConfigSecrets(realCfg)
+		v.remoteDiffSafe = liveErr == nil && liveMaskErr == nil && candidateMaskErr == nil
 		v.CandidateHash = hashBytes([]byte(realCfg))
 		v.InSync = v.Ownership == "owned" && v.RunningHash == v.CandidateHash
 	}
@@ -324,7 +332,7 @@ func (s *Server) selectedChangesView(r *http.Request) (changesView, error) {
 	if id == 0 {
 		return s.buildChangesView(r)
 	}
-	v := changesView{Active: "changes", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := changesView{Active: "changes", remoteState: remoteState{Remote: true}}
 	if err := s.remoteChanges(r, id, &v); err != nil {
 		v.RemoteErr = remoteChangesFailure + err.Error()
 	}
@@ -339,7 +347,10 @@ func (s *Server) remoteChanges(r *http.Request, id int64, v *changesView) error 
 	if err != nil || !ok {
 		return errRemoteInstanceGone
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	// The page makes three reads of the target now: its change state, its
+	// capabilities and its redacted preview. Two of them make the target parse
+	// its own config, so the budget is wider than one dashboard read.
+	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
 	body, err := s.remote(instance.BaseURL, instance.Token).FetchChanges(ctx)
 	if err != nil {
@@ -353,7 +364,10 @@ func (s *Server) remoteChanges(r *http.Request, id int64, v *changesView) error 
 		s.log.Error("invalid remote change state", "instance", id, "error", err)
 		return errRemoteChangesPayload
 	}
-	return nil
+	// What the target allows decides whether this page offers a write at all:
+	// its read-only mode and config mode are reported by the target itself, so
+	// the central never assumes either.
+	return s.fillRemoteTarget(ctx, instance, v)
 }
 
 func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
@@ -379,6 +393,9 @@ func (s *Server) apiChanges(w http.ResponseWriter, r *http.Request) {
 	if v.RemoteErr != "" {
 		writeJSONError(w, http.StatusBadGateway, v.RemoteErr)
 		return
+	}
+	if viaToken(r) {
+		v.withholdLocalDiagnostics()
 	}
 	writeJSON(w, v)
 }

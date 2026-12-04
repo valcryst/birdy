@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -126,9 +127,8 @@ func TestInstanceDownEventOmitsTheURL(t *testing.T) {
 }
 
 // Read-only mode is how birdy runs when it must not touch BIRD — which is also
-// when a leaked observer token most needs to be revocable. Revoking narrows
-// access to birdy itself, like the allow-list edits read-only mode already
-// permits; minting a new token stays blocked.
+// when a leaked token most needs to be revocable. Revoking narrows access to
+// birdy itself, like the allow-list edits read-only mode already permits.
 func TestInstanceTokensCanBeRevokedInReadOnlyMode(t *testing.T) {
 	env := newTestEnv(t, true)
 	id, err := env.store.CreateInstanceToken("Dashboard observer", store.HashInstanceAPIToken("scoped-secret"), "dashboard timeline", "")
@@ -154,9 +154,6 @@ func TestInstanceTokensCanBeRevokedInReadOnlyMode(t *testing.T) {
 	if !strings.Contains(page, fmt.Sprintf("/settings/instance-token/%d/revoke", id)) || !strings.Contains(page, `data-post="/settings/instance-token/revoke"`) {
 		t.Error("read-only settings page should offer to revoke the tokens")
 	}
-	if strings.Contains(page, `action="/settings/instance-token"`) {
-		t.Error("read-only settings page must not offer to generate a token")
-	}
 
 	// ...and they work.
 	if rec := env.do(t, http.MethodPost, fmt.Sprintf("/settings/instance-token/%d/revoke", id), url.Values{}); rec.Code != http.StatusSeeOther {
@@ -171,8 +168,53 @@ func TestInstanceTokensCanBeRevokedInReadOnlyMode(t *testing.T) {
 	if valid("legacy-secret") {
 		t.Error("the legacy token is still valid after revoking it")
 	}
+}
 
-	if rec := env.do(t, http.MethodPost, "/settings/instance-token", url.Values{"expiry": {"30"}}); rec.Code != http.StatusForbidden {
-		t.Errorf("generating a token in read-only mode: code=%d, want 403", rec.Code)
+// Minting a token writes birdy's own SQLite store and nothing else, so a node
+// kept read-only still hands one out: that is the mode a router runs in when it
+// must not be written to, and the central panel still has to read it. Read-only
+// is a property of the node, not of the token, so the scope stays the
+// observation scope the federation client expects.
+func TestInstanceTokenCanBeGeneratedInReadOnlyMode(t *testing.T) {
+	env := newTestEnv(t, true)
+
+	page := env.do(t, http.MethodGet, "/settings", nil).Body.String()
+	if !strings.Contains(page, `action="/settings/instance-token"`) || !strings.Contains(page, `name="expiry"`) {
+		t.Fatal("read-only settings page must offer the token form at POST /settings/instance-token")
 	}
+	if strings.Contains(page, "New tokens cannot be generated") {
+		t.Error("the page still claims a read-only node cannot mint a token")
+	}
+
+	rec := env.do(t, http.MethodPost, "/settings/instance-token", url.Values{"expiry": {"30"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("generating a token in read-only mode: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	// The page it answers with is still a read-only node's page.
+	if strings.Contains(body, `id="restore-form"`) {
+		t.Error("the token page offered a write panel on a read-only node")
+	}
+	match := regexp.MustCompile(`id="new-instance-token"[^>]*value="([^"]+)"`).FindStringSubmatch(body)
+	if match == nil {
+		t.Fatalf("the generated token is not on the page: %s", body)
+	}
+
+	tokens, err := env.store.ListInstanceTokens()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tokens) != 1 {
+		t.Fatalf("stored tokens = %d, want 1", len(tokens))
+	}
+	if tokens[0].Scope != "dashboard timeline peers" {
+		t.Errorf("token scope = %q, want the observation scope", tokens[0].Scope)
+	}
+	if tokens[0].ExpiresAt == "" {
+		t.Error("the 30-day lifetime was not stored")
+	}
+
+	// A bearer read with the fresh token is accepted: the stored hash and the
+	// scope authorize exactly what the central panel asks this node for.
+	eventsVia(t, env, "?limit=8", match[1])
 }

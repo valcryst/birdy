@@ -572,9 +572,13 @@ func (s *Server) apiInstanceActivity(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, items)
 }
 
+// handleSettingsInstanceToken mints the token a central Birdy reads this node
+// with. It writes birdy's own SQLite store and nothing else, so read-only mode
+// allows it: that mode covers BIRD and bird.conf, and it is exactly the mode a
+// router that still has to hand out a token runs in.
 func (s *Server) handleSettingsInstanceToken(w http.ResponseWriter, r *http.Request) {
-	if s.readOnly {
-		http.Error(w, "birdy is read-only", http.StatusForbidden)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "bad form", http.StatusBadRequest)
 		return
 	}
 	token, err := newSessionToken()
@@ -599,16 +603,18 @@ func (s *Server) handleSettingsInstanceToken(w http.ResponseWriter, r *http.Requ
 		s.serverError(w, "save instance API token", err)
 		return
 	}
-	s.audit(r, "Generated a new read-only instance API token")
-	s.renderSettings(w, SettingsView{Active: "settings", Tab: "general", APIToken: token, Msg: "Copy this token now. It will not be shown again."})
+	s.audit(r, "Generated a new instance API token")
+	// ReadOnly travels along, or the re-rendered page would offer the write
+	// panels this node refuses.
+	s.renderSettings(w, SettingsView{Active: "settings", Tab: "general", ReadOnly: s.readOnly, APIToken: token, Msg: "Copy this token now. It will not be shown again."})
 }
 
 // handleSettingsInstanceTokenRevoke and handleSettingsInstanceTokenRevokeOne
 // are deliberately allowed in read-only mode, like the access allow-list
 // (handleSettingsAccess): revoking a token is not a BIRD write, it only takes
 // access to birdy away, and a router kept read-only is exactly where a leaked
-// observer token must still be revocable without a restart in another mode.
-// Generating a token stays blocked there.
+// token must still be revocable without a restart in another mode. Minting one
+// is allowed for the same reason.
 func (s *Server) handleSettingsInstanceTokenRevoke(w http.ResponseWriter, r *http.Request) {
 	if err := s.store.RevokeInstanceAPIToken(); err != nil {
 		s.serverError(w, "revoke instance API token", err)
@@ -618,7 +624,7 @@ func (s *Server) handleSettingsInstanceTokenRevoke(w http.ResponseWriter, r *htt
 		s.serverError(w, "revoke instance API tokens", err)
 		return
 	}
-	s.audit(r, "Revoked the read-only instance API token")
+	s.audit(r, "Revoked the instance API tokens")
 	s.flashRedirect(w, r, "/settings?tab=general", "Remote dashboard token revoked", false)
 }
 
@@ -632,6 +638,6 @@ func (s *Server) handleSettingsInstanceTokenRevokeOne(w http.ResponseWriter, r *
 		s.serverError(w, "revoke instance token", err)
 		return
 	}
-	s.audit(r, "Revoked a read-only instance API token")
+	s.audit(r, "Revoked an instance API token")
 	s.flashRedirect(w, r, "/settings?tab=general", "Remote dashboard token revoked", false)
 }

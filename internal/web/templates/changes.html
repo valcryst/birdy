@@ -112,7 +112,26 @@
 					</div>
 					{{end}}
 					{{if remoteView .}}
-					{{/* Confirming and rolling back act on the other router. */}}
+					{{/* Confirming and rolling back act on the other router, so the buttons
+					     name that router and the pending apply the page showed. */}}
+					{{if .ReadOnly}}
+					<p class="text-muted" style="font-size:0.8125rem;margin-bottom:0">The target runs <span class="mono">--read-only</span>, so it refuses a confirm; the timeout will let this revert.</p>
+					{{else if and .RemoteTarget .RemoteTarget.Pending}}
+					<div class="form-actions">
+						<form method="post" action="/changes/remote/confirm">
+							<input type="hidden" name="instance" value="{{.RemoteTarget.InstanceID}}">
+							<input type="hidden" name="pendingId" value="{{.RemoteTarget.Pending.ID}}">
+							<button type="submit" class="btn btn-success">Keep it on {{.RemoteTarget.Name}}</button>
+						</form>
+						<form method="post" action="/changes/remote/rollback">
+							<input type="hidden" name="instance" value="{{.RemoteTarget.InstanceID}}">
+							<input type="hidden" name="pendingId" value="{{.RemoteTarget.Pending.ID}}">
+							<button type="submit" class="btn btn-danger">Roll back now</button>
+						</form>
+					</div>
+					{{else}}
+					<p class="text-muted" style="font-size:0.8125rem;margin-bottom:0">This page has no pending apply id from the target, so it offers no buttons. Reload the page.</p>
+					{{end}}
 					{{else if .ReadOnly}}
 					<p class="text-muted" style="font-size:0.8125rem;margin-bottom:0">birdy is read-only; the timeout will let this revert.</p>
 					{{else}}
@@ -206,6 +225,81 @@
 							<button type="submit" class="btn btn-primary">{{template "icon-bolt"}}Apply to BIRD</button>
 						</div>
 					</form>
+				</div>
+			</div>
+			{{end}}
+
+			{{if and (remoteView .) .RemoteTarget}}
+			<div class="card panel-info">
+				<div class="panel-head">{{template "icon-file"}}What {{.RemoteTarget.Name}} would write
+					<span class="badge">{{.RemoteTarget.ConfigMode}}</span>
+					<span class="badge">{{.RemoteTarget.BirdMode}}</span>
+					<span class="badge">v{{.RemoteTarget.Version}}</span>
+				</div>
+				<div class="card-body">
+					{{if .RemoteTarget.ReadOnly}}
+					<p style="margin-top:0">This router runs <span class="mono">--read-only</span>. It refuses Apply, Confirm and Rollback with 403, so this page offers none of them: the target is the boundary, not this panel. Drop the flag on that router to manage its config from here.</p>
+					{{else if .RemoteTarget.PreviewErr}}
+					<div class="error-text">{{.RemoteTarget.PreviewErr}}</div>
+					<p class="text-muted" style="margin:8px 0 0;font-size:0.8125rem">Without the target's preview there is no candidate hash to release, so birdy will not apply from here.</p>
+					{{else}}{{with .RemoteTarget.Preview}}
+					<div class="kv" style="margin:0 0 14px">
+						<dt>Candidate hash</dt><dd class="mono">{{if .CandidateHash}}{{shortsha .CandidateHash}}{{else}}no candidate{{end}}</dd>
+						<dt>Running hash</dt><dd class="mono">{{if .RunningHash}}{{shortsha .RunningHash}}{{else}}no config readable{{end}}</dd>
+						<dt>Ownership</dt><dd>{{.Ownership}}{{if .InSync}} <span class="badge badge-success">in sync</span>{{end}}</dd>
+						<dt>Difference</dt><dd><span class="diff-stat"><span class="add">+{{.Added}}</span> <span class="del">&minus;{{.Removed}}</span></span></dd>
+					</div>
+					{{if .RenderErr}}
+					<div class="error-text" style="margin-bottom:12px">{{.RenderErr}}</div>
+					{{end}}
+					<div style="margin-bottom:12px">
+						<span class="badge{{if .Check.OK}} badge-success{{else if not .Check.Skipped}} badge-danger{{end}}">{{template "icon-check"}}Syntax</span>
+						{{if .Check.Skipped}}<span class="text-muted">{{.Check.Skipped}}</span>{{else if .Check.OK}}<span class="mono">bird -p</span> accepted the target's candidate.{{else}}<span class="mono">bird -p</span> rejected the target's candidate.{{end}}
+					</div>
+					{{if .Check.Output}}<pre class="code-block" style="margin-bottom:12px">{{.Check.Output}}</pre>{{end}}
+					{{if .Warnings}}
+					<ul class="lint-list" style="margin-bottom:12px">
+						{{range .Warnings}}<li class="lint-{{.Severity}}">{{if .Peer}}<span class="chip">{{.Peer}}</span> {{end}}{{.Message}}</li>{{end}}
+					</ul>
+					{{end}}
+					{{if .WouldRemove}}
+					<div class="error-text" style="margin-bottom:12px">Applying would remove {{len .WouldRemove}} live BGP session{{if ne (len .WouldRemove) 1}}s{{end}}: {{range .WouldRemove}}<span class="chip">{{.Name}}</span> {{end}}</div>
+					{{end}}
+					{{if .Identical}}
+					<p class="text-muted" style="margin:0">The target's config already matches what it would write. Nothing to apply.</p>
+					{{else if or .RenderErr (not .Check.OK)}}
+					<p class="text-muted" style="margin:0;font-size:0.8125rem">The target blocks this apply itself; no command is sent from here.</p>
+					{{else}}
+					<form method="post" action="/changes/remote/apply" data-confirm="Apply this config on {{$.RemoteTarget.Name}}? It reverts there automatically unless you confirm within the target's safety timeout.">
+						<input type="hidden" name="instance" value="{{$.RemoteTarget.InstanceID}}">
+						<input type="hidden" name="expectedHash" value="{{.CandidateHash}}">
+						<label class="check" style="margin-bottom:4px"><input type="checkbox" name="soft" checked> Soft reload on the target: keep BGP sessions up and re-run the changed filters with a route-refresh.</label>
+						<div class="hint" style="margin-bottom:12px">Uncheck to restart the affected protocols instead.</div>
+						{{if or .Dangers .WouldRemove}}
+						<label class="check" style="margin-bottom:12px">
+							<input type="checkbox" name="ackRisks" required>
+							I reviewed the {{if .Dangers}}serious policy finding{{if ne .Dangers 1}}s{{end}}{{if .WouldRemove}} and {{end}}{{end}}{{if .WouldRemove}}live session{{if ne (len .WouldRemove) 1}}s{{end}} that would be removed{{end}}, and intend to proceed.
+						</label>
+						{{end}}
+						<div class="form-actions" style="margin-top:0">
+							<button type="submit" class="btn btn-primary">{{template "icon-bolt"}}Apply on {{$.RemoteTarget.Name}}</button>
+						</div>
+					</form>
+					{{end}}
+					{{if .Hunks}}
+					<details class="full-diff" style="margin-top:14px">
+						<summary>Review the redacted diff</summary>
+						<div class="diff">
+							{{range .Hunks}}
+							<div class="diff-hunk-head">{{.Header}}</div>
+							{{range .Lines}}<div class="diff-line op-{{printf "%c" .Op}}"><span class="op">{{printf "%c" .Op}}</span>{{.Text}}</div>{{end}}
+							{{end}}
+						</div>
+					</details>
+					<div class="hint" style="margin-top:8px">Passwords are masked on both sides of this diff; the hash above is the target's unmasked candidate.</div>
+					{{end}}
+					{{end}}
+					{{end}}
 				</div>
 			</div>
 			{{end}}

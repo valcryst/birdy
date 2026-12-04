@@ -612,6 +612,12 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /bmp/{name}/delete", s.requireAuth(s.handleBMPDelete))
 
 	s.mux.Handle("GET /changes", s.requireAuth(s.handleChanges))
+	// A central Birdy applies on a remote router through these. They are
+	// deliberately outside writeGuard: the local --read-only covers this node,
+	// and the target answers with its own 403 when it is read-only.
+	s.mux.Handle("POST /changes/remote/apply", s.requireAuth(s.handleRemoteApply))
+	s.mux.Handle("POST /changes/remote/confirm", s.requireAuth(s.handleRemoteConfirm))
+	s.mux.Handle("POST /changes/remote/rollback", s.requireAuth(s.handleRemoteRollback))
 	s.mux.Handle("POST /apply", s.requireAuth(s.handleApply))
 	s.mux.Handle("POST /apply/confirm", s.requireAuth(s.handleApplyConfirm))
 	s.mux.Handle("POST /apply/rollback", s.requireAuth(s.handleApplyRollback))
@@ -698,6 +704,14 @@ func (s *Server) routes() {
 	// text.
 	s.mux.Handle("GET /api/changes", s.requireDashboardAuth(s.apiChanges))
 	s.mux.Handle("GET /api/changes/history", s.requireDashboardAuth(s.apiHistory))
+	// The remote apply contract a central Birdy reads and writes through. The
+	// target's own --read-only refuses the commands with a 403; the token only
+	// authenticates the central, it is not a write grant.
+	s.mux.Handle("GET /api/capabilities", s.requireDashboardAuth(s.apiCapabilities))
+	s.mux.Handle("GET /api/changes/preview", s.requireDashboardAuth(s.apiChangesPreview))
+	s.mux.Handle("POST /api/apply", s.requireDashboardAuth(s.apiApply))
+	s.mux.Handle("POST /api/apply/confirm", s.requireDashboardAuth(s.apiApplyConfirm))
+	s.mux.Handle("POST /api/apply/rollback", s.requireDashboardAuth(s.apiApplyRollback))
 	s.mux.Handle("GET /api/snapshot/download", s.requireAuth(s.apiSnapshotDownload))
 	s.mux.Handle("GET /api/backup/download", s.requireAuth(s.handleBackupDownload))
 	s.mux.Handle("POST /api/snapshot/restore", s.requireAuth(s.apiSnapshotRestore))

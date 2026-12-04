@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFetchDashboardUsesBearerAndBoundsResponse(t *testing.T) {
@@ -128,7 +129,7 @@ func TestGuardedClientReachesAnAllowedAddress(t *testing.T) {
 	guarded := newHTTPClient(func(addr netip.Addr) bool {
 		seen++
 		return !addr.IsLoopback() && BlockedAddr(addr)
-	})
+	}, 5*time.Second)
 	if _, err := (Client{BaseURL: srv.URL, Token: "secret", HTTP: guarded}).FetchDashboard(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +313,7 @@ func readFederationFixture(t *testing.T, path string) []byte {
 // other blocked range) is what production runs.
 var loopbackClient = newHTTPClient(func(addr netip.Addr) bool {
 	return !addr.Unmap().IsLoopback() && BlockedAddr(addr)
-})
+}, 5*time.Second)
 
 // brokenTrailerServer answers with a JSON body and a trailer line net/http cannot
 // parse; the parser quotes that line, so a marker in it stands for target bytes.

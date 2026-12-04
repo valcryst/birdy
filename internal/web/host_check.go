@@ -51,6 +51,10 @@ func (s *Server) hostAllowed(r *http.Request) bool {
 //     operator's allow-listed address. birdy's own federation client sends no
 //     Fetch Metadata (internal/federation sets Authorization, Accept and
 //     User-Agent only), so the same test as below tells the two apart.
+//   - The apply contract, with a bearer token and the exact method each path
+//     serves: the capabilities and preview reads, and the three commands. The
+//     method is part of the test so an exemption cannot carry over to a route
+//     that happens to share the path.
 //   - /metrics and /healthz, unless the request comes from a browser. Prometheus
 //     and health checkers commonly use the router's name and send no Fetch
 //     Metadata; current browsers (Chrome, Firefox, Safari 16.4+) send Sec-Fetch-*
@@ -62,6 +66,12 @@ func hostCheckExempt(r *http.Request) bool {
 	case "/api/dashboard", "/api/events", "/api/lg", "/api/rpki", "/api/bmp", "/api/changes", "/api/changes/history":
 		_, ok := bearerToken(r)
 		return ok && !fromBrowser(r)
+	case "/api/capabilities", "/api/changes/preview":
+		_, ok := bearerToken(r)
+		return ok && !fromBrowser(r) && r.Method == http.MethodGet
+	case "/api/apply", "/api/apply/confirm", "/api/apply/rollback":
+		_, ok := bearerToken(r)
+		return ok && !fromBrowser(r) && r.Method == http.MethodPost
 	case "/metrics", "/healthz":
 		return !fromBrowser(r)
 	}

@@ -420,6 +420,9 @@ func TestRemoteHistoryRowsAreNotLinks(t *testing.T) {
 	}
 }
 
+// A token read answers with this instance's own apply state, never with the
+// selected target's, and it carries only the metadata a federation compares: the
+// raw diagnostics and the version's message stay where they were written.
 func TestInstanceTokenReadsTheLocalApplyState(t *testing.T) {
 	env := newTestEnv(t, false)
 	applyIdentity(t, env)
@@ -437,16 +440,38 @@ func TestInstanceTokenReadsTheLocalApplyState(t *testing.T) {
 	}
 	selection := &http.Cookie{Name: instanceCookieName, Value: fmt.Sprint(id)}
 
-	for _, tc := range []struct{ path, want string }{
-		{"/api/changes", `"edge_v4"`},
-		{"/api/changes/history", localOnlyVersion},
+	for _, tc := range []struct {
+		path     string
+		metadata []string
+		withheld []string
+	}{
+		{
+			path:     "/api/changes",
+			metadata: []string{`"configMode":"native"`, `"name":"edge_v4"`},
+			withheld: []string{"No config at this path yet"},
+		},
+		{
+			path: "/api/changes/history",
+			metadata: []string{
+				`"sha256":"` + strings.Repeat("a", 64) + `"`, `"size":1024`, `"status":"confirmed"`, `"total":1`,
+			},
+			withheld: []string{localOnlyVersion},
+		},
 	} {
 		rec := tokenGet(t, env, tc.path, "apply-read", "", selection)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("token read of %s: %d %s", tc.path, rec.Code, rec.Body)
 		}
-		if !strings.Contains(rec.Body.String(), tc.want) {
-			t.Errorf("the token read of %s did not answer with this router's state: %s", tc.path, rec.Body)
+		answer := rec.Body.String()
+		for _, want := range tc.metadata {
+			if !strings.Contains(answer, want) {
+				t.Errorf("the token read of %s does not carry this router's metadata %s: %s", tc.path, want, answer)
+			}
+		}
+		for _, hidden := range tc.withheld {
+			if strings.Contains(answer, hidden) {
+				t.Errorf("the token read of %s carries %q: %s", tc.path, hidden, answer)
+			}
 		}
 	}
 }

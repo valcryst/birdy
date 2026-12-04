@@ -114,6 +114,20 @@ func newRemoteFederationTarget(t *testing.T) *httptest.Server {
 				`"live":{"remote_bmp_on":{"name":"remote_bmp_on","proto":"BMP","table":"---","state":"up","since":"2026-11-12","info":"Established","up":true}}}`)
 		case "/api/changes":
 			fmt.Fprint(w, remoteChangesBody())
+		case "/api/capabilities":
+			// Read-only on purpose: this stand-in predates nobody, but the page
+			// tests here assert what a target that refuses writes renders.
+			fmt.Fprint(w, `{"version":"0.8.0-dev","birdMode":"bird3","readOnly":true,"configMode":"adaptive",`+
+				`"pendingApply":{"id":17,"secs":47,"message":"Applied from the central panel"}}`)
+		case "/api/changes/preview":
+			fmt.Fprint(w, `{"configMode":"adaptive","ownership":"edited","inSync":false,"renderErr":"","draftErrs":[],`+
+				`"candidateHash":"`+remoteCandidateHash+`","runningHash":"`+remoteRunningHash+`",`+
+				`"added":3,"removed":1,"identical":false,`+
+				`"hunks":[{"OldStart":1,"OldCount":1,"NewStart":1,"NewCount":1,"Lines":[`+
+				`{"Op":45,"Text":"-neighbor 192.0.2.9;"},{"Op":43,"Text":"+neighbor 10.77.3.4;"}]}],`+
+				`"check":{"OK":true,"Output":"","Skipped":""},`+
+				`"warnings":[{"Severity":"danger","Peer":"remote_v4","Message":"remote danger finding"}],`+
+				`"wouldRemove":[]}`)
 		case "/api/changes/history":
 			fmt.Fprint(w, `{"versions":[`+
 				`{"id":2,"createdAt":"2026-11-20T10:00:00Z","status":"confirmed","size":4096,"sha256":"`+remoteRunningHash+`","message":"remote apply two"},`+
@@ -272,6 +286,9 @@ func TestRemoteSelectionServesTablePages(t *testing.T) {
 		"GET /api/rpki":                 {path: "/api/rpki", status: http.StatusOK, contains: []string{`"remote_rtr_on"`, `"invalidsHasMore":false`, `"invalidTotal":2`}},
 		"GET /api/bmp":                  {path: "/api/bmp", status: http.StatusOK, contains: []string{`"remote_bmp_on"`, `"stations"`}},
 		"GET /api/changes":              {path: "/api/changes", status: http.StatusOK, contains: []string{`"remote_orphan_a"`, `"candidateHash":"` + remoteCandidateHash + `"`, `"regressed":["remote_v4"]`}},
+		"POST /changes/remote/apply":    {path: "/changes/remote/apply", status: http.StatusSeeOther, location: "/changes"},
+		"POST /changes/remote/confirm":  {path: "/changes/remote/confirm", status: http.StatusSeeOther, location: "/changes"},
+		"POST /changes/remote/rollback": {path: "/changes/remote/rollback", status: http.StatusSeeOther, location: "/changes"},
 		"GET /api/changes/history":      {path: "/api/changes/history", status: http.StatusOK, contains: []string{`"remote apply one"`, `"total":2`}},
 		"GET /policies":                 {path: "/policies", status: http.StatusOK, contains: []string{"remote_in", "remote_out", "only REMOTE_POLICY_SET"}, menu: true},
 		"GET /library/prefix-sets":      {path: "/library/prefix-sets", status: http.StatusOK, contains: []string{"REMOTE_PREFIXES", "2 policies"}, menu: true},
