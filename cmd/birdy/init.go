@@ -22,15 +22,15 @@ func cmdInit(args []string) error {
 	label := fs.String("label", "", "friendly name for this router (e.g. its hostname)")
 	asn := fs.Int64("asn", 0, "local AS number (used by the config renderer)")
 	routerID := fs.String("router-id", "", "BGP router ID, as an IPv4 address (used by the config renderer; settable later in the UI)")
+	configMode := fs.String("config-mode", store.ConfigModeNative, "who owns the config: native (birdy renders it from the model) or adaptive (birdy edits the existing files)")
+	root := fs.String("root", "/", "directory absolute include paths are anchored at (adaptive only)")
+	birdConf := fs.String("bird-conf", defaultConfigDir+"/bird.conf", "the existing config to adopt as the baseline (adaptive only)")
 	username := fs.String("username", "admin", "admin username")
 	password := fs.String("password", "", "admin password (if omitted, you'll be prompted, which is preferred since flags can end up in shell history)")
 	fs.Parse(args)
 
 	// Everything that can be checked without the database is checked before it
 	// is opened, let alone written: a rejected init must leave nothing behind.
-	// The user used to be created before --router-id was validated, so a typo
-	// there left a database with an account but no settings — which init then
-	// refused to touch ("already initialized") and the server refused to run on.
 	if strings.TrimSpace(*username) == "" {
 		return fmt.Errorf("username must not be empty")
 	}
@@ -38,6 +38,10 @@ func cmdInit(args []string) error {
 		if addr, err := netip.ParseAddr(*routerID); err != nil || !addr.Is4() {
 			return fmt.Errorf("router id %q must be an IPv4 address", *routerID)
 		}
+	}
+	mode, baseline, err := initConfigMode(*configMode, *root, *birdConf)
+	if err != nil {
+		return err
 	}
 
 	// store.Open refuses a database path that is a symlink: init is typically
@@ -94,6 +98,14 @@ func cmdInit(args []string) error {
 	if err := st.SaveSettings(settings); err != nil {
 		return fmt.Errorf("save settings: %w", err)
 	}
+	// The mode goes in after the settings and before the user, so a refused
+	// adoption leaves init re-runnable instead of an install whose mode is half
+	// applied.
+	if mode == store.ConfigModeAdaptive {
+		if err := st.AdoptConfigBaseline(baseline); err != nil {
+			return fmt.Errorf("adopt config baseline: %w", err)
+		}
+	}
 	if _, err := st.CreateUser(*username, hash); err != nil {
 		return fmt.Errorf("create user: %w", err)
 	}
@@ -106,9 +118,38 @@ func cmdInit(args []string) error {
 	fmt.Printf("birdy initialized at %s\n", *dbPath)
 	fmt.Printf("  admin user:     %s\n", *username)
 	fmt.Printf("  BIRD socket:    %s\n", *socketPath)
+	fmt.Printf("  config mode:    %s\n", configModeSummary(mode, baseline))
 	fmt.Printf("  listen address: %s\n", *listen)
 	fmt.Println("\nNext: run \"birdy doctor\" to check BIRD connectivity, then \"birdy server\".")
 	return nil
+}
+
+// initConfigMode resolves the mode and, for adaptive, the files the install
+// adopts; both happen before the database is opened, so a rejected init leaves no
+// database whose mode says adaptive and whose baseline describes files that did
+// not parse.
+func initConfigMode(modeFlag, root, birdConf string) (string, store.ConfigBaseline, error) {
+	mode, err := store.ParseConfigMode(modeFlag)
+	if err != nil {
+		return "", store.ConfigBaseline{}, fmt.Errorf("config mode: %w", err)
+	}
+	if mode != store.ConfigModeAdaptive {
+		return mode, store.ConfigBaseline{}, nil
+	}
+	disk, err := readDiskConfig(root, birdConf)
+	if err != nil {
+		return "", store.ConfigBaseline{}, fmt.Errorf("adaptive baseline: %w", err)
+	}
+	return mode, disk.baseline, nil
+}
+
+// configModeSummary states what init adopted, so the operator sees the baseline
+// without opening the database.
+func configModeSummary(mode string, baseline store.ConfigBaseline) string {
+	if mode != store.ConfigModeAdaptive {
+		return store.ConfigModeNative
+	}
+	return fmt.Sprintf("%s (%d files, entry %s)", store.ConfigModeAdaptive, len(baseline.Files), baseline.Entry)
 }
 
 func promptPassword() (string, error) {

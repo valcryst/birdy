@@ -21,6 +21,10 @@ func main() {
 		err = cmdInit(os.Args[2:])
 	case "doctor":
 		err = cmdDoctor(os.Args[2:])
+	case "config":
+		err = cmdConfig(os.Args[2:])
+	case "config-mode":
+		err = cmdConfigMode(os.Args[2:])
 	case "server":
 		err = cmdServer(os.Args[2:])
 	case "version":
@@ -46,6 +50,10 @@ func usage() {
 Usage:
   birdy init [flags]     create the database and admin account
   birdy doctor [flags]   run preflight checks against BIRD and the filesystem
+  birdy config parse [flags] <bird.conf>
+                         parse a config and its includes, read-only
+  birdy config-mode [native|adaptive] [flags]
+                         show the config mode, or switch it locally
   birdy server [flags]   run the web UI and background poller
   birdy version          print the version
 
