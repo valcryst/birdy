@@ -1534,6 +1534,21 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .tab-panel[hidden] { display: none; }
 
 .settings-help .help-button:not(:hover) { color: var(--info-deep); }
+.settings-general .kv dd, .settings-general .token-row > span { overflow-wrap: anywhere; }
+.settings-router-identity input[name="kernelNetlinkRxBufferMb"] { max-width: 10rem; }
+@media (min-width: 1160px) {
+	.settings-general:not([hidden]) {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: start;
+		gap: var(--space-4);
+	}
+	.settings-general-details .kv { grid-template-columns: 1fr minmax(0, auto); }
+	.settings-general-details .kv dd:nth-of-type(odd) { margin-right: 0; }
+	.settings-general-details .kv :is(dt, dd):nth-of-type(even) { background: none; }
+	.settings-general-details .kv :is(dt, dd):nth-of-type(odd) { background: var(--surface-alt); }
+}
+
 /* ---------- line-numbered config ----------
    bird -p reports errors by line, so the candidate config is numbered. The
    gutter lives in ::before and is unselectable, so a drag-select or the Copy
