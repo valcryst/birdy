@@ -21,7 +21,8 @@ import (
 // the config-version history and the event timeline — and the only thing that
 // touches the database.
 type Store struct {
-	db *sql.DB
+	db       *sql.DB
+	diskPath string
 }
 
 // Open opens (creating if necessary) the SQLite database at path and applies
@@ -101,10 +102,12 @@ func open(path string, followSymlink bool) (*Store, error) {
 		db.Close()
 		return nil, fmt.Errorf("store: migrate: %w", err)
 	}
+	st := &Store{db: db}
 	if onDisk {
-		restrictSidecars(realPath(path))
+		st.diskPath = realPath(path)
+		restrictSidecars(st.diskPath)
 	}
-	return &Store{db: db}, nil
+	return st, nil
 }
 
 // dbFileMode is the mode of a database file birdy creates, and of everything

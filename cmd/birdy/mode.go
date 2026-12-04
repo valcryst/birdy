@@ -12,7 +12,6 @@ import (
 
 	"github.com/floreabogdan/birdy/internal/render"
 	"github.com/floreabogdan/birdy/internal/renderinput"
-	"github.com/floreabogdan/birdy/internal/snapshot"
 	"github.com/floreabogdan/birdy/internal/store"
 )
 
@@ -48,9 +47,15 @@ func cmdConfigMode(args []string) error {
 	defer st.Close()
 
 	opts := modeSwitchOptions{root: *root, birdConf: *birdConf, in: os.Stdin, out: os.Stdout, skipPrompt: *skipPrompt}
-	switch target {
-	case "":
+	if target == "" {
 		return printConfigMode(st)
+	}
+	release, err := st.LockConfigOperation()
+	if err != nil {
+		return fmt.Errorf("config-mode: cannot switch while another config operation is in progress: %w", err)
+	}
+	defer release()
+	switch target {
 	case store.ConfigModeAdaptive:
 		return switchToAdaptiveMode(st, opts)
 	case store.ConfigModeNative:
@@ -60,12 +65,9 @@ func cmdConfigMode(args []string) error {
 	}
 }
 
-// openInstallDatabase refuses a path with no database: store.Open would create
-// one for a typo, and a pending restore replaces the file on the next start.
+// The server handles staged restores on restart. Replacing the database here
+// could leave a running server on the old inode and bypass its config lock.
 func openInstallDatabase(path string) (*store.Store, error) {
-	if err := snapshot.ApplyPendingRestore(path, nil); err != nil {
-		return nil, fmt.Errorf("config-mode: apply pending restore: %w", err)
-	}
 	if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("config-mode: open database: %w", err)
 	}
@@ -95,9 +97,6 @@ func pendingConfigApply(st *store.Store) (store.ConfigVersion, bool, error) {
 	return pending, waiting, nil
 }
 
-// refuseWhilePending blocks a switch while an apply waits for confirm or
-// rollback, because that candidate was computed under the old mode. The store
-// re-checks inside its transaction, which closes the gap to the write.
 func refuseWhilePending(st *store.Store) error {
 	pending, waiting, err := pendingConfigApply(st)
 	if err != nil {

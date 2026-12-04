@@ -86,9 +86,38 @@ func TestConfigModeNativeRefusesWithoutConfirmation(t *testing.T) {
 	}
 }
 
-// init picks the mode for the whole install: without the flag a fresh router is
-// native (the renderer owns the config), with it the existing files become the
-// baseline of an adaptive install.
+func TestConfigModeSwitchRefusesWhileApplyHoldsTheDatabaseLock(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "birdy.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	if err := st.SaveSettings(store.Settings{}); err != nil {
+		t.Fatal(err)
+	}
+	conf := writeTestFile(t, root, "bird.conf", "router id 192.0.2.1;\n")
+	args := []string{"adaptive", "--db", path, "--bird-conf", conf}
+
+	release, err := st.LockConfigOperation()
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := cmdConfigMode(args)
+	release()
+	if blocked == nil || !strings.Contains(blocked.Error(), "another config operation is in progress") {
+		t.Fatalf("switch during apply = %v, want refusal before pending exists", blocked)
+	}
+	if err := cmdConfigMode(args); err != nil {
+		t.Fatalf("switch after releasing lock: %v", err)
+	}
+	settings, _, err := st.GetSettings()
+	if err != nil || settings.ConfigMode != store.ConfigModeAdaptive {
+		t.Fatalf("mode after releasing lock = %q, err=%v", settings.ConfigMode, err)
+	}
+}
+
 func TestInitConfigMode(t *testing.T) {
 	cases := []struct {
 		name     string

@@ -50,9 +50,7 @@ func (s *Store) SwitchToNativeConfigMode() error {
 	return s.writeConfigMode(ConfigModeNative, nil)
 }
 
-// writeConfigMode writes mode and baseline in one transaction, so a crash
-// cannot leave adaptive active without its digests. The pending check runs in
-// the same transaction, so no apply can start before the write commits.
+// A crash must not leave adaptive active without its baseline.
 func (s *Store) writeConfigMode(mode string, baseline *ConfigBaseline) error {
 	tx, err := s.db.Begin()
 	if err != nil {
