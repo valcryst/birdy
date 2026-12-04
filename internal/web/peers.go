@@ -511,6 +511,13 @@ func (s *Server) checkChains(importIDs, exportIDs []int64, errs map[string]strin
 }
 
 func (s *Server) handlePeerDelete(w http.ResponseWriter, r *http.Request) {
+	// Adaptive mode stages the removal as a draft: the block stays until an apply writes it.
+	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePeerDelete(w, r)
+		return
+	}
 	p, ok := namedEntity(s, w, r, s.store.GetPeerByName, "peer")
 	if !ok {
 		return

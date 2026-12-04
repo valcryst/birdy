@@ -15,7 +15,10 @@
 				<div class="card-body">
 					<p class="confirm-message">{{.Message}}</p>
 					<div class="confirm-actions">
-						<form method="post" action="{{.Post}}"><button type="submit" class="btn btn-danger">{{.Label}}</button></form>
+						<form method="post" action="{{.Post}}">
+							{{if .DraftView}}<input type="hidden" name="draftView" value="{{.DraftView}}">{{end}}
+							<button type="submit" class="btn btn-danger">{{.Label}}</button>
+						</form>
 						<a class="btn" href="{{.Cancel}}">Cancel</a>
 					</div>
 				</div>

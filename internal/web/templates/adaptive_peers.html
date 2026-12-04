@@ -21,6 +21,8 @@
 			files keep what they declare, so the next reconfigure puts the session back. It offers
 			the direction BIRD's own state calls for: disable while BIRD runs the protocol, enable
 			while BIRD has it switched off.
+			Removing a peer is a save too: the pending draft drops the block, the include file keeps
+			its place, and only an apply deletes it from the files.
 		</div>
 	</div>
 
@@ -57,7 +59,8 @@
 			<tr>
 				<td class="mono">
 					{{if .LiveHref}}<a href="{{.LiveHref}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}
-					{{if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this peer">pending edit</span></div>{{end}}
+					{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this peer">pending removal</span></div>
+					{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this peer">pending edit</span></div>{{end}}
 				</td>
 				<td>
 					{{if .Live.SessionRole}}<span class="badge {{if eq .Live.SessionRole "iBGP"}}badge-info{{else}}badge-secondary{{end}}" title="{{.Live.SessionRoleNote}}">{{.Live.SessionRole}}</span>
@@ -93,7 +96,11 @@
 					<a class="icon-action a-success" href="/confirm?do=peer-session-enable&target={{.Name}}" data-post="/peers/{{.Name}}/enable" data-confirm="Enable {{.Name}} in BIRD now? BIRD starts the BGP session immediately. The config files stay as they are, so a reconfigure or restart puts the session back to the state the block declares." title="Enable {{.Name}} in BIRD now, without touching the config" aria-label="Enable {{.Name}} in BIRD now">{{template "icon-power"}}</a>
 					{{end}}
 					{{end}}
-					{{if $.CanEdit}}<a class="icon-action a-primary" href="{{.ConfigHref}}" title="Change the session options of {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+					{{if $.CanEdit}}
+					<a class="icon-action a-primary" href="{{.ConfigHref}}" title="Change the session options of {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+					{{/* The staged removal posts a draft view, which the inline confirm posts empty:
+					     /confirm renders the form that carries it. */}}
+					<a class="icon-action a-danger" href="/confirm?do=peer-delete&target={{.Name}}&view={{$.DraftView}}" title="Stage the removal of {{.Name}} from the config files" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</a>
 					{{else}}<a class="badge" href="{{.ConfigHref}}" title="Open the statements of {{.Name}}. birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
 				</td>
 			</tr>

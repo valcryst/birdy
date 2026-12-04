@@ -63,6 +63,7 @@ type adaptivePeersView struct {
 	Peers     []adaptivePeerRow
 	Draft     *adaptiveDraftStatus
 	DraftErr  string
+	DraftView string
 }
 
 // Adaptive switches peers.html off the model table. Adaptive mode keeps no model
@@ -84,6 +85,8 @@ type adaptivePeerRow struct {
 	LiveHref     string
 	ConfigHref   string
 	PendingEdit  bool
+	// PendingRemoval marks a block the draft stages for removal; the files still declare it.
+	PendingRemoval bool
 	// SessionSwitchable offers a run-time switch for a session the last poll read
 	// under this exact name; SessionEnabled picks which direction it offers.
 	SessionSwitchable bool
@@ -143,6 +146,7 @@ func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request)
 	case ok:
 		v.Draft = &status
 	}
+	v.DraftView = status.ViewToken
 	live, polled := s.adaptiveLiveSessions()
 	v.Polled = polled
 	for _, peer := range configmap.ProjectConfig(source.parsed).Peers {
@@ -156,8 +160,9 @@ func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request)
 				row.SessionEnabled = row.Live.State != "down"
 			}
 		}
-		if _, changed := staged[peer.Name]; changed {
+		if change, changed := staged[peer.Name]; changed {
 			row.PendingEdit = true
+			row.PendingRemoval = change.Kind == configmap.ChangeDelete
 		}
 		v.Peers = append(v.Peers, row)
 	}
@@ -454,6 +459,9 @@ func (s *Server) saveAdaptivePeerChange(r *http.Request, change configmap.PeerDr
 // writes: a password never belongs in an audit row.
 func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	message := fmt.Sprintf("saved pending config draft revision %d: peer %s", revision, change.Name)
+	if change.Kind == configmap.ChangeDelete {
+		return message + " removed"
+	}
 	if change.Neighbor != nil {
 		message += " neighbor " + *change.Neighbor
 	}

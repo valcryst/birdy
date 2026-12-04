@@ -67,13 +67,14 @@ var confirmSpecs = map[string]confirmSpec{
 }
 
 type confirmView struct {
-	Active   string
-	ReadOnly bool
-	Title    string
-	Message  string
-	Post     string
-	Label    string
-	Cancel   string
+	Active    string
+	ReadOnly  bool
+	Title     string
+	Message   string
+	Post      string
+	Label     string
+	Cancel    string
+	DraftView string
 }
 
 // handleConfirm renders the no-JS confirmation interstitial for a destructive
@@ -82,14 +83,15 @@ type confirmView struct {
 // to an arbitrary URL. The POST it renders is still gated by auth, read-only,
 // and the same-origin write check like any other.
 func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
-	spec, ok := confirmSpecs[r.URL.Query().Get("do")]
+	action := r.URL.Query().Get("do")
+	spec, ok := confirmSpecs[action]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	post, message := spec.post, spec.message
+	post, message, title, label := spec.post, spec.message, spec.title, spec.label
+	target := strings.TrimSpace(r.URL.Query().Get("target"))
 	if spec.needsTarget {
-		target := strings.TrimSpace(r.URL.Query().Get("target"))
 		if target == "" || strings.ContainsAny(target, "/\\\r\n") {
 			http.Error(w, "invalid confirmation target", http.StatusBadRequest)
 			return
@@ -97,21 +99,41 @@ func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 		post = fmt.Sprintf(spec.post, url.PathEscape(target))
 		message = fmt.Sprintf(spec.message, target)
 	}
-	// Adopting means two different things: native takes over a file birdy will
-	// replace, adaptive records the files birdy will keep editing. The
-	// interstitial must not promise the wrong one.
-	if r.URL.Query().Get("do") == "adopt" {
+	// Two actions mean different things per mode: adopting takes over a file birdy
+	// replaces, or records the files it keeps editing; deleting drops a model row, or
+	// stages the removal of one block from the operator's own files. The interstitial
+	// must not promise the wrong one.
+	var draftView string
+	if action == "adopt" || action == "peer-delete" {
 		mode, err := s.configMode()
 		if err != nil {
 			s.serverError(w, "read the config mode", err)
 			return
 		}
 		if mode == store.ConfigModeAdaptive {
-			message = "Record the current config files as the state birdy compares every apply against?" +
-				" Nothing is written and BIRD is not reloaded."
+			switch action {
+			case "adopt":
+				message = "Record the current config files as the state birdy compares every apply against?" +
+					" Nothing is written and BIRD is not reloaded."
+			case "peer-delete":
+				// The staged removal is a draft save, which refuses without the view its
+				// page was rendered from; the overview's link names it, this page posts it.
+				// It cannot travel in the inline confirm, which posts an empty form.
+				draftView = strings.TrimSpace(r.URL.Query().Get("view"))
+				if !adaptiveDraftViewShape.MatchString(draftView) {
+					http.Error(w, "the removal needs the config draft view it was opened from", http.StatusBadRequest)
+					return
+				}
+				title = "Stage the removal"
+				label = "Stage removal"
+				message = fmt.Sprintf("Stage the removal of peer %s? The pending draft drops this block; the config"+
+					" files and BIRD stay as they are until you apply it under Changes, and the include file keeps"+
+					" its place even when this was its only block.", target)
+			}
 		}
 	}
 	render(w, s.log, "confirm.html", confirmView{
-		ReadOnly: s.readOnly, Title: spec.title, Message: message, Post: post, Label: spec.label, Cancel: spec.cancel,
+		ReadOnly: s.readOnly, Title: title, Message: message, Post: post, Label: label, Cancel: spec.cancel,
+		DraftView: draftView,
 	})
 }
