@@ -41,85 +41,110 @@
 				</div>
 			</div>
 			{{end}}
+			{{if .Blockers}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="card-body">
+					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
+				</div>
+			</div>
+			{{end}}
 
 			<form method="post" action="/peers/{{.Name}}/edit">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
-			<div class="card">
-				<div class="card-header"><span class="card-title">Session</span></div>
-				<div class="card-body">
-					<div class="field">
-						<label for="neighbor">Neighbor address</label>
-						<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required{{if not .NeighborEditable}} disabled{{end}}>
-						<div class="hint">{{.NeighborOrigin}}</div>
-						{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
+			<div class="split">
+				<div>
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></div>
+						<div class="card-body">
+							<div class="field">
+								<label for="neighbor">Neighbor address</label>
+								<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required{{if not .NeighborEditable}} disabled{{end}}>
+								<div class="hint">{{.NeighborOrigin}}</div>
+								{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field">
+								<label for="multihop">Multihop</label>
+								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
+								<div class="hint">{{.MultihopOrigin}}</div>
+								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+						</div>
 					</div>
-					<div class="field">
-						<label for="multihop">Multihop</label>
-						<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
-						<div class="hint">{{.MultihopOrigin}}</div>
-						{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-					{{range .ChannelFilters}}
-					<div class="field">
-						<label for="{{.Input}}">{{.Family}} {{.Direction}}</label>
-						<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="all, none or filter NAME"{{if not .Editable}} disabled{{end}}>
-						<div class="hint">{{.Origin}}</div>
-						{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+
+					{{if .ChannelFilters}}
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></div>
+						<div class="card-body">
+							{{range .ChannelFilters}}
+							<div class="field">
+								<label for="{{.Input}}">{{.Family}} {{.Direction}}</label>
+								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="all, none or filter NAME"{{if not .Editable}} disabled{{end}}>
+								<div class="hint">{{.Origin}}</div>
+								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							{{end}}
+						</div>
 					</div>
 					{{end}}
-					<div class="field">
-						<label for="password">Password</label>
-						<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
-						<div class="hint">{{.PasswordOrigin}} The field is always empty: birdy never sends the stored password back. Leave it empty to keep what the config states.</div>
+
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></div>
+						<div class="card-body">
+							<div class="field">
+								<label for="password">Password</label>
+								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
+								<div class="hint">{{.PasswordOrigin}} The field is always empty: birdy never sends the stored password back. Leave it empty to keep what the config states.</div>
+							</div>
+						</div>
 					</div>
-					{{if .Blockers}}
-					<div class="field">
-						<div class="field-error">The config updater refuses this change:</div>
-						<ul>{{range .Blockers}}<li class="mono">{{.}}</li>{{end}}</ul>
+
+					<div class="form-actions">
+						{{if .CanSave}}
+						<button type="submit" class="btn btn-primary">Save pending change</button>
+						<a class="btn" href="/peers">Cancel</a>
+						{{else}}
+						<a class="btn" href="/peers">Back to peers</a>
+						{{end}}
 					</div>
-					{{end}}
-					{{if .CanSave}}
-					<button type="submit" class="btn btn-primary">Save pending change</button>
-					<a class="btn" href="/peers">Cancel</a>
-					{{else}}
-					<a class="btn" href="/peers">Back to peers</a>
+				</div>
+
+				<div>
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-file"}}What the config states</span></div>
+						<div class="card-body">
+							{{range .Fields}}
+							<div class="field">
+								<span class="text-muted">{{.Label}}</span>
+								<span class="mono">{{.Value}}</span>
+								<span class="badge">{{.Origin}}</span>
+								{{if .Reason}}<div class="hint">{{.Reason}}</div>{{end}}
+								{{if .Where}}<div class="hint">{{.Where}}</div>{{end}}
+							</div>
+							{{else}}<div class="text-muted">The block states nothing birdy models.</div>{{end}}
+							{{if .Channels}}
+							<div class="field"><span class="text-muted">Channels</span> {{range .Channels}}<span class="chip chip-primary">{{.}}</span> {{end}}</div>
+							{{end}}
+						</div>
+					</div>
+
+					{{if .Unsupported}}
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-info"}}Read-only: not in birdy's model</span></div>
+						<div class="card-body">
+							{{range .Unsupported}}
+							<div class="field">
+								<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
+								<div class="hint">{{.Reason}} ({{.Origin}})</div>
+								<div class="hint">{{.Where}}</div>
+							</div>
+							{{end}}
+						</div>
+					</div>
 					{{end}}
 				</div>
 			</div>
 			</form>
-
-			<div class="card">
-				<div class="card-header"><span class="card-title">What the config states</span></div>
-				<div class="card-body">
-					{{range .Fields}}
-					<div style="margin-bottom:8px">
-						<span class="text-muted">{{.Label}}</span>
-						<span class="mono">{{.Value}}</span>
-						<span class="badge">{{.Origin}}</span>
-						{{if .Reason}}<div class="hint">{{.Reason}}</div>{{end}}
-						{{if .Where}}<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>{{end}}
-					</div>
-					{{else}}<div class="text-muted">The block states nothing birdy models.</div>{{end}}
-					{{if .Channels}}
-					<div style="margin-top:8px"><span class="text-muted">Channels</span> {{range .Channels}}<span class="chip chip-primary">{{.}}</span> {{end}}</div>
-					{{end}}
-				</div>
-			</div>
-
-			{{if .Unsupported}}
-			<div class="card">
-				<div class="card-header"><span class="card-title">Read-only: not in birdy's model</span></div>
-				<div class="card-body">
-					{{range .Unsupported}}
-					<div style="margin-bottom:8px">
-						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-						<div class="hint">{{.Reason}} ({{.Origin}})</div>
-						<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>
-					</div>
-					{{end}}
-				</div>
-			</div>
-			{{end}}
 		</div>
 	</div>
 </div>

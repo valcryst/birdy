@@ -112,20 +112,6 @@
 	role.addEventListener("change", refresh);
 	refresh();
 
-	const invalidSection = form.querySelector('details[name="peer-setup"]:not([hidden]):has(.field-error)');
-	if (invalidSection instanceof HTMLDetailsElement) invalidSection.open = true;
-
-	let revealedInvalidSection = false;
-	form.addEventListener('invalid', (event) => {
-		if (revealedInvalidSection || !(event.target instanceof HTMLElement)) return;
-		const section = event.target.closest('details[name="peer-setup"]');
-		if (!(section instanceof HTMLDetailsElement)) return;
-		section.open = true;
-		// Native validation focuses the first invalid field after dispatching all invalid events.
-		revealedInvalidSection = true;
-		setTimeout(() => { revealedInvalidSection = false; }, 0);
-	}, true);
-
 	// Setup assistant: one-time presets for the transport safeguards and limits.
 	var preset = document.getElementById("peer-preset");
 	var applyButton = document.getElementById("apply-peer-preset");
