@@ -13,15 +13,19 @@ func TestMaskPasswords(t *testing.T) {
 protocol bgp b {
         password    "another one with spaces";
 }
+protocol bgp ao {
+	authentication ao;
+	keys { key { send id 1; recv id 2; secret "ao-secret"; }; };
+}
 `
 	got := MaskPasswords(in)
-	for _, secret := range []string{"s3cr3t", "another one with spaces"} {
+	for _, secret := range []string{"s3cr3t", "another one with spaces", "ao-secret"} {
 		if strings.Contains(got, secret) {
 			t.Errorf("secret %q survived masking:\n%s", secret, got)
 		}
 	}
-	if n := strings.Count(got, `"`+MaskedPassword+`"`); n != 2 {
-		t.Errorf("want 2 masked passwords, got %d:\n%s", n, got)
+	if n := strings.Count(got, `"`+MaskedPassword+`"`); n != 3 {
+		t.Errorf("want 3 masked secrets, got %d:\n%s", n, got)
 	}
 	// Indentation and the trailing semicolon must survive, or every password
 	// line shows up as a diff hunk against the freshly rendered candidate.
@@ -104,6 +108,17 @@ func TestMaskPasswordsTouchesOnlyTheSecret(t *testing.T) {
 		"\t/* password \"in a block comment\" */ mypassword \"not-the-keyword\"; password \"" + MaskedPassword + "\"; }\n"
 	if got := MaskPasswords(in); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A text the lexer cannot read still has its secret masked, and the literal keeps
+// its missing quote. The masked render is what `bird -p` reads when the raw block
+// is saved, so it has to fail where the real config fails.
+func TestMaskPasswordsKeepsAnUnclosedLiteralBroken(t *testing.T) {
+	in := "protocol bgp a {\n\tpassword \"s3cret-value;\n}\n"
+	want := "protocol bgp a {\n\tpassword \"********\n}\n"
+	if got := MaskPasswords(in); got != want {
+		t.Errorf("got:\n%q\nwant:\n%q", got, want)
 	}
 }
 

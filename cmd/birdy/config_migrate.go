@@ -11,13 +11,10 @@ import (
 	birdconf "github.com/floreabogdan/birdy/internal/render"
 )
 
-// diffContextLines is how much unchanged context a migration diff shows around
-// each rewrite.
 const diffContextLines = 3
 
-// cmdConfigMigrate shows the BIRD 3.3.x syntax migration of a config. It is the
-// only path that migrates: reading, checking and every other subcommand leave
-// the syntax as written. No config file, database or socket is touched.
+// cmdConfigMigrate is the only path that rewrites syntax; the other subcommands
+// leave it as written. No file, database or socket is touched.
 func cmdConfigMigrate(args []string) error {
 	flags, err := parseConfigTargetFlags("config migrate", args)
 	if err != nil {
@@ -26,10 +23,8 @@ func cmdConfigMigrate(args []string) error {
 	return runConfigMigrate(context.Background(), flags, os.Stdout)
 }
 
-// runConfigMigrate builds the migration candidate and reports it: the rewrites
-// it applied, the ones it refused, one diff per changed source file and the
-// `bird -p` verdict on the candidate. The candidate counts as migrated only once
-// a matching checker accepted it, so a skipped check stays an error.
+// runConfigMigrate counts the candidate as migrated only once `bird -p`
+// accepted it, so a skipped check stays an error.
 func runConfigMigrate(ctx context.Context, flags configTargetFlags, out io.Writer) error {
 	parsed := birdcfg.ParseConfigTree(flags.Target.Root, flags.Target.Entry)
 	if len(parsed.Diagnostics) != 0 {
@@ -61,11 +56,9 @@ func runConfigMigrate(ctx context.Context, flags configTargetFlags, out io.Write
 	return nil
 }
 
-// writeMigrationReport prints the applied and refused rewrites and one unified
-// diff per changed file. Each diff is headed by the path the parser read, so a
-// change is attributed to its real source file instead of one concatenated
-// config. A file whose secrets cannot be located keeps its rewrites in the report
-// above and loses only its diff.
+// writeMigrationReport attributes each diff to the file the parser read, not
+// to the concatenated config. A file whose secrets cannot be located loses only
+// its diff.
 func writeMigrationReport(out io.Writer, result *birdmigrate.Result) {
 	fmt.Fprintf(out, "migrate: %d change%s, %d left unchanged\n",
 		len(result.Report.Changes), pluralSuffix(len(result.Report.Changes)), len(result.Report.Diagnostics))
@@ -85,15 +78,14 @@ func writeMigrationReport(out io.Writer, result *birdmigrate.Result) {
 	}
 }
 
-// writeFileDiff prints one changed file as a unified diff. Secrets are masked on
-// both sides before the diff is built, so an unchanged secret does not show up as
-// a change and no line of the candidate carries a live secret to stdout.
+// writeFileDiff masks both sides first, so an unchanged secret is no diff and
+// no live secret reaches stdout.
 func writeFileDiff(out io.Writer, file birdcfg.FileSetFile) error {
-	source, err := maskConfigSecrets(file.Source)
+	source, err := birdcfg.MaskConfigSecrets(file.Source)
 	if err != nil {
 		return err
 	}
-	content, err := maskConfigSecrets(file.Content)
+	content, err := birdcfg.MaskConfigSecrets(file.Content)
 	if err != nil {
 		return err
 	}

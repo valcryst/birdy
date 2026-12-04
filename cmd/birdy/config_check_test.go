@@ -78,8 +78,6 @@ func TestConfigCheckSkipsCheckerThatIsNotBird3(t *testing.T) {
 	}
 }
 
-// checkCaptureEnv names the file the fake bird executable copies the candidate
-// it was asked to check to.
 const checkCaptureEnv = "BIRDY_TEST_CHECK_CAPTURE"
 
 // The gate only means something when it sees the config birdy would write. A
@@ -131,25 +129,27 @@ exit 0`
 
 // bird quotes the token it choked on in some errors. A session password or a
 // TCP-AO key secret in that text would end up in a terminal, a log or a ticket.
+// The two values nest, so the longer one has to go first: masking it second would
+// leave its tail in the output.
 func TestConfigCheckMasksEverySecretInCheckerOutput(t *testing.T) {
 	root := t.TempDir()
 	writeConfigFile(t, root, "bird.conf", `router id 192.0.2.1;
 protocol bgp PEER {
   local as 65000;
   neighbor 192.0.2.1 as 65001;
-  password "s3cret-value";
+  password "session-secret";
   ipv4 { import all; export all; };
 }
 protocol bgp AO {
   local as 65000;
   neighbor 192.0.2.2 as 65001;
   authentication ao;
-  keys { key { send id 1; recv id 2; secret "ao-secret"; }; };
+  keys { key { send id 1; recv id 2; secret "session-secret-ao"; }; };
   ipv4 { import all; export all; };
 }
 `)
-	checkScript := `echo 'bird: <FATAL> bird.conf:5:3 syntax error near "s3cret-value"'
-echo 'bird: <FATAL> bird.conf:12:14 syntax error near "ao-secret"'
+	checkScript := `echo 'bird: <FATAL> bird.conf:5:3 syntax error near "session-secret"'
+echo 'bird: <FATAL> bird.conf:12:14 syntax error near "session-secret-ao"'
 exit 1`
 	flags := configTargetFlags{
 		Target: configTarget{Root: root, Entry: "bird.conf"},
@@ -163,7 +163,7 @@ exit 1`
 		t.Fatalf("config check error = %v, want two errors", err)
 	}
 	got := out.String()
-	for _, secret := range []string{"s3cret-value", "ao-secret"} {
+	for _, secret := range []string{"session-secret", "-ao"} {
 		if strings.Contains(got, secret) {
 			t.Errorf("output prints the secret %q: %q", secret, got)
 		}
@@ -216,7 +216,6 @@ func fakeBirdBinary(t *testing.T, version, checkScript string) string {
 	return path
 }
 
-// writeConfigFile writes one file of a config tree and returns its path.
 func writeConfigFile(t *testing.T, root, name, content string) string {
 	t.Helper()
 	path := filepath.Join(root, filepath.FromSlash(name))
