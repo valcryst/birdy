@@ -11,8 +11,8 @@
 		{{template "help-close" "adaptive-peers-help"}}
 		<div>
 			These are the <span class="mono">protocol bgp</span> blocks your own config files declare.
-			A statement is marked <span class="badge">local</span> where the peer block writes it, and
-			<span class="badge">from NAME</span> where a template supplies it.
+			Statements declared in the peer block are marked <span class="badge">local</span>.
+			Inherited statements show the template name.
 			Saving a peer change stores a <strong>pending edit</strong>; the files and BIRD see nothing
 			until you apply it under <a href="/changes">Changes</a>.
 		</div>
@@ -50,8 +50,7 @@
 				<td class="mono">
 					{{.Name}}
 					{{if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this peer">pending edit</span></div>{{end}}
-					{{if .Template}}<div><span class="chip mono" title="The peer declares from this template">from {{.Template}}</span></div>{{end}}
-					<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>
+					{{if .Template}}<div><span class="chip mono" title="Inherited template">{{.Template}}</span></div>{{end}}
 				</td>
 				<td>
 					{{range .Fields}}
@@ -60,7 +59,6 @@
 						<span class="mono">{{.Value}}</span>
 						<span class="badge">{{.Origin}}</span>
 						{{if .Reason}}<div class="text-muted" style="font-size:0.72rem">{{.Reason}}</div>{{end}}
-						{{if .Where}}<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>{{end}}
 					</div>
 					{{else}}<span class="text-muted">no modeled statement</span>{{end}}
 				</td>
@@ -70,7 +68,6 @@
 					<div style="margin-bottom:6px">
 						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
 						<div class="text-muted" style="font-size:0.72rem">{{.Reason}} ({{.Origin}})</div>
-						<div class="text-muted" style="font-size:0.72rem">{{.Where}}</div>
 					</div>
 					{{else}}<span class="text-muted">none</span>{{end}}
 				</td>

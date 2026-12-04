@@ -68,7 +68,6 @@ func (v adaptivePeersView) Adaptive() bool { return true }
 
 type adaptivePeerRow struct {
 	Name     string
-	Where    string
 	Template string
 	Fields   []adaptiveField
 	Channels []string
@@ -79,7 +78,7 @@ type adaptivePeerRow struct {
 }
 
 // adaptiveField is one statement as the config writes it. Origin is "local",
-// "from <template>" or "unsupported"; Where is the file position to open.
+// the template name or "unsupported"; Where is the file position to open.
 type adaptiveField struct {
 	Label  string
 	Value  string
@@ -648,7 +647,6 @@ func adaptivePeerByName(source adaptiveConfig, name string) (peer configmap.BGPS
 func adaptivePeerRowOf(peer configmap.BGPSession) adaptivePeerRow {
 	row := adaptivePeerRow{
 		Name:        peer.Name,
-		Where:       peer.Span.String(),
 		Template:    peer.Template,
 		Fields:      adaptiveFieldsOf(peer),
 		Unsupported: adaptiveConstructsOf(peer.Unsupported),
@@ -698,7 +696,7 @@ func adaptiveFieldOf(label string, value configmap.ModelValue, isFlag bool) adap
 	case configmap.OriginLocal:
 		field.Origin = "local"
 	case configmap.OriginInherited:
-		field.Origin = "from " + value.InheritedFrom
+		field.Origin = value.InheritedFrom
 	default:
 		field.Origin = "unsupported"
 		field.Reason = value.Reason
@@ -719,7 +717,7 @@ func adaptiveConstructsOf(constructs []configmap.UnsupportedConstruct) []adaptiv
 			Origin: "local",
 		}
 		if construct.Origin == configmap.OriginInherited {
-			item.Origin = "from " + construct.InheritedFrom
+			item.Origin = construct.InheritedFrom
 		}
 		out = append(out, item)
 	}
