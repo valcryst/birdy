@@ -70,7 +70,7 @@ const (
 	reasonEBGPPolicyRemoval   = "removing this statement leaves an eBGP channel without an explicit policy, which BIRD 3 rejects, and the template states none"
 	reasonRemoveNothing       = "the channel states no such option itself, so there is nothing to remove"
 	reasonRemoveAndSet        = "the draft removes and sets the same channel option"
-	reasonUpdateCreateField   = "an update cannot carry the template or file of a create"
+	reasonUpdateCreateField   = "an update cannot carry a field only a create writes"
 	reasonDeleteField         = "a delete carries no field values"
 	reasonValueAddress        = "the value is not a single IPv4 or IPv6 address"
 	reasonValueNumber         = "the value is not a number"

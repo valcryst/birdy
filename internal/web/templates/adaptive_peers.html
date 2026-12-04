@@ -98,6 +98,7 @@
 					{{end}}
 					{{if $.CanEdit}}
 					<a class="icon-action a-primary" href="{{.ConfigHref}}" title="Change the session options of {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+					<a class="icon-action" href="/peers/{{.Name}}/clone" title="Clone {{.Name}} into a new protocol bgp block" aria-label="Clone {{.Name}}">{{template "icon-copy"}}</a>
 					{{/* The staged removal posts a draft view, which the inline confirm posts empty:
 					     /confirm renders the form that carries it. */}}
 					<a class="icon-action a-danger" href="/confirm?do=peer-delete&target={{.Name}}&view={{$.DraftView}}" title="Stage the removal of {{.Name}} from the config files" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</a>

@@ -475,6 +475,9 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 		message += fmt.Sprintf(" multihop %d", *change.Multihop)
 	}
 	message += adaptiveChannelAudit(change.Channels)
+	if change.CloneSource != nil {
+		message += " cloned from " + *change.CloneSource
+	}
 	return message
 }
 

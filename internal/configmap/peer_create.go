@@ -9,16 +9,15 @@ import (
 )
 
 func (u *draftBuilder) createPeer(draft PeerDraft) {
+	if draft.CloneSource != nil {
+		u.clonePeer(draft)
+		return
+	}
 	object := "peer " + draft.Name
 	if !u.claim("peer:"+draft.Name, object, "") {
 		return
 	}
-	if problem := validateDraftValue(valueWord, draft.Name); problem != "" {
-		u.block(object, "name", problem, birdcfg.Span{})
-		return
-	}
-	if u.index.declaresName(draft.Name) {
-		u.block(object, "", reasonNameTaken, birdcfg.Span{})
+	if !u.newPeerNameWritable(draft) {
 		return
 	}
 	file, ok := u.peerTargetFile(draft)
@@ -40,6 +39,20 @@ func (u *draftBuilder) createPeer(draft PeerDraft) {
 		return
 	}
 	u.appendBlock(file, renderPeerBlock(peerHeader(draft), statements, channels))
+}
+
+// newPeerNameWritable checks the name a create writes: one word the config does not use.
+func (u *draftBuilder) newPeerNameWritable(draft PeerDraft) bool {
+	object := "peer " + draft.Name
+	if problem := validateDraftValue(valueWord, draft.Name); problem != "" {
+		u.block(object, "name", problem, birdcfg.Span{})
+		return false
+	}
+	if u.index.declaresName(draft.Name) {
+		u.block(object, "", reasonNameTaken, birdcfg.Span{})
+		return false
+	}
+	return true
 }
 
 // newPeerStatements renders the statements of a new peer in the order a hand-written

@@ -558,6 +558,10 @@ func (s *Server) routes() {
 	// a config file, so they are adaptive mode's answer to the model toggle above.
 	s.mux.Handle("POST /peers/{name}/enable", s.requireAuth(s.handleAdaptivePeerEnable))
 	s.mux.Handle("POST /peers/{name}/disable", s.requireAuth(s.handleAdaptivePeerDisable))
+	// A clone copies one block of the operator's own files, so it is adaptive mode's
+	// answer to the model's ?from= clone form. The handler refuses a native instance.
+	s.mux.Handle("GET /peers/{name}/clone", s.requireAuth(s.handleAdaptivePeerClone))
+	s.mux.Handle("POST /peers/{name}/clone", s.requireAuth(s.handleAdaptivePeerCloneSave))
 	// The live view used to live under /sessions; keep old links alive.
 	s.mux.Handle("GET /sessions/{name}", s.requireAuth(s.handleLegacySessionDetail))
 

@@ -168,7 +168,7 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 		v.Errs["name"] = "A new peer needs a name."
 	}
 	change.Template = adaptiveNewPeerTemplate(v)
-	change.Neighbor = adaptiveNewPeerNeighbor(v)
+	change.Neighbor = adaptivePeerNeighborInput(v.Neighbor, v.Errs)
 	change.RemoteAS = adaptiveNewPeerRemoteAS(v)
 	change.Multihop = adaptiveNewPeerMultihop(v)
 	if password != "" {
@@ -193,17 +193,19 @@ func adaptiveNewPeerTemplate(v *adaptivePeerNewView) string {
 	return ""
 }
 
-// adaptiveNewPeerNeighbor validates the address a new session needs.
-func adaptiveNewPeerNeighbor(v *adaptivePeerNewView) *string {
+// adaptivePeerNeighborInput validates the address a new session needs, for the form
+// that writes the block and for the clone that copies one. The refusal lands in errs
+// under "neighbor", the field both forms render it beside.
+func adaptivePeerNeighborInput(value string, errs map[string]string) *string {
 	switch {
-	case v.Neighbor == "":
-		v.Errs["neighbor"] = "A new peer needs a neighbor address."
+	case value == "":
+		errs["neighbor"] = "A new peer needs a neighbor address."
 		return nil
-	case !isAddress(v.Neighbor):
-		v.Errs["neighbor"] = "A neighbor must be a single IPv4 or IPv6 address."
+	case !isAddress(value):
+		errs["neighbor"] = "A neighbor must be a single IPv4 or IPv6 address."
 		return nil
 	}
-	neighbor := v.Neighbor
+	neighbor := value
 	return &neighbor
 }
 

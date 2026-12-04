@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - clone peer {{.Source}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">Adaptive peer</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current mono">{{.Source}}</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1 class="mono">Clone {{.Source}}</h1>
+					<div class="page-sub">
+						{{if .Template}}Inherits from template <span class="mono">{{.Template}}</span>. {{end}}
+						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
+						Saving stages a copy of the block; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
+					</div>
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+			{{with .Draft}}
+			<div class="card">
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}A pending draft exists; the copy is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
+				</div>
+			</div>
+			{{end}}
+			{{if .Blockers}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this clone</div>
+				<div class="card-body">
+					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
+				</div>
+			</div>
+			{{end}}
+
+			<form method="post" action="/peers/{{.Source}}/clone">
+			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></div>
+				<div class="card-body">
+					<div class="field">
+						<label for="name">Name</label>
+						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						<div class="hint">The symbol the copy declares. It has to be a name the config does not declare yet.</div>
+						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="neighbor">Neighbor address</label>
+						<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						<div class="hint">The address the copy peers with. Every other statement comes from the source block as it stands, its channels and its <span class="mono">from</span> declaration included; a password the source states is left out.</div>
+						{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+				</div>
+			</div>
+
+			<div class="card">
+				<div class="card-body preview-note">
+					The copy goes into the file the source block stands in. A block birdy cannot copy exactly, one without a template or one carrying TCP-AO keys, is refused here rather than written half.
+				</div>
+			</div>
+
+			<div class="form-actions">
+				{{if .CanSave}}
+				<button type="submit" class="btn btn-primary">Stage clone</button>
+				<a class="btn" href="/peers">Cancel</a>
+				{{else}}
+				<a class="btn" href="/peers">Back to peers</a>
+				{{end}}
+			</div>
+			</form>
+		</div>
+	</div>
+</div>
+</body>
+</html>

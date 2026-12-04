@@ -33,19 +33,24 @@ func editSpan(path string, start, end int) birdcfg.Span {
 	}
 }
 
-// deleteStatement returns the edit that removes one statement. When nothing but
-// blanks stands on the statement's first and last line, those lines and their line
-// break go too, so deleting a block does not leave an empty line behind. A comment
-// on the statement's line is not part of it and stays.
+// deleteStatement returns the edit that removes one statement.
 func deleteStatement(ref blockRef) birdcfg.Edit {
-	src := ref.source()
-	start, end := ref.node.Span.Start.Offset, ref.node.Span.End.Offset
+	start, end := deleteSpan(ref.source(), ref.node.Span)
+	return birdcfg.Edit{Span: editSpan(ref.file.Source.Path, start, end)}
+}
+
+// deleteSpan is the byte range that removing one statement takes. When nothing but
+// blanks stands on the statement's first and last line, those lines and their line break
+// go too, so deleting a block does not leave an empty line behind. A comment on the
+// statement's line is not part of it and stays.
+func deleteSpan(src string, span birdcfg.Span) (int, int) {
+	start, end := span.Start.Offset, span.End.Offset
 	lineStart, lineEnd := lineStartOffset(src, start), lineEndOffset(src, end)
 	if strings.TrimSpace(src[lineStart:start]) != "" {
-		return birdcfg.Edit{Span: editSpan(ref.file.Source.Path, start, end)}
+		return start, end
 	}
 	if strings.TrimSpace(src[end:lineEnd]) != "" {
-		return birdcfg.Edit{Span: editSpan(ref.file.Source.Path, lineStart, lineEnd)}
+		return lineStart, lineEnd
 	}
 	if followsBlankLine(src, lineStart) {
 		// The blank line that separated the statement from its neighbor would
@@ -54,7 +59,7 @@ func deleteStatement(ref blockRef) birdcfg.Edit {
 			lineEnd = blank
 		}
 	}
-	return birdcfg.Edit{Span: editSpan(ref.file.Source.Path, lineStart, lineEnd)}
+	return lineStart, lineEnd
 }
 
 // followsBlankLine reports whether the line in front of offset is empty, or offset

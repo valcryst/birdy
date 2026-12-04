@@ -29,6 +29,12 @@ type PeerDraft struct {
 	Name string
 	Kind ChangeKind
 
+	// CloneSource names the protocol bgp block a create copies. Neither the copy's
+	// statements nor a secret of the block enter the draft: they are read from the
+	// config the draft is applied to, so a clone states no value beyond its name and
+	// neighbor.
+	CloneSource *string
+
 	Template string
 
 	Neighbor      *string

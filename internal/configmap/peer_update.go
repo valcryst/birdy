@@ -74,7 +74,7 @@ func (u *draftBuilder) updatePeer(draft PeerDraft) {
 	if !u.claim("peer:"+draft.Name, object, "") {
 		return
 	}
-	if draft.Template != "" {
+	if draft.Template != "" || draft.CloneSource != nil {
 		u.block(object, "", reasonUpdateCreateField, birdcfg.Span{})
 		return
 	}
@@ -119,11 +119,14 @@ func peerTemplate(ref blockRef) string {
 	return template
 }
 
+// peerDraftHasFields reports a draft that states a value beside its peer's name. A
+// clone source counts too: only a create writes one, so an update or a delete that
+// carried it would drop it without a word.
 func peerDraftHasFields(draft PeerDraft) bool {
-	return draft.Neighbor != nil || draft.RemoteAS != nil || draft.SourceAddress != nil ||
-		draft.Password != nil || draft.Multihop != nil || draft.Passive != nil ||
-		draft.BFD != nil || draft.RRClient != nil || draft.TTLSecurity != nil ||
-		len(draft.Channels) != 0
+	return draft.CloneSource != nil || draft.Neighbor != nil || draft.RemoteAS != nil ||
+		draft.SourceAddress != nil || draft.Password != nil || draft.Multihop != nil ||
+		draft.Passive != nil || draft.BFD != nil || draft.RRClient != nil ||
+		draft.TTLSecurity != nil || len(draft.Channels) != 0
 }
 
 func (p *peerUpdate) applyOptions(draft PeerDraft) {
