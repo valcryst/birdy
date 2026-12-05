@@ -1,6 +1,9 @@
 <div align="center">
 
-# birdy-ng
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/birdy-ng-logo-dark.png">
+  <img src="docs/brand/birdy-ng-logo-light.png" alt="birdy-ng" width="335">
+</picture>
 
 **A web UI for [BIRD](https://bird.network.cz/) 2.x, with opt-in BIRD 3.3.x, that runs _on_ your router.**
 
