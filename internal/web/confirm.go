@@ -99,10 +99,10 @@ func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 		post = fmt.Sprintf(spec.post, url.PathEscape(target))
 		message = fmt.Sprintf(spec.message, target)
 	}
-	// Two actions mean different things per mode: adopting takes over a file birdy
-	// replaces, or records the files it keeps editing; deleting drops a model row, or
-	// stages the removal of one block from the operator's own files. The interstitial
-	// must not promise the wrong one.
+	// Two actions are mode-specific: adopting takes over bird.conf in Native,
+	// while deleting a peer stages a draft in Adaptive instead of dropping a model
+	// row. The interstitial must not promise the wrong one, and an adaptive adopt
+	// link has no action behind it.
 	var draftView string
 	if action == "adopt" || action == "peer-delete" {
 		mode, err := s.configMode()
@@ -113,8 +113,8 @@ func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 		if mode == store.ConfigModeAdaptive {
 			switch action {
 			case "adopt":
-				message = "Record the current config files as the state birdy compares every apply against?" +
-					" Nothing is written and BIRD is not reloaded."
+				s.redirectChanges(w, r, adaptiveAdoptRefusal)
+				return
 			case "peer-delete":
 				// The staged removal is a draft save, which refuses without the view its
 				// page was rendered from; the overview's link names it, this page posts it.

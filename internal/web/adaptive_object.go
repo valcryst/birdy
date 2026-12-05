@@ -162,8 +162,8 @@ func adaptiveObjectFormMarked(r *http.Request) bool {
 	return marked
 }
 
-const staleDraftViewRefusal = "The pending draft changed since this page was loaded; nothing was saved." +
-	" Reload the page to work from the current draft."
+const staleDraftViewRefusal = "The pending draft changed since this page was loaded, or the config files did;" +
+	" nothing was saved. Reload the page to work from what stands now."
 
 // readAdaptiveDraftStatus reads the draft row once with the status the Adaptive
 // pages show. A missing row is not an error: ViewToken is still set, so a form
@@ -221,24 +221,11 @@ func (s *Server) adaptiveStoredDraft(source adaptiveConfig) (adaptiveDraftStatus
 	return status, staged, true, nil
 }
 
-// adaptiveObjectRefusal is the sentence that stops an object edit before it is
-// offered: files birdy did not adopt, or a draft an apply already wrote. noun names
-// what the page edits.
-func adaptiveObjectRefusal(state authorship, draft *adaptiveDraftStatus, noun string) string {
-	switch {
-	case state != authOwned:
-		return "The config files are not the ones birdy adopted (" + state.String() +
-			"); " + noun + " editing stays read-only until they are adopted again."
-	case draft != nil && !draft.Pending:
-		return fmt.Sprintf("Draft revision %d waits for a confirm or a rollback; nothing is saved until it is resolved.",
-			draft.Revision)
+func adaptiveObjectRefusal(draft *adaptiveDraftStatus) string {
+	if draft != nil && !draft.Pending {
+		return fmt.Sprintf("Confirm or roll back draft revision %d in Changes before editing.", draft.Revision)
 	}
 	return ""
-}
-
-// adaptivePeerRefusal is adaptiveObjectRefusal for the peer pages.
-func adaptivePeerRefusal(state authorship, draft *adaptiveDraftStatus) string {
-	return adaptiveObjectRefusal(state, draft, "peer")
 }
 
 // adaptiveSaveOutcome is what a save reports back: either a reason it did not
@@ -271,10 +258,6 @@ func (s *Server) stagedConfigChange(fresh configmap.Draft, merge adaptiveDraftMe
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		return adaptiveStagedChange{}, adaptiveSaveOutcome{Err: err.Error()}, nil
-	}
-	if state := adaptiveAuthorship(source); state != authOwned {
-		return adaptiveStagedChange{}, adaptiveSaveOutcome{Why: "The config files changed while this page was open (" + state.String() +
-			"); nothing was saved. Reload the page to work from the files as they stand."}, nil
 	}
 	drafts, err := s.adaptiveDraftSource()
 	if err != nil {
@@ -360,7 +343,9 @@ func adaptiveOutcomeText(outcome adaptiveSaveOutcome) string {
 // adaptiveConfigChanges returns the change set to store: fresh when no draft exists,
 // else the pending draft with merge applied. A refusal names a view that is not the
 // stored one, a draft an apply already wrote, or a draft authored against other
-// files. shown nil skips the view check, for a caller whose body carries no view.
+// files. It never re-bases such a draft onto the files that stand now: the draft is
+// left as it is, for the operator to discard. shown nil skips the view check, for a
+// caller whose body carries no view.
 func adaptiveConfigChanges(drafts configDraftEditor, source adaptiveConfig, fresh configmap.Draft,
 	merge adaptiveDraftMerge, shown *string) (configmap.Draft, string, error) {
 	current, ok, err := drafts.CurrentDraft()
@@ -384,8 +369,8 @@ func adaptiveConfigChanges(drafts configDraftEditor, source adaptiveConfig, fres
 		return configmap.Draft{}, fmt.Sprintf(
 			"Draft revision %d waits for a confirm or a rollback; nothing was saved.", current.Revision), nil
 	case current.BaseHash != source.current.LogicalHash:
-		return configmap.Draft{}, "The pending draft was written against other config files; nothing was saved." +
-			" Apply it or roll it back first, then edit again.", nil
+		return configmap.Draft{}, fmt.Sprintf("Pending draft revision %d was written against other config files;"+
+			" nothing was saved. Discard it under Changes, then edit again.", current.Revision), nil
 	}
 	return merge(current.Changes), "", nil
 }

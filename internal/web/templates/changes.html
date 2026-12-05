@@ -62,15 +62,22 @@
 
 			{{if .DraftErrs}}
 			<div class="card panel-danger">
-				<div class="panel-head">{{template "icon-alert"}}The draft cannot be written</div>
+				<div class="panel-head">{{template "icon-alert"}}{{if and .PendingDraft .PendingDraft.Stale}}The pending draft is stale{{else}}The draft cannot be written{{end}}</div>
 				<div class="card-body">
 					<p style="margin-top:0">
-						The pending draft asks for {{len .DraftErrs}} change{{if ne (len .DraftErrs) 1}}s{{end}} birdy will not make. A draft is
-						written as a whole, so nothing would reach the files until every refusal is resolved in the form.
+						{{if and .PendingDraft .PendingDraft.Stale}}The pending draft was written against other config files, so it cannot be applied to the ones
+						that stand now. Discarding it clears only the stored draft; the config files and BIRD stay as they are.
+						{{else}}The pending draft asks for {{len .DraftErrs}} change{{if ne (len .DraftErrs) 1}}s{{end}} birdy will not make. A draft is
+						written as a whole, so nothing would reach the files until every refusal is resolved in the form.{{end}}
 					</p>
 					<ul class="lint-list">
 						{{range .DraftErrs}}<li class="lint-danger">{{.}}</li>{{end}}
 					</ul>
+					{{if and .PendingDraft .PendingDraft.Stale (not (remoteView .)) (not .ReadOnly)}}
+					<div class="form-actions" style="margin-top:12px">
+						<button type="submit" form="discard-draft" class="btn btn-danger">{{template "icon-trash"}}Discard draft</button>
+					</div>
+					{{end}}
 				</div>
 			</div>
 			{{end}}
@@ -157,29 +164,18 @@
 					{{end}}
 				</div>
 			</div>
-			{{else if or (eq .Ownership "foreign") (eq .Ownership "edited")}}
-			<div class="card panel-danger">
-				<div class="panel-head">{{template "icon-alert"}}{{if .Adaptive}}birdy has no current baseline for these files{{else}}birdy has not adopted this router{{end}}</div>
+			{{else if and (not .Adaptive) (or (eq .Ownership "foreign") (eq .Ownership "edited"))}}
+			<div class="card panel-danger" id="adopt">
+				<div class="panel-head">{{template "icon-alert"}}birdy has not adopted this router</div>
 				<div class="card-body">
-					{{if .Adaptive}}
-						{{if eq .Ownership "foreign"}}
-						<p style="margin-top:0">birdy has no baseline for these config files yet. Adopting records the state they are in,
-						which is what every later apply and confirm compares against. Nothing is written and BIRD is not reloaded.</p>
-						{{else}}
-						<p style="margin-top:0">These config files changed since birdy adopted them. Something edited them out of band.
-						Applying would overwrite those changes.</p>
-						<p>Adopting records the files as they are now. Nothing is written and BIRD is not reloaded.</p>
-						{{end}}
+					{{if eq .Ownership "foreign"}}
+					<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> was not written by birdy. Applying would replace it entirely.
+					birdy renders the <em>whole</em> file and keeps nothing it does not model.</p>
 					{{else}}
-						{{if eq .Ownership "foreign"}}
-						<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> was not written by birdy. Applying would replace it entirely.
-						birdy renders the <em>whole</em> file and keeps nothing it does not model.</p>
-						{{else}}
-						<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> has changed since birdy last wrote it. Something edited it out of band.
-						Applying would overwrite those changes.</p>
-						{{end}}
-						<p>Adopting backs up the current file and lets birdy manage it from here. Nothing about the running daemon changes.</p>
+					<p style="margin-top:0"><span class="mono">{{.LivePath}}</span> has changed since birdy last wrote it. Something edited it out of band.
+					Applying would overwrite those changes.</p>
 					{{end}}
+					<p>Adopting backs up the current file and lets birdy manage it from here. Nothing about the running daemon changes.</p>
 					{{if remoteView .}}
 					<p class="text-muted" style="margin-bottom:0">Adopting is a local action: run it on that router.</p>
 					{{else if .ReadOnly}}
@@ -193,7 +189,7 @@
 						and this button appears.
 					</p>
 					{{else}}
-					<a class="btn btn-primary" href="/confirm?do=adopt" data-post="/apply/adopt" data-confirm="{{if .Adaptive}}Record the current config files as the state birdy compares against?{{else}}Back up the current bird.conf and let birdy manage it?{{end}}">{{if .Adaptive}}Adopt these files{{else}}Adopt this router{{end}}</a>
+					<a class="btn btn-primary" href="/confirm?do=adopt" data-post="/apply/adopt" data-confirm="Back up the current bird.conf and let birdy manage it?">Adopt this router</a>
 					{{end}}
 				</div>
 			</div>
@@ -235,7 +231,7 @@
 							I reviewed the {{if .Dangers}}serious policy finding{{if ne .Dangers 1}}s{{end}}{{if .WouldRemove}} and {{end}}{{end}}{{if .WouldRemove}}live session{{if ne (len .WouldRemove) 1}}s{{end}} that would be removed{{end}}, and intend to proceed.
 						</label>
 						{{end}}
-						{{if .Adaptive}}<div class="hint" style="margin-bottom:12px">The apply is refused outright if the files changed since birdy adopted them, or if the config would remove or restrict the control socket birdy writes through.</div>{{end}}
+						{{if .Adaptive}}<div class="hint" style="margin-bottom:12px">The apply is refused if the config would remove or restrict the control socket birdy writes through.</div>{{end}}
 						<div class="form-actions" style="margin-top:0">
 							<button type="submit" class="btn btn-primary">{{template "icon-bolt"}}Apply to BIRD</button>
 							{{if .PendingDraft}}<button type="submit" form="discard-draft" class="btn btn-danger">{{template "icon-trash"}}Discard draft</button>{{end}}

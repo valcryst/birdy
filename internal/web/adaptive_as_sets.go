@@ -83,7 +83,7 @@ func (s *Server) handleAdaptiveASSetsList(w http.ResponseWriter, r *http.Request
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = err == nil && adaptiveObjectRefusal(state, v.Draft, "AS set") == ""
+	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
 	staged := stagedSetDrafts(held.Pending.ASSets)
 	var rows []adaptiveASSetRow
 	for _, set := range configmap.ProjectConfig(source.parsed).ASSets {
@@ -240,7 +240,7 @@ func (s *Server) adaptiveASSetForm(name string) (adaptiveASSetFormView, error) {
 		}
 	}
 	if v.Why == "" {
-		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "AS set")
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" && v.PendingRemoval {
 		v.Why = "A pending draft removes this AS set. Apply or discard that draft under Changes first."

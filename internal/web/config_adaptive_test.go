@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
@@ -83,9 +84,11 @@ func fakeBird3Binary(t *testing.T) string {
 	return path
 }
 
-// newAdaptiveEnv writes a hand-written config, adopts its baseline and wires a
-// BIRD 3 client, so an apply writes the operator's own files. New wires the local
-// draft row itself; the source returned here reads and writes the same row.
+// newAdaptiveEnv writes a hand-written config, switches to adaptive mode and wires a
+// BIRD 3 client, so an apply writes the operator's own files. No baseline is
+// adopted: an adaptive apply reads the files it writes and keeps that read in its
+// pending payload. New wires the local draft row itself; the source returned here
+// reads and writes the same row.
 func newAdaptiveEnv(t *testing.T) (*testEnv, *configdraft.InstanceDrafts) {
 	t.Helper()
 	env := newTestEnv(t, false, func(c *Config) {
@@ -101,18 +104,27 @@ func newAdaptiveEnv(t *testing.T) (*testEnv, *configdraft.InstanceDrafts) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	baseline, err := AdaptiveConfigBaseline("/", dir, env.confPath)
-	if err != nil {
-		t.Fatalf("baseline: %v", err)
-	}
-	if err := env.store.AdoptConfigBaseline(baseline); err != nil {
-		t.Fatalf("adopt baseline: %v", err)
-	}
-	if err := env.store.SetAppliedConfigHash(baseline.LogicalHash); err != nil {
-		t.Fatal(err)
-	}
+	setAdaptiveMode(t, env)
 	env.fc.calls = nil
 	return env, localDrafts(t, env)
+}
+
+// setAdaptiveMode stores the mode the fixture runs in without recording a baseline.
+// Adoption is not what makes the files writable; the apply's own read is.
+func setAdaptiveMode(t *testing.T, env *testEnv) {
+	t.Helper()
+	sabotageDB(t, env, "UPDATE settings SET config_mode = 'adaptive' WHERE id = 1")
+}
+
+// recordStoredBaseline writes the settings row an adaptive version from before the
+// pending payload carried its own baseline compared against.
+func recordStoredBaseline(t *testing.T, env *testEnv, baseline store.ConfigBaseline) {
+	t.Helper()
+	raw, err := json.Marshal(baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sabotageDBArgs(t, env, "UPDATE settings SET config_baseline = ? WHERE id = 1", string(raw))
 }
 
 // setAdaptiveArmed models whether BIRD still holds the pending config armed.
@@ -152,14 +164,14 @@ func neighborDraft(address string) configmap.Draft {
 }
 
 // saveTestDraft stores changes the way the peer editor does: authored against the
-// baseline this env adopted.
+// files as they stand on disk.
 func saveTestDraft(t *testing.T, env *testEnv, drafts *configdraft.InstanceDrafts, changes configmap.Draft) configdraft.Draft {
 	t.Helper()
-	settings, _, err := env.store.GetSettings()
+	source, err := env.srv.readAdaptiveConfig()
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("read the config files: %v", err)
 	}
-	saved, err := drafts.SaveDraft(changes, settings.ConfigBaseline.LogicalHash)
+	saved, err := drafts.SaveDraft(changes, source.current.LogicalHash)
 	if err != nil {
 		t.Fatalf("SaveDraft: %v", err)
 	}
@@ -247,6 +259,9 @@ func assertAdaptiveDraftApplied(t *testing.T, env *testEnv, drafts *configdraft.
 			payload.DraftInstance, payload.DraftRevision, payload.DraftTargetHash,
 			localDraftInstance, revision, current.TargetHash)
 	}
+	if payload.ConfirmedBaseline == nil {
+		t.Error("the pending payload should carry the file set the apply read")
+	}
 }
 
 // assertAdaptiveApplyArmed checks the armed window of an adaptive apply: BIRD was
@@ -302,40 +317,29 @@ func assertAdaptiveConfirmAdvanced(t *testing.T, env *testEnv, peerPath string) 
 	}
 }
 
-// A file edited outside birdy is drift: no write, no BIRD call, the apply stays
-// unrecorded, and only adopting the new state makes it writable again.
-func TestAdaptiveApplyRefusesFilesEditedOutsideBirdy(t *testing.T) {
+// Files edited outside birdy are writable without adopting them: the draft is
+// authored against the files as they stand, and the apply records that read in its
+// pending payload instead of comparing against a stored baseline.
+func TestAdaptiveApplyWritesFilesEditedOutsideBirdy(t *testing.T) {
 	env, drafts := newAdaptiveEnv(t)
-	saveTestDraft(t, env, drafts, neighborDraft("10.77.3.4"))
 	peerPath := filepath.Join(filepath.Dir(env.confPath), "bgp.d", "verizon.conf")
 	edited := adaptivePeerConf + "\n# hand edit\n"
 	writeAdaptiveFile(t, peerPath, edited)
+	saved := saveTestDraft(t, env, drafts, neighborDraft("10.77.3.4"))
 
-	rec := env.do(t, "POST", "/apply", nil)
-	if flash := flashOf(rec); !strings.Contains(flash, "changed outside birdy") {
-		t.Errorf("the operator should be told about the drift, flash=%q", flash)
-	}
-	if len(env.fc.calls) != 0 {
-		t.Errorf("BIRD must not hear of a refused apply, calls=%v", env.fc.calls)
-	}
-	if got := readAdaptiveFile(t, peerPath); got != edited {
-		t.Error("a refused apply must not touch the edited file")
-	}
-	if _, ok, _ := env.store.PendingConfigVersion(); ok {
-		t.Error("a refused apply must not leave a pending version")
-	}
-	if !strings.Contains(env.do(t, "GET", "/changes", nil).Body.String(), "changed since birdy adopted") {
-		t.Error("the changes page should show the files as edited")
-	}
-
-	if rec := env.do(t, "POST", "/apply/adopt", nil); rec.Code != http.StatusSeeOther {
-		t.Fatalf("adopt: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	// The draft was authored against the files before the adopt, so it no longer
-	// describes them; a change authored against the adopted files does.
-	saveTestDraft(t, env, drafts, neighborDraft("10.77.3.4"))
 	if rec := env.do(t, "POST", "/apply", nil); rec.Code != http.StatusSeeOther {
-		t.Fatalf("apply after adopting: code=%d body=%s", rec.Code, rec.Body.String())
+		t.Fatalf("apply: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	assertAdaptiveApplyArmed(t, env, peerPath, edited)
+	assertAdaptiveDraftApplied(t, env, drafts, saved.Revision)
+
+	if rec := env.do(t, "POST", "/apply/confirm", nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("confirm: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	assertAdaptiveConfirmAdvanced(t, env, peerPath)
+	if got := readAdaptiveFile(t, peerPath); !strings.Contains(got, "# hand edit") ||
+		!strings.Contains(got, "neighbor 10.77.3.4") {
+		t.Errorf("the confirmed file should keep the hand edit and the candidate, file=%q", got)
 	}
 }
 
@@ -510,6 +514,104 @@ func TestAdaptiveConfirmRefusesFileEditedWhilePending(t *testing.T) {
 	}
 }
 
+// The pending payload carries the files the apply read, so a confirm checks every
+// file of that read and not just the ones the draft wrote. An edit to the entry file
+// is outside the draft's write plan and must still stop the confirm.
+func TestAdaptiveConfirmRefusesAnEditOutsideTheDraftWritePlan(t *testing.T) {
+	env, drafts := newAdaptiveEnv(t)
+	saveTestDraft(t, env, drafts, neighborDraft("10.77.3.4"))
+	peerPath := filepath.Join(filepath.Dir(env.confPath), "bgp.d", "verizon.conf")
+	env.do(t, "POST", "/apply", nil)
+	env.fc.calls = nil
+	edited := adaptiveBirdConf + "\n# edited while pending\n"
+	writeAdaptiveFile(t, env.confPath, edited)
+
+	rec := env.do(t, "POST", "/apply/confirm", nil)
+	if flash := flashOf(rec); !strings.Contains(flash, "cannot be confirmed") {
+		t.Errorf("confirm should refuse a changed file outside the write plan, flash=%q", flash)
+	}
+	if len(env.fc.calls) != 0 {
+		t.Errorf("no confirm may be sent, calls=%v", env.fc.calls)
+	}
+	if got := readAdaptiveFile(t, env.confPath); got != edited {
+		t.Error("confirm must not overwrite the entry file")
+	}
+	if got := readAdaptiveFile(t, peerPath); got != adaptivePeerConf {
+		t.Error("the confirmed peer file must stay as it is")
+	}
+	if _, ok, _ := env.store.PendingConfigVersion(); !ok {
+		t.Error("a refused confirm leaves the apply pending for a rollback")
+	}
+}
+
+// The apply reads the files, runs bird -p and writes later. A file that changes in
+// that window stops the write: the candidate was built from bytes that no longer
+// stand on disk.
+func TestAdaptiveApplyRefusesFilesChangedBetweenReadAndWrite(t *testing.T) {
+	env, drafts := newAdaptiveEnv(t)
+	saved := saveTestDraft(t, env, drafts, neighborDraft("10.77.3.4"))
+	peerPath := filepath.Join(filepath.Dir(env.confPath), "bgp.d", "verizon.conf")
+	env.srv.birdBinary = birdBinaryEditingFile(t, peerPath)
+
+	rec := env.do(t, "POST", "/apply", nil)
+	if flash := flashOf(rec); !strings.Contains(flash, "changed before writing") {
+		t.Errorf("the apply should refuse the changed files, flash=%q", flash)
+	}
+	if len(env.fc.calls) != 0 {
+		t.Errorf("BIRD must not hear of a refused apply, calls=%v", env.fc.calls)
+	}
+	if got := readAdaptiveFile(t, peerPath); !strings.Contains(got, "# edited during bird -p") {
+		t.Errorf("the refused apply must leave the outside edit alone, file=%q", got)
+	}
+	if _, ok, _ := env.store.PendingConfigVersion(); ok {
+		t.Error("a refused apply must not leave a pending version")
+	}
+	current, ok, err := drafts.CurrentDraft()
+	if err != nil || !ok || !current.Pending() || current.Revision != saved.Revision {
+		t.Errorf("draft after the refused write = (%+v, %v, %v), want revision %d still pending",
+			current, ok, err, saved.Revision)
+	}
+}
+
+// birdBinaryEditingFile appends to path on every `bird -p`, so a test can edit a
+// file in the window between the apply's read and its write.
+func birdBinaryEditingFile(t *testing.T, path string) string {
+	t.Helper()
+	bin := filepath.Join(t.TempDir(), "bird")
+	script := "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'BIRD version 3.3.4'; exit 0; fi\n" +
+		"printf '\\n# edited during bird -p\\n' >> '" + path + "'\necho 'Configuration OK'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+// A pending payload from before applies recorded their own baseline confirms against
+// the settings row its apply compared with. The row is the only base such a version
+// has, so it is used when the payload carries none.
+func TestAdaptiveConfirmLegacyPayloadUsesTheStoredBaseline(t *testing.T) {
+	env, drafts := newAdaptiveEnv(t)
+	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
+	if err != nil {
+		t.Fatalf("baseline: %v", err)
+	}
+	recordStoredBaseline(t, env, baseline)
+	saveTestDraft(t, env, drafts, neighborDraft("10.77.3.4"))
+	peerPath := filepath.Join(filepath.Dir(env.confPath), "bgp.d", "verizon.conf")
+
+	env.do(t, "POST", "/apply", nil)
+	pending, ok, err := env.store.PendingConfigVersion()
+	if err != nil || !ok {
+		t.Fatalf("expected a pending version: %v %v", ok, err)
+	}
+	dropConfirmedBaseline(t, env, pending)
+
+	if rec := env.do(t, "POST", "/apply/confirm", nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("confirm: code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	assertAdaptiveConfirmAdvanced(t, env, peerPath)
+}
+
 // Adaptive mode locks the raw config editor: a block appended to a rendered config
 // does not exist there, and a stored block must not sneak into the candidate.
 func TestAdaptiveLocksRawConfigEditor(t *testing.T) {
@@ -556,14 +658,8 @@ func TestAdaptiveBlocksReapplyAcrossTheModeBoundary(t *testing.T) {
 		t.Fatalf("history: %v %v", versions, err)
 	}
 	native := versions[0]
-	baseline, err := AdaptiveConfigBaseline("/", filepath.Dir(env.confPath), env.confPath)
-	if err != nil {
-		t.Fatalf("baseline of the rendered config: %v", err)
-	}
-	if err := env.store.AdoptConfigBaseline(baseline); err != nil {
-		t.Fatal(err)
-	}
 	env.fc.calls = nil
+	setAdaptiveMode(t, env)
 
 	rec := env.do(t, "POST", "/changes/history/"+itoa(native.ID)+"/reapply", nil)
 	if flash := flashOf(rec); !strings.Contains(flash, "applied in native mode") {

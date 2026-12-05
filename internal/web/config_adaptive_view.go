@@ -11,7 +11,7 @@ import (
 
 // buildAdaptiveChangesView shows the config a pending draft would write into the
 // operator's own files: the diff per source file, the logical config bird -p
-// checks, and how far the files are from the baseline birdy adopted.
+// checks, and the apply state the page offers.
 func (s *Server) buildAdaptiveChangesView(r *http.Request) (changesView, error) {
 	v := changesView{
 		Active:       "changes",
@@ -38,7 +38,9 @@ func (s *Server) buildAdaptiveChangesView(r *http.Request) (changesView, error) 
 		s.fillPendingState(&v)
 	} else {
 		filesHash = source.current.LogicalHash
-		v.Ownership = adaptiveAuthorship(source).String()
+		// Adaptive has no adoption step: the files on disk are the reference every
+		// draft and apply is built from, so ownership never gates this page.
+		v.Ownership = authOwned.String()
 		v.RunningHash = filesHash
 		s.fillPendingState(&v)
 	}

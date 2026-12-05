@@ -110,7 +110,7 @@ func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Reque
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = err == nil && adaptiveObjectRefusal(state, v.Draft, "filter") == ""
+	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
 	projection := configmap.ProjectConfig(source.parsed)
 	v.Policies = pageModelRows(r, adaptivePolicyRows(projection, held.Pending), &v.Pager)
 	if v.CanEdit && !v.ReadOnly {
@@ -329,7 +329,7 @@ func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error)
 		v.functionSources = adaptiveFunctionSources(source.parsed)
 	}
 	if v.Why == "" {
-		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "filter")
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" && v.PendingRemoval {
 		v.Why = "A pending draft removes this filter. Apply or discard that draft under Changes first."

@@ -80,8 +80,8 @@ Writing `bird.conf` is still a deliberate act you take in the UI, not something 
 > [!CAUTION]
 > **Native mode replaces the configuration on apply.** Use it for a new router
 > or when you intend to rebuild the configuration from the model. For an existing
-> hand-written configuration, use **Adaptive mode**. Back up the files, explicitly
-> adopt the configuration before editing, and review the diff before applying.
+> hand-written configuration, use **Adaptive mode**. It edits the files on disk
+> without an adoption step. Back up the files and review the diff before applying.
 
 **Native mode is opinionated.** It does not expose every knob BIRD has. It renders what its authors believe
 is good practice (RFC 8212 default-deny on export, bogon prefix and ASN filtering, large communities

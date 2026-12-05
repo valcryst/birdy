@@ -113,16 +113,14 @@ func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request)
 	}
 	state := adaptiveAuthorship(source)
 	v.Ownership = state.String()
-	v.CanEdit = state == authOwned
-
 	status, staged, ok, err := s.adaptiveStoredDraft(source)
 	switch {
 	case err != nil:
 		v.DraftErr = err.Error()
-		v.CanEdit = false
 	case ok:
 		v.Draft = &status
 	}
+	v.CanEdit = err == nil && !v.ReadOnly && adaptiveObjectRefusal(v.Draft) == ""
 	v.DraftView = status.ViewToken
 	live, polled := s.adaptiveLiveSessions()
 	v.Polled = polled
@@ -395,7 +393,6 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	case !found:
 		return v, errAdaptivePeerMissing
 	}
-	state := adaptiveAuthorship(source)
 	v.Where = peer.Span.String()
 	v.Template = peer.Template
 	v.Fields = adaptiveFieldsOf(peer)
@@ -419,7 +416,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
 	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
 	if v.Why == "" {
-		v.Why = adaptivePeerRefusal(state, v.Draft)
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	v.CanSave = v.Why == ""
 	v.NeighborEditable = v.CanSave && local

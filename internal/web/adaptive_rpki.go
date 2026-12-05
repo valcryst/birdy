@@ -175,7 +175,7 @@ func (s *Server) handleAdaptiveRPKIList(w http.ResponseWriter, r *http.Request) 
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(state, v.Draft, "RTR server") == ""
+	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
 	servers := configmap.ProjectConfig(source.parsed).RPKIServers
 	rtr := s.poller.RPKIState()
 	liveNames := adaptiveRPKILiveNames(servers, rtr.Protocols)
@@ -346,7 +346,7 @@ func adaptiveRPKIFormDraft(s *Server, v *adaptiveRPKIFormView, source adaptiveCo
 	portEditable := adaptiveRPKIPortValue(v, server, stagedFields)
 	v.Timers = adaptiveRPKITimerFields(server, stagedFields)
 	if v.Why == "" {
-		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "RTR server")
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" && staged.Kind == configmap.ChangeDelete {
 		v.Why = adaptiveRPKIPendingRemoval

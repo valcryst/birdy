@@ -76,7 +76,7 @@ func (s *Server) handleAdaptiveCommunitiesList(w http.ResponseWriter, r *http.Re
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = err == nil && adaptiveObjectRefusal(state, v.Draft, "community") == ""
+	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
 	staged := stagedCommunities(held.Pending)
 	var rows []adaptiveCommunityRow
 	for _, community := range configmap.ProjectConfig(source.parsed).Communities {
@@ -228,7 +228,7 @@ func (s *Server) adaptiveCommunityForm(name string) (adaptiveCommunityFormView, 
 		}
 	}
 	if v.Why == "" {
-		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "community")
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" && v.PendingRemoval {
 		v.Why = "A pending draft removes this community. Apply or discard that draft under Changes first."

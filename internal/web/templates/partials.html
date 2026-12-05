@@ -72,6 +72,14 @@
 {{end}}
 {{end}}
 
+{{/* Adaptive reads the files on disk as it works, so an out-of-band edit is
+     information rather than a lock; adopting is Native-only. */}}
+{{define "ownership-notice"}}
+{{if and (not .Err) (eq .Ownership "edited")}}
+<div class="card-body">Config changed on disk.</div>
+{{end}}
+{{end}}
+
 {{define "event-table"}}
 <table class="event-table">
 	<thead><tr><th class="col-time" title="UTC">Date / Time</th><th class="col-kind">Event</th><th class="col-peer">Peer</th><th>Message</th></tr></thead>

@@ -468,19 +468,21 @@ func TestAdaptivePeerSaveStoresATypedPendingDraft(t *testing.T) {
 	}
 }
 
-func TestAdaptivePeerSaveRefusesFilesChangedOutsideBirdy(t *testing.T) {
+func TestAdaptivePeerSaveStagesAgainstEditedFiles(t *testing.T) {
 	env := localPeerEnv(t)
 	path := peerFile(env)
-	writeAdaptiveFile(t, path, readAdaptiveFile(t, path)+"\n# edited outside birdy\n")
+	edited := readAdaptiveFile(t, path) + "\n# edited outside birdy\n"
+	writeAdaptiveFile(t, path, edited)
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.4"}})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("save: code=%d body=%s", rec.Code, rec.Body.String())
+	assertSeeOther(t, rec, "stage the peer edit")
+	if got := readAdaptiveFile(t, path); got != edited {
+		t.Errorf("staging changed the peer file: %q", got)
 	}
-	if page := rec.Body.String(); !strings.Contains(page, "Read-only") {
-		t.Error("the page should stop the edit")
+	if changes := storedDraft(t, env).Changes.Peers; len(changes) != 1 ||
+		changes[0].Neighbor == nil || *changes[0].Neighbor != "10.77.3.4" {
+		t.Fatalf("stored peer changes = %+v, want the new neighbor", changes)
 	}
-	assertNoPeerDraft(t, env, "a save against files birdy does not own")
 }
 
 func TestAdaptivePeerEditRefusesAnInheritedNeighbor(t *testing.T) {

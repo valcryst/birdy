@@ -19,7 +19,7 @@ const (
 	remoteModelPeerOlderTarget    = "This target does not offer the adaptive peer contract, so no neighbor is read or changed from here."
 	remoteModelPeerTargetReadOnly = "This target runs --read-only, so it refuses changes to its config files. Drop that flag on the router itself to change a neighbor from here."
 	remoteModelPeerTargetNative   = "This target runs native mode: its peers come from birdy's own model, not from config files a neighbor change could rewrite."
-	remoteModelPeerNotEditable    = "The target will not change this peer's neighbor right now: the peer may inherit its address, its files may not be the ones birdy adopted, or a draft may be waiting for an apply."
+	remoteModelPeerNotEditable    = "The target will not change this peer's neighbor right now: the peer may inherit its address, or a draft may be waiting for an apply."
 	remoteModelPeerPinChanged     = "The selected router changed while this page was open, so nothing was sent. Review it again."
 	remoteModelPeerNotAnAddress   = "A neighbor must be a single IPv4 or IPv6 address."
 )

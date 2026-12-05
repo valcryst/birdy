@@ -33,7 +33,8 @@ type changesView struct {
 	// command.
 	ConfigMode string `json:"configMode"`
 
-	// Apply state. Ownership is birdy's relationship to the file on disk;
+	// Apply state. Ownership is birdy's relationship to the file on disk; the
+	// adaptive view reports owned, because its files on disk are the reference.
 	// Pending is a live armed reconfigure awaiting confirm.
 	Ownership      string `json:"ownership"` // owned | absent | foreign | edited
 	Pending        bool   `json:"pending"`

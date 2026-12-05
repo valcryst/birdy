@@ -151,7 +151,7 @@ func (s *Server) readModelPeer(name string) (modelPeerReading, error) {
 		draft = &status
 	}
 	own := peer.Neighbor.Origin == configmap.OriginLocal
-	refusal := adaptivePeerRefusal(adaptiveAuthorship(source), draft)
+	refusal := adaptiveObjectRefusal(draft)
 	// A draft written against other files is refused by the save path, so the read
 	// must not offer what that path would reject.
 	stale := hasDraft && status.Stale

@@ -141,7 +141,6 @@ func (s *Server) adaptivePeerCloneForm(source string) (adaptivePeerCloneView, er
 	}
 	v.Where = peer.Span.String()
 	v.Template = peer.Template
-	state := adaptiveAuthorship(files)
 	status, _, ok, err := s.adaptiveStoredDraft(files)
 	switch {
 	case err != nil:
@@ -151,7 +150,7 @@ func (s *Server) adaptivePeerCloneForm(source string) (adaptivePeerCloneView, er
 	}
 	v.DraftView = status.ViewToken
 	if v.Why == "" {
-		v.Why = adaptivePeerRefusal(state, v.Draft)
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	v.CanSave = v.Why == ""
 	return v, nil

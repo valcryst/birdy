@@ -237,16 +237,62 @@ protocol bgp AS702_SR3_V4 {
 		}
 	})
 
-	t.Run("files changed outside birdy", func(t *testing.T) {
+	t.Run("files edited outside birdy", func(t *testing.T) {
 		env := modelPeerEnv(t)
+		// The fixture starts without a baseline; adopting first makes the hand edit
+		// below an edit of the files birdy read, not a first read of unknown files.
+		adoptAdaptiveConfig(t, env)
 		path := peerFile(env)
-		writeAdaptiveFile(t, path, readAdaptiveFile(t, path)+"\n# edited outside birdy\n")
+		edited := readAdaptiveFile(t, path) + "\n# edited outside birdy\n"
+		writeAdaptiveFile(t, path, edited)
 		rec := modelPeerCall(t, env, http.MethodPut, "/api/model/peers/AS702_SR3_V4", `{"neighbor":"10.77.3.4"}`)
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "not the ones birdy adopted") {
-			t.Errorf("change: code=%d body=%s, want 409 with the authorship refusal", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("change: code=%d body=%s", rec.Code, rec.Body.String())
 		}
-		if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-			t.Errorf("CurrentDraft = (_, %v, %v), want no draft for files birdy does not own", ok, err)
+		want := federation.ModelPeerSaved{Name: "AS702_SR3_V4", Neighbor: "10.77.3.4", Revision: 1}
+		if answer := decodePeerContractAnswer[federation.ModelPeerSaved](t, rec); answer != want {
+			t.Errorf("answer = %+v, want %+v", answer, want)
+		}
+		draft, ok, err := localDrafts(t, env).CurrentDraft()
+		if err != nil || !ok || !draft.Pending() {
+			t.Fatalf("CurrentDraft = (_, %v, %v), want the staged draft", ok, err)
+		}
+		if base := adoptedLogicalHash(t, env); draft.BaseHash != base {
+			t.Errorf("base hash = %q, want the digest of the edited files %q", draft.BaseHash, base)
+		}
+		if got := readAdaptiveFile(t, path); got != edited {
+			t.Error("the model peer change wrote the edited file")
+		}
+	})
+
+	// A config birdy never recorded a baseline for is still the state the contract
+	// edits: the peer opens, and the save binds its draft to the files just read.
+	t.Run("files without a recorded baseline", func(t *testing.T) {
+		env := modelPeerEnv(t)
+		read := modelPeerCall(t, env, http.MethodGet, "/api/model/peers/AS702_SR3_V4", "")
+		if read.Code != http.StatusOK {
+			t.Fatalf("read: code=%d body=%s", read.Code, read.Body.String())
+		}
+		want := federation.ModelPeer{Name: "AS702_SR3_V4", Neighbor: "10.77.3.3", Editable: true}
+		if answer := decodePeerContractAnswer[federation.ModelPeer](t, read); answer != want {
+			t.Errorf("peer = %+v, want the editable peer %+v", answer, want)
+		}
+		source, err := env.srv.readAdaptiveConfig()
+		if err != nil {
+			t.Fatalf("read the config files: %v", err)
+		}
+
+		rec := modelPeerCall(t, env, http.MethodPut, "/api/model/peers/AS702_SR3_V4", `{"neighbor":"10.77.3.4"}`)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("change: code=%d body=%s", rec.Code, rec.Body.String())
+		}
+		draft, ok, err := localDrafts(t, env).CurrentDraft()
+		if err != nil || !ok || !draft.Pending() {
+			t.Fatalf("CurrentDraft = (_, %v, %v), want the staged draft", ok, err)
+		}
+		if draft.BaseHash != source.current.LogicalHash {
+			t.Errorf("base hash = %q, want the digest of the files as they stand %q",
+				draft.BaseHash, source.current.LogicalHash)
 		}
 	})
 

@@ -80,7 +80,6 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	for _, template := range v.templateSessions {
 		v.Templates = append(v.Templates, template.Name)
 	}
-	state := adaptiveAuthorship(source)
 	status, _, ok, err := s.adaptiveStoredDraft(source)
 	switch {
 	case err != nil:
@@ -90,7 +89,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	}
 	v.DraftView = status.ViewToken
 	if v.Why == "" {
-		v.Why = adaptivePeerRefusal(state, v.Draft)
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" && len(v.Templates) == 0 {
 		v.Why = "The config declares no template bgp block, and a new peer has to declare from one:" +

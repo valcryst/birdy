@@ -19,13 +19,21 @@ import (
 const adaptivePendingFormat = "source"
 
 // adaptivePendingConfig is what a pending adaptive apply keeps beside its candidate
-// text: the draft that reproduces the candidate from the confirmed files, and the
-// manifest that puts those files back. The candidate alone names no source file, so
-// without both a restart could neither confirm nor roll back.
+// text: the draft that reproduces the candidate from the confirmed files, the read
+// that draft was built on, and the manifest that puts those files back. The
+// candidate alone names no source file, so without them a restart could neither
+// confirm nor roll back.
 type adaptivePendingConfig struct {
 	Format   string             `json:"format"`
 	Draft    configmap.Draft    `json:"draft"`
 	Manifest *configfs.Manifest `json:"manifest"`
+
+	// ConfirmedBaseline is the file set the apply read before it wrote anything. A
+	// confirm puts those files back and compares them against this snapshot, so the
+	// original base travels with the apply instead of depending on the settings row,
+	// which a later confirm may already have advanced. A version recorded before
+	// applies carried one has none and falls back to that row.
+	ConfirmedBaseline *store.ConfigBaseline `json:"confirmedBaseline,omitempty"`
 
 	// CandidateFiles is what the candidate wrote into every file it changed. A
 	// recovery restores a file only while it still holds that digest, so an edit
@@ -94,6 +102,11 @@ func decodeAdaptivePending(raw string) (adaptivePendingConfig, error) {
 	if bound && !complete {
 		return adaptivePendingConfig{}, errors.New("pending adaptive apply names an incomplete draft reference")
 	}
+	if payload.ConfirmedBaseline != nil {
+		if msg := payload.ConfirmedBaseline.Validate(); msg != "" {
+			return adaptivePendingConfig{}, fmt.Errorf("pending adaptive apply records an invalid confirmed baseline: %s", msg)
+		}
+	}
 	return payload, nil
 }
 
@@ -111,7 +124,7 @@ func (s *Server) newAdaptiveCandidate(w http.ResponseWriter, r *http.Request, so
 		s.redirectChanges(w, r, "BIRD write blocked; nothing was written: "+err.Error())
 		return nil, nil
 	}
-	candidate, draft, ok := s.adaptiveCandidateForApply(w, r)
+	candidate, draft, snapshot, ok := s.adaptiveCandidateForApply(w, r)
 	if !ok {
 		return nil, nil
 	}
@@ -125,18 +138,19 @@ func (s *Server) newAdaptiveCandidate(w http.ResponseWriter, r *http.Request, so
 		return nil, nil
 	}
 	payload := adaptivePendingConfig{
-		Format:          adaptivePendingFormat,
-		Draft:           draft.Changes,
-		DraftInstance:   draft.Instance,
-		DraftRevision:   draft.Revision,
-		DraftTargetHash: hashBytes([]byte(candidate.parsed.Logical)),
+		Format:            adaptivePendingFormat,
+		Draft:             draft.Changes,
+		DraftInstance:     draft.Instance,
+		DraftRevision:     draft.Revision,
+		DraftTargetHash:   hashBytes([]byte(candidate.parsed.Logical)),
+		ConfirmedBaseline: &snapshot,
 	}
 	return &applyCandidate{
 		logical: candidate.parsed.Logical,
 		soft:    soft,
 		mode:    store.ConfigModeAdaptive,
 		format:  store.ConfigFileFormatSource,
-		prepare: s.prepareAdaptiveCandidate(candidate, draft, payload),
+		prepare: s.prepareAdaptiveCandidate(candidate, draft, snapshot, payload),
 	}, nil
 }
 
@@ -153,45 +167,42 @@ type adaptiveApplyDraft struct {
 var errAdaptiveDraftMoved = errors.New("the config draft moved on while the apply was prepared")
 
 // adaptiveCandidateForApply parses the files, applies the pending draft and runs the
-// baseline, draft-refusal and control-socket gates. It writes its own response and
-// reports false when the apply must stop.
-func (s *Server) adaptiveCandidateForApply(w http.ResponseWriter, r *http.Request) (adaptiveCandidate, adaptiveApplyDraft, bool) {
+// draft-refusal and control-socket gates. It returns the file set it read, which the
+// write must still find on disk. It writes its own response and reports false when
+// the apply must stop.
+func (s *Server) adaptiveCandidateForApply(w http.ResponseWriter, r *http.Request) (adaptiveCandidate, adaptiveApplyDraft, store.ConfigBaseline, bool) {
 	if err := s.reconcileAdaptiveDraftLocked(); err != nil {
 		s.serverError(w, "reconcile the config draft", err)
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
+		return adaptiveCandidate{}, adaptiveApplyDraft{}, store.ConfigBaseline{}, false
 	}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		s.redirectChanges(w, r, "The config files cannot be read; nothing was written: "+err.Error())
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
-	}
-	if reason := adaptiveApplyRefusal(adaptiveAuthorship(source)); reason != "" {
-		s.redirectChanges(w, r, reason)
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
+		return adaptiveCandidate{}, adaptiveApplyDraft{}, store.ConfigBaseline{}, false
 	}
 	draft, refusal, err := s.adaptiveDraftForApply(source.current.LogicalHash)
 	if err != nil {
 		s.serverError(w, "read the config draft", err)
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
+		return adaptiveCandidate{}, adaptiveApplyDraft{}, store.ConfigBaseline{}, false
 	}
 	if refusal != "" {
 		s.redirectChanges(w, r, refusal)
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
+		return adaptiveCandidate{}, adaptiveApplyDraft{}, store.ConfigBaseline{}, false
 	}
 	candidate, blockers, err := s.adaptiveEdits(source.parsed, draft.Changes)
 	if err != nil {
 		s.redirectChanges(w, r, "The candidate cannot be built; nothing was written: "+err.Error())
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
+		return adaptiveCandidate{}, adaptiveApplyDraft{}, store.ConfigBaseline{}, false
 	}
 	if len(blockers) != 0 {
 		s.redirectChanges(w, r, "The draft cannot be written: "+blockers[0])
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
+		return adaptiveCandidate{}, adaptiveApplyDraft{}, store.ConfigBaseline{}, false
 	}
 	if err := s.adaptiveControlSocketCheck(source, candidate); err != nil {
 		s.redirectChanges(w, r, "This config would cut birdy off the router, so nothing was written: "+err.Error()+".")
-		return adaptiveCandidate{}, adaptiveApplyDraft{}, false
+		return adaptiveCandidate{}, adaptiveApplyDraft{}, store.ConfigBaseline{}, false
 	}
-	return candidate, draft, true
+	return candidate, draft, source.current, true
 }
 
 // adaptiveDraftForApply is the stored draft an apply writes, bound to the config
@@ -221,20 +232,6 @@ func (s *Server) adaptiveDraftForApply(baseHash string) (adaptiveApplyDraft, str
 	return adaptiveApplyDraft{Instance: drafts.Instance(), Draft: draft}, "", nil
 }
 
-// adaptiveApplyRefusal turns the baseline state into the sentence that stops a
-// write, or "" when the files birdy read are the ones it adopted.
-func adaptiveApplyRefusal(state authorship) string {
-	switch state {
-	case authOwned:
-		return ""
-	case authEdited:
-		return "The config files changed outside birdy since it adopted them. Nothing was written; review the diff and" +
-			" adopt the files again to accept the new state."
-	default:
-		return "birdy has not adopted these config files yet. Nothing was written."
-	}
-}
-
 // adaptiveRisksAcknowledged enforces the ackRisks gate for adaptive mode: a draft
 // that would remove a live BGP session goes out only after the operator ticked the
 // box. The renderer's linter has nothing to say about hand-written files, so the
@@ -249,9 +246,9 @@ func (s *Server) adaptiveRisksAcknowledged(w http.ResponseWriter, r *http.Reques
 
 // Recheck disk after bird -p, and claim the revision before writing so a peer
 // save cannot replace the draft this apply will record.
-func (s *Server) prepareAdaptiveCandidate(candidate adaptiveCandidate, draft adaptiveApplyDraft, payload adaptivePendingConfig) func(*applyCandidate) (string, error) {
+func (s *Server) prepareAdaptiveCandidate(candidate adaptiveCandidate, draft adaptiveApplyDraft, snapshot store.ConfigBaseline, payload adaptivePendingConfig) func(*applyCandidate) (string, error) {
 	return func(c *applyCandidate) (string, error) {
-		if err := s.checkAdaptiveBaseline(); err != nil {
+		if err := s.checkAdaptiveSnapshot(snapshot); err != nil {
 			return "Config changed before writing; review Changes and try again: " + err.Error(), err
 		}
 		drafts, err := s.draftLifecycle()
@@ -290,16 +287,17 @@ func (s *Server) prepareAdaptiveCandidate(candidate adaptiveCandidate, draft ada
 	}
 }
 
-// checkAdaptiveBaseline refuses to write a candidate whose files changed since the
-// baseline was recorded. The apply flow reads the files, writes them later, so the
-// read the candidate was built on must still describe them.
-func (s *Server) checkAdaptiveBaseline() error {
+// checkAdaptiveSnapshot refuses to write a candidate whose files changed since the
+// apply read them. The apply reads the files, checks them and writes them later, so
+// the read the candidate was built on must still describe them; the stored baseline
+// says nothing about that window and may be older than the read.
+func (s *Server) checkAdaptiveSnapshot(snapshot store.ConfigBaseline) error {
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		return err
 	}
-	if adaptiveAuthorship(source) != authOwned {
-		return errors.New("the config files changed outside birdy since their baseline was recorded")
+	if !matchesConfigBaseline(snapshot, source.current) {
+		return errors.New("the config files no longer match the read this candidate was built from")
 	}
 	return nil
 }
@@ -565,8 +563,8 @@ func (s *Server) verifiedAdaptiveCandidate(payload adaptivePendingConfig, wantHa
 	if err != nil {
 		return adaptiveConfig{}, adaptiveCandidate{}, err
 	}
-	if adaptiveAuthorship(source) != authOwned {
-		return adaptiveConfig{}, adaptiveCandidate{}, errors.New("the config files on disk are no longer the confirmed state")
+	if err := adaptiveConfirmedBase(payload, source); err != nil {
+		return adaptiveConfig{}, adaptiveCandidate{}, err
 	}
 	candidate, blockers, err := s.adaptiveEdits(source.parsed, payload.Draft)
 	if err != nil {
@@ -580,6 +578,22 @@ func (s *Server) verifiedAdaptiveCandidate(payload adaptivePendingConfig, wantHa
 			fmt.Errorf("the stored draft reproduces %s, but the apply recorded %s", got, wantHash)
 	}
 	return source, candidate, nil
+}
+
+// adaptiveConfirmedBase refuses a confirm whose restored files are not the set the
+// apply read. The payload carries that set; a version recorded before applies stored
+// one falls back to the settings row its apply compared against then.
+func adaptiveConfirmedBase(payload adaptivePendingConfig, source adaptiveConfig) error {
+	if payload.ConfirmedBaseline != nil {
+		if !matchesConfigBaseline(*payload.ConfirmedBaseline, source.current) {
+			return errors.New("the config files on disk are no longer the set this apply read")
+		}
+		return nil
+	}
+	if adaptiveAuthorship(source) != authOwned {
+		return errors.New("the config files on disk are no longer the confirmed state")
+	}
+	return nil
 }
 
 // adaptiveBaselineOfCandidate is the baseline a confirm records once the candidate

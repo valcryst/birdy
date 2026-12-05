@@ -153,6 +153,11 @@ func hashBytes(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// adaptiveAdoptRefusal is what a client gets for the Native adoption route in
+// adaptive mode: adaptive reads the files on disk as it works, so the route has
+// nothing to record and must not touch either config files or settings.
+const adaptiveAdoptRefusal = "Adoption is a Native-mode action. Adaptive always works from the config files on disk."
+
 // handleAdopt takes ownership of a config birdy did not write. It snapshots the
 // current config and records its logical hash as the baseline birdy now manages,
 // so the next apply diffs against it and replaces it cleanly. Nothing about the
@@ -174,7 +179,7 @@ func (s *Server) handleAdopt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if mode == store.ConfigModeAdaptive {
-		s.adoptAdaptiveBaseline(w, r)
+		s.redirectChanges(w, r, adaptiveAdoptRefusal)
 		return
 	}
 	backup, err := s.snapshotConfig(time.Now())
@@ -201,30 +206,4 @@ func (s *Server) handleAdopt(w http.ResponseWriter, r *http.Request) {
 		msg = "Adopted. The existing config is backed up to " + filepath.Base(backup) + "."
 	}
 	s.redirectChanges(w, r, msg)
-}
-
-// adoptAdaptiveBaseline records the files birdy just read as the state adaptive
-// mode compares against, which is how an edit made outside birdy is accepted. It
-// writes no config file and reloads nothing; the mode stays adaptive.
-func (s *Server) adoptAdaptiveBaseline(w http.ResponseWriter, r *http.Request) {
-	source, err := s.readAdaptiveConfig()
-	if err != nil {
-		s.redirectChanges(w, r, "The config files cannot be read; nothing was adopted: "+err.Error())
-		return
-	}
-	if err := s.store.AdoptConfigBaseline(source.current); err != nil {
-		if errors.Is(err, store.ErrConfigApplyPending) {
-			s.redirectChanges(w, r, "There is a pending apply; confirm or roll it back before adopting the files.")
-			return
-		}
-		s.serverError(w, "adopt the config baseline", err)
-		return
-	}
-	if err := s.store.SetAppliedConfigHash(source.current.LogicalHash); err != nil {
-		s.serverError(w, "set applied hash", err)
-		return
-	}
-	s.auditAs(r, store.EventConfigApply, "Adopted the existing config files")
-	s.redirectChanges(w, r, "Adopted. birdy compares your config files against this state from now on; nothing was"+
-		" written and BIRD was not reloaded.")
 }

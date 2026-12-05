@@ -104,7 +104,7 @@ func (s *Server) handleAdaptiveStaticRoutesList(w http.ResponseWriter, r *http.R
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = err == nil && adaptiveObjectRefusal(state, v.Draft, "static route") == ""
+	v.CanEdit = err == nil && adaptiveObjectRefusal(v.Draft) == ""
 	protocols := adaptiveStaticProtocols(source)
 	staged := stagedStaticRouteDrafts(held.Pending)
 	projection := configmap.ProjectConfig(source.parsed)
@@ -296,7 +296,7 @@ func adaptiveStaticRouteEditForm(v *adaptiveStaticRouteFormView, source adaptive
 		v.Why = target.Reason
 	}
 	if v.Why == "" {
-		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "static route")
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" && v.PendingRemoval {
 		v.Why = "A pending draft removes this route. Apply or discard that draft under Changes first."

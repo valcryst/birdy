@@ -40,12 +40,7 @@
 				</div>
 
 				{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
-				{{if and (not .Err) (ne .Ownership "owned")}}
-				<div class="card-body">
-					<span class="badge badge-warning">{{.Ownership}}</span>
-					These files are not the ones birdy adopted, so birdy will not rewrite them. Editing stays read-only until the files are adopted again.
-				</div>
-				{{end}}
+				{{template "ownership-notice" .}}
 				{{with .Draft}}
 				<div class="card-body">
 					<span class="badge badge-info">draft revision {{.Revision}}</span>

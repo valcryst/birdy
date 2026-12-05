@@ -142,6 +142,23 @@ func dropCandidateDigests(t *testing.T, env *testEnv, pending store.ConfigVersio
 	sabotageDBArgs(t, env, "UPDATE config_versions SET config_files = ? WHERE id = ?", raw, pending.ID)
 }
 
+// dropConfirmedBaseline rewrites the pending payload into the shape a version
+// recorded before applies carried their own baseline has: the store row is then the
+// only state a confirm can compare the files against.
+func dropConfirmedBaseline(t *testing.T, env *testEnv, pending store.ConfigVersion) {
+	t.Helper()
+	payload, err := decodeAdaptivePending(pending.ConfigFiles)
+	if err != nil {
+		t.Fatalf("decode pending payload: %v", err)
+	}
+	payload.ConfirmedBaseline = nil
+	raw, err := encodeAdaptivePending(payload)
+	if err != nil {
+		t.Fatalf("encode pending payload: %v", err)
+	}
+	sabotageDBArgs(t, env, "UPDATE config_versions SET config_files = ? WHERE id = ?", raw, pending.ID)
+}
+
 // A pending apply without candidate digests cannot prove anything about the files on
 // disk, and its confirm still writes the candidate. A confirm BIRD answers with
 // "nothing to do" must therefore put the confirmed files back from the plan that write

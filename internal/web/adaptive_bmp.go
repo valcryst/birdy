@@ -113,7 +113,7 @@ func (s *Server) handleAdaptiveBMPList(w http.ResponseWriter, r *http.Request) {
 		v.Draft = &held.Status
 	}
 	v.DraftView = held.Status.ViewToken
-	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(state, v.Draft, "BMP station") == ""
+	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(v.Draft) == ""
 	v.Live = s.liveStates()
 
 	stations := configmap.ProjectConfig(source.parsed).BMPStations
@@ -388,7 +388,7 @@ func (s *Server) readBMPFormDraft(source adaptiveConfig, v *adaptiveBMPFormView)
 func (v *adaptiveBMPFormView) applyBMPFormRefusals(source adaptiveConfig, draftOK bool) {
 	global := ""
 	if draftOK {
-		global = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "BMP station")
+		global = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" {
 		v.Why = global

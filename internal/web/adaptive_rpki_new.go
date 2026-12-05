@@ -68,7 +68,7 @@ func (s *Server) adaptiveRPKINewForm() adaptiveRPKIFormView {
 	}
 	v.fillNewRPKIServer(source.parsed)
 	if _, draftOK := s.adaptiveRPKIFormDraftState(source, &v); draftOK && v.Why == "" {
-		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "RTR server")
+		v.Why = adaptiveObjectRefusal(v.Draft)
 	}
 	if v.Why == "" && len(v.ROA4Choices) == 0 && len(v.ROA6Choices) == 0 {
 		v.Why = adaptiveRPKINoROATable

@@ -252,21 +252,15 @@ protocol bgp edge_chain from transit {
 	}
 }
 
-func TestAdaptivePeersOverviewLinksEveryBlockReadOnly(t *testing.T) {
+func TestAdaptivePeersOverviewOffersEditingWithoutABaseline(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptiveOverviewConf)
-	adoptValidAdaptiveConfig(t, env)
-	// A hand edit after adoption is what makes the files unwritable from here.
-	writeAdaptiveFile(t, peerFile(env), adaptiveOverviewConf+"# hand edit\n")
 
 	page := env.do(t, "GET", "/peers", nil).Body.String()
 	for _, peer := range []string{"templates", "idle_v4"} {
 		row := tableRowNaming(t, page, peer)
-		if want := `<a class="badge" href="/peers/` + peer + `/edit"`; !strings.Contains(row, want) {
-			t.Errorf("row lacks the read-only config link %q: %s", want, row)
-		}
-		if strings.Contains(row, `title="Change the session options of`) {
-			t.Errorf("row offers a save birdy cannot make here: %s", row)
+		if want := `title="Change the session options of ` + peer; !strings.Contains(row, want) {
+			t.Errorf("row lacks the edit action %q: %s", want, row)
 		}
 	}
 }
