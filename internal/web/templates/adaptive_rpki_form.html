@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{.Display}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">Edit RTR server</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/rpki">RPKI</a><span class="sep">/</span><span class="current mono">{{.Display}}</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>Edit {{.Display}}</h1>
+					<div class="page-sub">
+						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
+						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
+						A save rewrites the values this block states and leaves its ROA channels as they are.
+					</div>
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+			{{with .Draft}}
+			<div class="card">
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}A pending draft exists; this change is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
+				</div>
+			</div>
+			{{end}}
+			{{if .Blockers}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="card-body">
+					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
+				</div>
+			</div>
+			{{end}}
+
+			<form method="post" action="/rpki/{{.Segment}}/edit">
+			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-shield"}}RTR endpoint</span></div>
+				<div class="card-body">
+					<div class="field">
+						<label>Name</label>
+						<div class="mono">{{.Display}}</div>
+						<div class="hint">The protocol name addresses this block and cannot be changed here.</div>
+					</div>
+					<div class="field">
+						<label for="host">Remote host</label>
+						<input type="text" id="host" name="host" class="mono" value="{{.Host}}" autocomplete="off"{{if not .HostEditable}} disabled{{end}}>
+						<div class="hint">{{.HostOrigin}}</div>
+						{{with index .Errs "host"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="port">Remote port</label>
+						<input type="text" inputmode="numeric" id="port" name="port" class="mono" value="{{.Port}}" autocomplete="off"{{if not .PortEditable}} disabled{{end}}>
+						<div class="hint">{{.PortOrigin}}</div>
+						{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+				</div>
+			</div>
+
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-clock"}}Timers</span></div>
+				<div class="card-body">
+					{{range .Timers}}
+					<div class="field">
+						<label for="{{.Input}}">{{.Label}}</label>
+						<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off"{{if not .Editable}} disabled{{end}}>
+						<div class="hint">{{.Origin}}</div>
+						{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					{{end}}
+				</div>
+			</div>
+
+			{{if .ROAChannels}}
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-info"}}ROA channels (read-only)</span></div>
+				<div class="card-body">
+					<p class="text-muted">
+						These statements bind the ROA tables this block fills. birdy renders its own tables in the native model and
+						never rewrites or removes them here; a filter's <span class="mono">roa_check</span> has to match the table
+						name it names.
+					</p>
+					{{range .ROAChannels}}
+					<div class="field">
+						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
+						<div class="hint">{{.Reason}} ({{.Origin}})</div>
+						<div class="hint">{{.Where}}</div>
+					</div>
+					{{end}}
+				</div>
+			</div>
+			{{end}}
+
+			{{if .Unsupported}}
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-info"}}Read-only: not in birdy's model</span></div>
+				<div class="card-body">
+					{{range .Unsupported}}
+					<div class="field">
+						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
+						<div class="hint">{{.Reason}} ({{.Origin}})</div>
+						<div class="hint">{{.Where}}</div>
+					</div>
+					{{end}}
+				</div>
+			</div>
+			{{end}}
+
+			<div class="form-actions">
+				{{if .CanSave}}
+				<button type="submit" class="btn btn-primary">Stage change</button>
+				<a class="btn" href="/rpki">Cancel</a>
+				{{else}}
+				<a class="btn" href="/rpki">Back to RPKI</a>
+				{{end}}
+			</div>
+			</form>
+		</div>
+	</div>
+</div>
+</body>
+</html>

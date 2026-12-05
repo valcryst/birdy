@@ -449,6 +449,12 @@ func (s *Server) remoteRPKI(r *http.Request, id int64, v *rpkiView) error {
 }
 
 func (s *Server) handleRPKIPage(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveRPKIList(w, r)
+		return
+	}
 	v, err := s.selectedRPKIView(r)
 	if err != nil {
 		s.serverError(w, "read the RPKI page", err)
@@ -486,6 +492,12 @@ func (s *Server) apiRPKI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRPKINew(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveRPKICreate(w, r)
+		return
+	}
 	// Timers that match what most operators run: refresh every 15 minutes,
 	// retry after 90 seconds, expire after two days.
 	srv := store.DefaultRPKIServer()
@@ -493,6 +505,12 @@ func (s *Server) handleRPKINew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRPKIEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveRPKIForm(w, r)
+		return
+	}
 	srv, ok := namedEntity(s, w, r, s.store.GetRPKIServerByName, "RPKI server")
 	if !ok {
 		return
@@ -515,6 +533,16 @@ func rpkiFromForm(r *http.Request) store.RPKIServer {
 }
 
 func (s *Server) handleRPKISave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		if r.PathValue("name") == "" {
+			s.handleAdaptiveRPKICreate(w, r)
+			return
+		}
+		s.handleAdaptiveRPKISave(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -644,6 +672,12 @@ func (s *Server) handleRPKIRestart(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRPKIDelete(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveRPKIDelete(w, r)
+		return
+	}
 	srv, ok := namedEntity(s, w, r, s.store.GetRPKIServerByName, "RPKI server")
 	if !ok {
 		return

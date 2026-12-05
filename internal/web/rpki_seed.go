@@ -199,7 +199,19 @@ func (s *Server) rpkiSeedRowForSession(session rpkiSession, feed poller.RPKIFeed
 	return row
 }
 
+// adaptiveRPKISeedRefusal answers the seed page and its save in adaptive mode. The seed
+// imports what BIRD runs into birdy's model, and these config files never read that
+// model, so a stored row would only look like a change that never reaches BIRD.
+const adaptiveRPKISeedRefusal = "birdy's RTR seed imports sessions into its own database, and these config files " +
+	"never read that database. Add the protocol rpki block to the files by hand; it then shows up on the RPKI page."
+
 func (s *Server) handleRPKISeedPage(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.flashRedirect(w, r, adaptiveRPKIPath, adaptiveRPKISeedRefusal, true)
+		return
+	}
 	rows, msg := s.discoverRPKISeedRows()
 	render(w, s.log, "rpki_seed.html", rpkiSeedView{
 		Active: "rpki", ReadOnly: s.readOnly, Rows: rows, Message: msg,
@@ -212,6 +224,12 @@ func (s *Server) handleRPKISeedPage(w http.ResponseWriter, r *http.Request) {
 // is skipped, not duplicated. This writes only birdy's model, so like the peer
 // seed it works in read-only mode.
 func (s *Server) handleRPKISeedSave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.flashRedirect(w, r, adaptiveRPKIPath, adaptiveRPKISeedRefusal, true)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
