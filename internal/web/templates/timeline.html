@@ -21,25 +21,14 @@
 				</div>
 			</div>
 			<div class="card">
-				<div data-search-target>
-					{{if .RemoteError}}<div class="card-body error-text">Could not read the remote timeline: {{.RemoteError}}</div>{{else}}
-					{{range .Events}}
-					<div class="timeline-item" data-event-id="{{.ID}}">
-						<div class="timeline-time">
-							<div>{{fmttime .Ts}}</div>
-							<div class="rel" data-ts="{{isotime .Ts}}"></div>
-						</div>
-						<div><span class="timeline-new-dot" aria-label="new"></span>{{eventBadge .Kind}} <span class="mono">{{.Protocol}}</span> &middot; {{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</div>
-					</div>
-					{{else}}
-					<div class="empty">No events yet. Session ups and downs, flaps and limit hits will appear here as they happen.</div>
-					{{end}}{{end}}
-				</div>
+				{{if .RemoteError}}<div class="card-body error-text">Could not read the remote timeline: {{.RemoteError}}</div>{{else}}
+				<div class="table-scroll">{{template "event-table" (eventTable "" .Events)}}</div>
+				{{end}}
 				{{template "pager" .Pager}}
 			</div>
 		</div>
 	</div>
 </div>
-{{if not .InstanceRemote}}<script src="/static/timeline.js?v=dev-ui1"></script>{{end}}
+{{if not .InstanceRemote}}<script src="/static/timeline.js?v=dev-ui2"></script>{{end}}
 </body>
 </html>

@@ -4,7 +4,7 @@
 // this page advances the marker so the bell clears.
 (function () {
 	var SEEN_KEY = "birdyAlertsSeen";
-	var items = document.querySelectorAll(".timeline-item[data-event-id]");
+	var items = document.querySelectorAll(".event-table tr[data-event-id]");
 	if (!items.length) return;
 
 	var seen = Number(localStorage.getItem(SEEN_KEY) || 0);

@@ -42,6 +42,11 @@ var funcs = template.FuncMap{
 	"libraryNav": func(v any, tab string) libraryNavView {
 		return libraryNavView{View: v, Tab: tab}
 	},
+	// eventTable renders the activity table the dashboard and the timeline share.
+	// bodyID names the tbody a poll rewrites in place; the timeline passes "".
+	"eventTable": func(bodyID string, events []store.Event) eventTableView {
+		return eventTableView{BodyID: bodyID, Events: events}
+	},
 	"since": func(t time.Time) string {
 		if t.IsZero() {
 			return "-"
@@ -53,6 +58,12 @@ var funcs = template.FuncMap{
 			return "-"
 		}
 		return t.Local().Format("2006-01-02 15:04:05")
+	},
+	"fmteventtime": func(t time.Time) string {
+		if t.IsZero() {
+			return "-"
+		}
+		return t.UTC().Format("2006-01-02 15:04:05")
 	},
 	// isotime feeds data-ts attributes so the client can render
 	// relative times ("2m ago") that stay correct without reloads.
@@ -184,6 +195,13 @@ var funcs = template.FuncMap{
 type libraryNavView struct {
 	View any
 	Tab  string
+}
+
+// eventTableView keeps the table head and column widths out of reach of the
+// dashboard's poll, which replaces only the rows in BodyID.
+type eventTableView struct {
+	BodyID string
+	Events []store.Event
 }
 
 // A page that renders a remote view embeds remoteState and answers IsRemote; the

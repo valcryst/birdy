@@ -156,21 +156,12 @@
 				<a href="/timeline" class="section-link"><span class="arr" aria-hidden="true">&#8599;</span>{{if .InstanceRemote}}Recent remote events{{else}}View all{{end}}</a>
 			</div>
 			<div class="card">
-				<div id="recent-events" data-search-target>
-					{{range .RecentEvents}}
-					<div class="timeline-item">
-						<div class="timeline-time" data-ts="{{isotime .Ts}}" title="{{fmttime .Ts}}">{{fmttime .Ts}}</div>
-						<div>{{eventBadge .Kind}} <span class="mono">{{.Protocol}}</span> &middot; {{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</div>
-					</div>
-					{{else}}
-					<div class="empty">No events yet.</div>
-					{{end}}
-				</div>
+				<div class="table-scroll">{{template "event-table" (eventTable "recent-events" .RecentEvents)}}</div>
 			</div>
 		</div>
 	</div>
 </div>
-<script src="/static/dashboard.js?v=remote1"></script>
+<script src="/static/dashboard.js?v=remote2"></script>
 <script src="/static/spark-hover.js?v=dev-ui7"></script>
 </body>
 </html>

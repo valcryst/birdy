@@ -39,6 +39,17 @@
 		return d.toLocaleString();
 	}
 
+	function pad2(n) {
+		return n < 10 ? "0" + n : String(n);
+	}
+
+	function eventTime(iso) {
+		var d = new Date(iso);
+		if (isNaN(d.getTime())) return "-";
+		return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate()) +
+			" " + pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes()) + ":" + pad2(d.getUTCSeconds());
+	}
+
 	function progressClass(pct) {
 		if (pct >= 90) return "p-danger";
 		if (pct >= 70) return "p-warning";
@@ -226,17 +237,20 @@
 		var el = document.getElementById("recent-events");
 		if (!el) return;
 		if (!events || events.length === 0) {
-			el.innerHTML = '<div class="empty">No events yet.</div>';
+			el.innerHTML = '<tr><td colspan="4" class="text-muted">No events yet.</td></tr>';
 			return;
 		}
 		el.innerHTML = events.map(function (e) {
 			var b = KIND_BADGE[e.kind] || ["", e.kind];
-			var who = e.actor ? ' <span class="text-muted">by ' + esc(e.actor) + "</span>" : "";
+			var who = e.actor ? " by " + e.actor : "";
 			return (
-				'<div class="timeline-item">' +
-				'<div class="timeline-time" data-ts="' + escAttr(e.ts) + '" title="' + escAttr(fmtTime(e.ts)) + '">' + esc(fmtTime(e.ts)) + "</div>" +
-				'<div><span class="badge ' + b[0] + '">' + esc(b[1]) + '</span> <span class="mono">' + esc(e.protocol) + "</span> · " + esc(e.message) + who + "</div>" +
-				"</div>"
+				'<tr class="event-row" data-event-id="' + escAttr(e.id) + '">' +
+				'<td class="event-time mono">' + esc(eventTime(e.ts)) + "</td>" +
+				'<td class="event-kind"><span class="event-new-dot" aria-hidden="true"></span><span class="badge ' + b[0] + '">' + esc(b[1]) + "</span></td>" +
+				'<td class="event-peer mono" title="' + escAttr(e.protocol) + '">' + esc(e.protocol) + "</td>" +
+				'<td class="event-message" title="' + escAttr(e.message + who) + '">' + esc(e.message) +
+					(e.actor ? ' <span class="text-muted">by ' + esc(e.actor) + "</span>" : "") + "</td>" +
+				"</tr>"
 			);
 		}).join("");
 	}

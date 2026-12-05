@@ -72,6 +72,26 @@
 {{end}}
 {{end}}
 
+{{define "event-table"}}
+<table class="event-table">
+	<thead><tr><th class="col-time" title="UTC">Date / Time</th><th class="col-kind">Event</th><th class="col-peer">Peer</th><th>Message</th></tr></thead>
+	<tbody{{if .BodyID}} id="{{.BodyID}}"{{end}} data-search-target>
+		{{range .Events}}{{template "event-row" .}}{{else}}
+		<tr><td colspan="4" class="text-muted">No events yet.</td></tr>
+		{{end}}
+	</tbody>
+</table>
+{{end}}
+
+{{define "event-row"}}
+<tr class="event-row" data-event-id="{{.ID}}">
+	<td class="event-time mono">{{fmteventtime .Ts}}</td>
+	<td class="event-kind"><span class="event-new-dot" aria-hidden="true"></span>{{eventBadge .Kind}}</td>
+	<td class="event-peer mono" title="{{.Protocol}}">{{.Protocol}}</td>
+	<td class="event-message" title="{{.Message}}{{if .Actor}} by {{.Actor}}{{end}}">{{.Message}}{{if .Actor}} <span class="text-muted">by {{.Actor}}</span>{{end}}</td>
+</tr>
+{{end}}
+
 {{define "library-nav"}}
 {{$view := .View}}
 <div class="subnav">
