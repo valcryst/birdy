@@ -19,24 +19,32 @@ RUN CGO_ENABLED=0 go build -trimpath \
       -o /out/birdy ./cmd/birdy
 
 # ── runtime ──────────────────────────────────────────────────────────────
-# Alpine's "bird2" package, not "bird": since Alpine 3.22 "bird" is BIRD 3, and
-# the syntax check has to parse the config the way the BIRD 2.x daemon on the
-# host will.
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+# bird3 from the CZ.NIC Labs repository, pinned to the 3.3.x line: the "bird -p"
+# parser in this image has to accept the config the daemon on the host runs, and
+# birdy's --bird-mode=3 rejects the 3.4 branch.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 # ca-certificates: outbound TLS (PeeringDB, SMTP over TLS).
-# bird2: the "bird -p" parser birdy uses to syntax-check a candidate config.
+# bird3: the "bird -p" parser birdy uses to syntax-check a candidate config.
 #       This is NOT the running daemon — that stays on the host and is reached
 #       over the mounted control socket.
-# apk upgrade: take fixes published since the pinned base image was built.
 #
 # The birdy account keeps uid 101 / gid 102, the ids every image up to 0.7.0
 # used, so an existing birdy-data volume stays owned by it across the upgrade.
 # The state directory holds BGP session passwords in the clear, so it is
 # birdy's alone (0750).
-RUN apk upgrade --no-cache \
- && apk add --no-cache ca-certificates bird2 \
- && addgroup -S -g 102 birdy \
- && adduser -S -u 101 -G birdy -H -h /var/lib/birdy birdy \
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates wget \
+ && wget -O /usr/share/keyrings/cznic-labs-pkg.gpg https://pkg.labs.nic.cz/gpg \
+ && echo "deb [signed-by=/usr/share/keyrings/cznic-labs-pkg.gpg] https://pkg.labs.nic.cz/bird3 bookworm main" \
+      > /etc/apt/sources.list.d/cznic-labs-bird3.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends "bird3=3.3.4-cznic.1~bookworm" \
+ && apt-get purge -y wget \
+ && apt-get autoremove -y \
+ && rm -rf /var/lib/apt/lists/* \
+ && addgroup --system --gid 102 birdy \
+ && adduser --system --uid 101 --gid 102 --home /var/lib/birdy --no-create-home \
+      --shell /usr/sbin/nologin birdy \
  && install -d -o birdy -g birdy -m 0750 /var/lib/birdy
 
 COPY --from=build /out/birdy /usr/local/bin/birdy

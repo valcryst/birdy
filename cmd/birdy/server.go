@@ -31,7 +31,7 @@ func cmdServer(args []string) error {
 	listen := fs.String("listen", "", "override listen address (defaults to the value set by \"birdy init\")")
 	tlsCert := fs.String("tls-cert", "", "PEM certificate file for native HTTPS (requires --tls-key)")
 	tlsKey := fs.String("tls-key", "", "PEM private key file for native HTTPS (requires --tls-cert)")
-	modeFlag := fs.String("bird-mode", "2", "BIRD control socket dialect: 2 (default) or 3 (BIRD 3.3.x)")
+	modeFlag := fs.String("bird-mode", "3", "BIRD control socket dialect: 3 (default, BIRD 3.3.x) or 2 (BIRD 2.x)")
 	readOnly := fs.Bool("read-only", false, "run as a pure viewer: never write bird.conf, never issue write commands to BIRD")
 	birdConf := fs.String("bird-conf", defaultConfigDir+"/bird.conf", "path to the running BIRD config birdy reads and (unless --read-only) writes")
 	birdBackupDir := fs.String("bird-backup-dir", defaultBirdBackupDir, "where a copy of bird.conf is kept before each apply overwrites it")

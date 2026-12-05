@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [ng]
   pull_request:
 
 # Actions are pinned to a commit, not a tag: a tag can be moved to different
@@ -67,8 +67,19 @@ jobs:
           go-version: "1.26"
           check-latest: true
 
-      - name: Install BIRD
-        run: sudo apt-get update && sudo apt-get install -y bird2
+      - name: Install BIRD 3.3.x
+        run: |
+          # The distributions ship BIRD 2; the 3.3 line comes from the CZ.NIC
+          # Labs repository. Pinned, because birdy's --bird-mode=3 rejects the
+          # 3.4 branch the repository also carries.
+          codename=$(. /etc/os-release && echo "$VERSION_CODENAME")
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates wget
+          sudo wget -O /usr/share/keyrings/cznic-labs-pkg.gpg https://pkg.labs.nic.cz/gpg
+          echo "deb [signed-by=/usr/share/keyrings/cznic-labs-pkg.gpg] https://pkg.labs.nic.cz/bird3 $codename main" \
+            | sudo tee /etc/apt/sources.list.d/cznic-labs-bird3.list
+          sudo apt-get update
+          sudo apt-get install -y "bird3=3.3.4-cznic.1~$codename"
 
       - name: integration tests
         run: |

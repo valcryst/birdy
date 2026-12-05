@@ -51,9 +51,8 @@ over a local Unix control socket. It is not a controller for a fleet.
 - **BIRD 3.3.x**, running, with its control socket reachable. Tested against
   BIRD 3.3.4. Both the running daemon and the local syntax checker must be stable
   3.3.x releases; `birdy doctor --bird-mode=3` checks them separately.
-- Pass `--bird-mode=3` to `birdy server` and `birdy doctor`. Without it they
-  assume the BIRD 2 socket dialect, and local writes are refused. BIRD 2.x still
-  answers, but this fork does not test or maintain that path.
+- `--bird-mode` defaults to `3`, the BIRD 3.3.x socket dialect. Pass `2` only for
+  BIRD 2.x, which this fork does not test or maintain.
 - The **`bird` binary** on `PATH` (or point `--bird-binary` at it). birdy-ng shells
   out to `bird -p` to syntax-check a candidate config before it is ever applied.
   This is the same binary as the daemon: installing BIRD gives you both.
@@ -92,12 +91,13 @@ wget -O /usr/share/keyrings/cznic-labs-pkg.gpg https://pkg.labs.nic.cz/gpg
 echo "deb [signed-by=/usr/share/keyrings/cznic-labs-pkg.gpg] https://pkg.labs.nic.cz/bird3 bookworm main" \
   | sudo tee /etc/apt/sources.list.d/cznic-labs-bird3.list
 sudo apt update
-sudo apt install bird3
+sudo apt install "bird3=3.3.4-cznic.1~bookworm"
 ```
 
-Replace `bookworm` with your distribution's suite. The daemon runs as user `bird`,
-group `bird`, and its control socket is usually `/run/bird/bird.ctl`. Confirm it
-is up:
+Pin the version: the repository also carries the 3.4 branch, and
+`--bird-mode=3` rejects it. Replace `bookworm` with your distribution's suite.
+The daemon runs as user `bird`, group `bird`, and its control socket is usually
+`/run/bird/bird.ctl`. Confirm it is up:
 
 ```sh
 sudo birdc show status          # birdc is BIRD's own client
@@ -292,7 +292,7 @@ read. Run `doctor` as the user birdy will run as to make this check meaningful.
 | `--socket` | `/run/bird/bird.ctl` | BIRD control socket to test. |
 | `--config-dir` | `/etc/bird` | BIRD config directory to check for reachability. |
 | `--bird-conf` | `/etc/bird/bird.conf` | The `bird.conf` birdy-ng reads and (unless read-only) writes. |
-| `--bird-mode` | `2` | Local BIRD socket dialect. `3` checks for stable BIRD 3.3.x. |
+| `--bird-mode` | `3` | Local BIRD socket dialect. `3` (default) requires stable BIRD 3.3.x; `2` is the untested BIRD 2.x dialect. |
 | `--bird-binary` | `bird` | `bird` binary name or path, for `bird -p`. |
 | `--systemd-unit` | `bird` | systemd unit BIRD runs under. |
 | `--db` | `/var/lib/birdy/birdy.db` | birdy-ng's database. |
@@ -311,7 +311,7 @@ Runs the web UI and the background poller.
 | `--read-only` | `false` | **Run as a pure viewer**: never issue a write command to BIRD and never write `bird.conf`. Note it does not stop birdy-ng writing its **own** database: logins, events and history are written in any mode. |
 | `--bird-conf` | `/etc/bird/bird.conf` | The running BIRD config birdy-ng reads and (unless read-only) writes. **Must be the same path BIRD was started with** (`bird -c`) for apply to work. |
 | `--bird-backup-dir` | `/var/lib/birdy/bird-backups` | Where a copy of `bird.conf` is saved before each apply overwrites it. |
-| `--bird-mode` | `2` | Local BIRD socket dialect. `3` opts into BIRD 3.3.x and does not change federation. |
+| `--bird-mode` | `3` | Local BIRD socket dialect. `3` (default) is BIRD 3.3.x; `2` is the untested BIRD 2.x dialect. Neither changes federation. |
 | `--bird-binary` | `bird` | `bird` executable used for `bird -p` config checks. |
 | `--apply-timeout` | `60` | Seconds an applied config has to be confirmed before BIRD auto-reverts it. |
 | `--poll-interval` | `5s` | How often to poll BIRD for session state. |
@@ -833,7 +833,7 @@ button.
   password, so store and transfer backups over trusted channels only.
 - **Updates**: under System → Updates, choose **Stable releases** to compare the
   installed version with GitHub's latest release, or **Development branch** to
-  compare the embedded build commit with upstream `main`. Results are cached for
+  compare the embedded build commit with upstream `ng`. Results are cached for
   15 minutes. The setting controls notifications only: birdy-ng does not replace its
   own executable or run code fetched by the web process. Development builds must
   embed their source revision with the documented build `-ldflags` for an exact

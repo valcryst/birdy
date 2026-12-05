@@ -9,7 +9,7 @@ import (
 
 func cmdDoctor(args []string) error {
 	fs := flag.NewFlagSet("doctor", flag.ExitOnError)
-	modeFlag := fs.String("bird-mode", "2", "BIRD control socket dialect: 2 (default) or 3 (BIRD 3.3.x)")
+	modeFlag := fs.String("bird-mode", "3", "BIRD control socket dialect: 3 (default, BIRD 3.3.x) or 2 (BIRD 2.x)")
 	socketPath := fs.String("socket", defaultSocketPath, "BIRD control socket path")
 	configDir := fs.String("config-dir", defaultConfigDir, "BIRD config directory")
 	birdConf := fs.String("bird-conf", defaultConfigDir+"/bird.conf", "the bird.conf birdy reads and (unless read-only) writes")

@@ -51,7 +51,7 @@ scripts:
 overrides:
   deb:
     recommends:
-      - bird2
+      - bird3
   rpm:
     recommends:
       - bird
