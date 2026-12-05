@@ -11,8 +11,6 @@ eBGP/iBGP sessions, import/export policy, RPKI, RTBH, BFD, modelled in a databas
 rendered to `bird.conf`, and applied with an armed auto-revert. Plus live visibility
 into what every session is actually doing.
 
-_One router is managed locally. Multiple birdy-ng routers can be observed safely._
-
 [![License: 0BSD](https://img.shields.io/badge/license-0BSD-blue.svg)](LICENSE)
 
 <br>
