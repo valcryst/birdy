@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/notify"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/notify"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 type alertFormView struct {

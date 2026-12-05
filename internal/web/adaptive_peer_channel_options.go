@@ -1,7 +1,7 @@
 package web
 
 import (
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // importLimitDefaultAction is shown beside every plain import limit: the config

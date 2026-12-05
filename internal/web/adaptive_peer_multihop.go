@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 const multihopRangeProblem = "A multihop value must be a whole number between 1 and 255."

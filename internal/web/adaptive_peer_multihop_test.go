@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 const adaptivePeerConfBareMultihop = `protocol bgp AS702_SR3_V4 {

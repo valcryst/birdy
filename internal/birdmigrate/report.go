@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 // Rule names one syntax rewrite a migration can apply, so a caller groups changes

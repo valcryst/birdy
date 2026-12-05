@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 func (s *Server) handleAdaptiveRPKIDelete(w http.ResponseWriter, r *http.Request) {

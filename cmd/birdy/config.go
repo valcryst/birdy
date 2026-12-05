@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 // configUsage lists the subcommands, which the flag sets beside them cannot.

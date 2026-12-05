@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/floreabogdan/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy/internal/birdcfg"
 
 // staticProjection collects one static protocol while its body is read.
 type staticProjection struct {

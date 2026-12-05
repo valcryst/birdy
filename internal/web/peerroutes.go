@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/birdc"
 )
 
 // PeerRoutesView backs the paginated Imports/Exports/Rejected tabs on the

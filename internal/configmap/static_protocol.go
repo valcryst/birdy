@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/floreabogdan/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy/internal/birdcfg"
 
 // StaticProtocol is one protocol static block as the static route projection
 // reads its channel. A block without a route is listed too: a draft stages new

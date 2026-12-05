@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // loadStructuredPolicyPresets fills the preset picker and, with apply, prefills

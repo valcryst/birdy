@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // authorship is birdy's relationship to the bird.conf on disk. Apply is allowed

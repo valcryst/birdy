@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/federation"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/federation"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 const (

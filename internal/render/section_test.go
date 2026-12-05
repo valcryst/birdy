@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // The whole point of the split: concatenating every section must reproduce

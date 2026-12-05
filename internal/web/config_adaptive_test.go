@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/configdraft"
-	"github.com/floreabogdan/birdy/internal/configmap"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/configdraft"
+	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // adaptiveBirdConf is a hand-written config the way an operator keeps one: an entry

@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	birdconf "github.com/floreabogdan/birdy/internal/render"
-	"github.com/floreabogdan/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy/internal/render"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 func TestChangeStatusTracksAppliedModel(t *testing.T) {

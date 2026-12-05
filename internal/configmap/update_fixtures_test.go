@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // with derives the expected file from the original, so a case spells out exactly the

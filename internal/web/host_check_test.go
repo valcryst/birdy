@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // hostRequest builds a request addressed to host, from remoteAddr, optionally

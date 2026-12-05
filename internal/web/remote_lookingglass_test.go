@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // The channel gives the test a happens-before edge to the handler goroutine, so the race detector stays quiet.

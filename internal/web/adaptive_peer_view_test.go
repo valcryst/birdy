@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 var draftViewField = regexp.MustCompile(`name="draftView" value="(\d+\.[0-9a-f]{16})"`)

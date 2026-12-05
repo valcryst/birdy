@@ -13,7 +13,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 // Result is what a run produces: the candidate set a write would use and the report.

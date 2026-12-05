@@ -3,7 +3,7 @@ package birdmigrate_test
 import (
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdmigrate"
+	"github.com/valcryst/birdy/internal/birdmigrate"
 )
 
 func TestMigrateRewrites(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 func remotePeerCentral(t *testing.T, readOnly bool, targets ...http.Handler) (*testEnv, []int64) {

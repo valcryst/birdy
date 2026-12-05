@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 type adaptiveChannelFilterField struct {

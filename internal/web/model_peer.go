@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
-	"github.com/floreabogdan/birdy/internal/federation"
+	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/federation"
 )
 
 const (

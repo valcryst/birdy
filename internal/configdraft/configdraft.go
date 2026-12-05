@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // Draft is one instance's stored config draft: its changes, the revision the

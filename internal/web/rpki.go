@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/birdversion"
-	"github.com/floreabogdan/birdy/internal/poller"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/birdversion"
+	"github.com/valcryst/birdy/internal/poller"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // rpkiInvalidLimit is the page size of the live-invalids list. It used to be a hard

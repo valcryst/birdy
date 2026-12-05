@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configdraft"
-	"github.com/floreabogdan/birdy/internal/configmap"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/configdraft"
+	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // configDraftEditor is what an adaptive save needs of a draft store: the row it

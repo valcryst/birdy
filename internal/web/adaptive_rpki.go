@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 const adaptiveRPKIPath = "/rpki"

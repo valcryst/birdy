@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/updatecheck"
+	"github.com/valcryst/birdy/internal/updatecheck"
 )
 
 type fakeUpdateChecker struct {
@@ -27,7 +27,7 @@ func TestUpdatesPageShowsAvailableDevelopmentCommit(t *testing.T) {
 	checker := &fakeUpdateChecker{result: updatecheck.Result{
 		Channel:      updatecheck.ChannelDevelopment,
 		LatestCommit: "abcdef1234567890",
-		URL:          "https://github.com/floreabogdan/birdy/commit/abcdef1234567890",
+		URL:          "https://github.com/valcryst/birdy/commit/abcdef1234567890",
 		Available:    true,
 		CheckedAt:    time.Date(2026, 7, 18, 9, 0, 0, 0, time.UTC),
 	}}
@@ -54,7 +54,7 @@ func TestUpdatesPageShowsAvailableDevelopmentCommit(t *testing.T) {
 func TestUpdatesPageClearlyShowsCurrentBuild(t *testing.T) {
 	checker := &fakeUpdateChecker{result: updatecheck.Result{
 		Channel: updatecheck.ChannelStable, LatestVersion: "0.4.0",
-		URL: "https://github.com/floreabogdan/birdy/releases/tag/v0.4.0", CheckedAt: time.Now(),
+		URL: "https://github.com/valcryst/birdy/releases/tag/v0.4.0", CheckedAt: time.Now(),
 	}}
 	env := newTestEnv(t, false, func(c *Config) { c.UpdateChecker = checker })
 	body := env.do(t, http.MethodGet, "/updates", nil).Body.String()

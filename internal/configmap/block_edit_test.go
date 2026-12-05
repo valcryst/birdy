@@ -3,7 +3,7 @@ package configmap_test
 import (
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // A delete removes the statement's own bytes. Whatever else stands on its line, a

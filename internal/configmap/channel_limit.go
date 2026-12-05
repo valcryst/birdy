@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/floreabogdan/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy/internal/birdcfg"
 
 // ImportLimitProblem says why a draft may not change the import limit of the
 // session's channel of a family, or returns "" when it may. A limit that names an

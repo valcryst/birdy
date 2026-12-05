@@ -3,7 +3,7 @@ package web
 import (
 	"net/http"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // adaptiveSwitchSpec ties one switch birdy writes to the form input, the model

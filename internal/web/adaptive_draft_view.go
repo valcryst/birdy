@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strconv"
 
-	"github.com/floreabogdan/birdy/internal/configdraft"
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configdraft"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // adaptiveDraftViewShape is the form a posted draft view token must have before it

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 func (u *draftBuilder) createPeer(draft PeerDraft) {

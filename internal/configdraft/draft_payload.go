@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // draftChangesFormat marks the payload a stored draft carries. A row written by

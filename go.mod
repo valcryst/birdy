@@ -1,4 +1,4 @@
-module github.com/floreabogdan/birdy
+module github.com/valcryst/birdy
 
 go 1.26.0
 

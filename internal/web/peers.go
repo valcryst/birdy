@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	// Aliased: this package already has a render() helper for templates.
-	birdconf "github.com/floreabogdan/birdy/internal/render"
-	"github.com/floreabogdan/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy/internal/render"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 type peersView struct {

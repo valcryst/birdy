@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/poller"
+	"github.com/valcryst/birdy/internal/poller"
 )
 
 // handleMetrics exposes birdy's poll state in Prometheus text format. It is

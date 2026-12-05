@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/federation"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/federation"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // remoteWriteTimeout bounds one write from this panel. It must outlast the

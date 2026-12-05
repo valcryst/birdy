@@ -3,7 +3,7 @@ package configmap_test
 import (
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 func TestProjectChannelPolicy_JudgesEachDirectionOnTokens(t *testing.T) {

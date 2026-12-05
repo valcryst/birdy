@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/floreabogdan/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy/internal/birdcfg"
 
 // TableDeclaration is one top-level table declaration: the network type and the
 // name it declares. BIRD keeps every table in one symbol namespace, so two

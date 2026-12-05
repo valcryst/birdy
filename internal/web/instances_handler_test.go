@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 func TestInstanceAPIRequiresBearerOrSession(t *testing.T) {

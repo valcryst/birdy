@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 const adaptivePeerConfFilterAfterPeer = `template bgp verizon {

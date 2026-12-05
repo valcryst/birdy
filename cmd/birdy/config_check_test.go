@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	birdconf "github.com/floreabogdan/birdy/internal/render"
+	birdconf "github.com/valcryst/birdy/internal/render"
 )
 
 func TestCheckVerdictSeparatesWarningsFromErrors(t *testing.T) {

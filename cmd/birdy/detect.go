@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"os/exec"
 
-	"github.com/floreabogdan/birdy/internal/netdiag"
+	"github.com/valcryst/birdy/internal/netdiag"
 )
 
 // Optional capabilities are ON by default and detected from the environment at

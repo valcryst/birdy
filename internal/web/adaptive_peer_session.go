@@ -3,8 +3,8 @@ package web
 import (
 	"net/http"
 
-	"github.com/floreabogdan/birdy/internal/birdversion"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdversion"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 func (s *Server) handleAdaptivePeerEnable(w http.ResponseWriter, r *http.Request) {

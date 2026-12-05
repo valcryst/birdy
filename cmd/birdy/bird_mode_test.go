@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/birdc"
 )
 
 func TestParseBirdMode(t *testing.T) {

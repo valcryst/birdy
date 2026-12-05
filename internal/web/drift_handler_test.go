@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // driftEnv is a writable server with a settings row (so an applied hash can be

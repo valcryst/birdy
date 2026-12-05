@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 func TestApplyEditsPreservesTheBytesOutsideTheSpans(t *testing.T) {

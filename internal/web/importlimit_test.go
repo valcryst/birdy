@@ -3,8 +3,8 @@ package web
 import (
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/poller"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/poller"
 )
 
 // Once an import limit triggers, BIRD prints "Import limit:   1000 [HIT]". The

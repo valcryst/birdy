@@ -1,8 +1,8 @@
 package web
 
 import (
-	"github.com/floreabogdan/birdy/internal/birdcfg"
-	birdconf "github.com/floreabogdan/birdy/internal/render"
+	"github.com/valcryst/birdy/internal/birdcfg"
+	birdconf "github.com/valcryst/birdy/internal/render"
 )
 
 type adaptivePolicyFunction struct {

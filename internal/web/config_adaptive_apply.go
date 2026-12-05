@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
-	"github.com/floreabogdan/birdy/internal/configdraft"
-	"github.com/floreabogdan/birdy/internal/configfs"
-	"github.com/floreabogdan/birdy/internal/configmap"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/configdraft"
+	"github.com/valcryst/birdy/internal/configfs"
+	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // adaptivePendingFormat marks the pending payload an adaptive apply writes. A row

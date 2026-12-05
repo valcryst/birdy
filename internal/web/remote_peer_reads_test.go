@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // tokenGet sends a machine read (no Fetch Metadata) with the given bearer.

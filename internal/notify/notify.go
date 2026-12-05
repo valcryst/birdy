@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // throttled are the storm-prone kinds a cooldown applies to: session events,

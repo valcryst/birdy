@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // adaptiveSessionEnv adopts conf as the peer file and has the last poll read the

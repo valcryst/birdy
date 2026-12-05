@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/floreabogdan/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy/internal/birdcfg"
 
 // applyPolicies writes or removes the named filters a draft changes. The body is
 // code the operator entered, so it is written verbatim and only after the parser

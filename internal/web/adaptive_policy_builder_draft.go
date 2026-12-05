@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/configmap"
-	birdconf "github.com/floreabogdan/birdy/internal/render"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/configmap"
+	birdconf "github.com/valcryst/birdy/internal/render"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // The renderer's limits, checked first so a refusal lands under its control instead

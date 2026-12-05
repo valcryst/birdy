@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // A hand edit outside birdy leaves the files edited, not foreign: the object pages

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // withUnmodelledFeed puts an RPKI protocol "rpki1" into BIRD that no model

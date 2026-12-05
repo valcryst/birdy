@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 // planChannelSplits copies a kernel or static protocol once per address family,

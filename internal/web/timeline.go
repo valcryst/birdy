@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 const timelinePageSize = 50

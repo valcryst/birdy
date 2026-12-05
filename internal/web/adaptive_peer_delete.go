@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 // handleAdaptivePeerDelete stages one block's removal as the pending draft: it writes

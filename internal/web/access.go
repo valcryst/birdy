@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // loginLimiter guards every password check — the login form and the profile's

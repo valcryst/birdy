@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 	"golang.org/x/crypto/bcrypt"
 )
 

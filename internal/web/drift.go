@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // Drift detection watches for the BIRD config on disk diverging from what birdy

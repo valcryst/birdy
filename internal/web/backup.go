@@ -9,9 +9,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/buildinfo"
-	birdconf "github.com/floreabogdan/birdy/internal/render"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/buildinfo"
+	birdconf "github.com/valcryst/birdy/internal/render"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // handleBackupDownload streams a single zip holding everything needed to rebuild

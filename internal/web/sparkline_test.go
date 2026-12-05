@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // series builds a Series with one point per value, a minute apart.

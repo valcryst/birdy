@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	birdconf "github.com/floreabogdan/birdy/internal/render"
-	"github.com/floreabogdan/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy/internal/render"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // The whole point of birdy is that the config it renders actually loads in BIRD.

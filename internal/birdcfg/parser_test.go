@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 func TestParseFileBuildsStatementsAndBlocks(t *testing.T) {

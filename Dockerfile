@@ -15,7 +15,7 @@ ARG VERSION=0.1.0-dev
 # CGO stays off — modernc.org/sqlite is pure Go, so the binary is static and
 # needs nothing from the final image to run.
 RUN CGO_ENABLED=0 go build -trimpath \
-      -ldflags="-s -w -X github.com/floreabogdan/birdy/internal/buildinfo.Version=${VERSION}" \
+      -ldflags="-s -w -X github.com/valcryst/birdy/internal/buildinfo.Version=${VERSION}" \
       -o /out/birdy ./cmd/birdy
 
 # ── runtime ──────────────────────────────────────────────────────────────

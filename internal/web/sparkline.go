@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // Route-count history is drawn as an inline SVG sparkline — no charting library,

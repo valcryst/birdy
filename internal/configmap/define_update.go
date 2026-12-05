@@ -3,7 +3,7 @@ package configmap
 import (
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 // setKind says which set a define holds, which decides how an entry is read and

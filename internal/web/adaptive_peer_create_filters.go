@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 var adaptiveNewPeerFamilies = []string{"ipv4", "ipv6"}

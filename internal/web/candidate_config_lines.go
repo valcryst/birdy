@@ -3,7 +3,7 @@ package web
 import (
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 // candidateLine is one line of the masked candidate, numbered the way bird -p

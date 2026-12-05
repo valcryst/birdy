@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 type declarationKind uint8

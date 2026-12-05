@@ -4,7 +4,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdcfg"
 )
 
 // channelEdit is one channel a draft changes: the peer's own block for that family

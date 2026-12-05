@@ -11,7 +11,7 @@ VERSION="${VERSION#v}" # nfpm wants a bare semver; the binary keeps the v below
 NFPM="${NFPM:-nfpm}"
 
 mkdir -p dist
-LDFLAGS="-s -w -X github.com/floreabogdan/birdy/internal/buildinfo.Version=v${VERSION}"
+LDFLAGS="-s -w -X github.com/valcryst/birdy/internal/buildinfo.Version=v${VERSION}"
 
 # The packaged unit points at /usr/bin (Debian policy for packaged binaries),
 # unlike the manual-install unit which uses /usr/local/bin.

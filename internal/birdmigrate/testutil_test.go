@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/birdcfg"
-	"github.com/floreabogdan/birdy/internal/birdmigrate"
+	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy/internal/birdmigrate"
 )
 
 func parseConfigTree(t *testing.T, files map[string]string) (string, *birdcfg.ParsedConfig) {

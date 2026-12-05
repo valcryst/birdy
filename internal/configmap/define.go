@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/floreabogdan/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy/internal/birdcfg"
 
 // projectDefine classifies a define by the shape of its value. The model has
 // three objects a define can carry, a prefix set, an AS set and a single

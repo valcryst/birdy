@@ -3,8 +3,8 @@ package web
 import (
 	"net/http"
 
-	"github.com/floreabogdan/birdy/internal/buildinfo"
-	birdconf "github.com/floreabogdan/birdy/internal/render"
+	"github.com/valcryst/birdy/internal/buildinfo"
+	birdconf "github.com/valcryst/birdy/internal/render"
 )
 
 type remoteCapabilities struct {

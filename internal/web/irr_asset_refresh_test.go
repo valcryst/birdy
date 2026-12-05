@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 func autoRefreshASSet(t *testing.T, env *testEnv) store.ASSet {

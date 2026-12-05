@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 const newPeerFilterBlock = "protocol bgp AS64500_LAB from verizon {\n  neighbor 10.77.9.2 as 64500;\n"

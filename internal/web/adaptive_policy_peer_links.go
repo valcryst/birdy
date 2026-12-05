@@ -3,7 +3,7 @@ package web
 import (
 	"slices"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/configmap"
 )
 
 type adaptivePolicyPeerUse struct {

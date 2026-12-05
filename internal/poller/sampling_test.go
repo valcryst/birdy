@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/birdc"
 )
 
 func upSessionWithCounts() *fakeClient {

@@ -4,7 +4,7 @@ import (
 	"flag"
 	"fmt"
 
-	"github.com/floreabogdan/birdy/internal/doctor"
+	"github.com/valcryst/birdy/internal/doctor"
 )
 
 func cmdDoctor(args []string) error {

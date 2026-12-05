@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/peeringdb"
+	"github.com/valcryst/birdy/internal/peeringdb"
 )
 
 // handlePeeringDBLookup looks an ASN up in PeeringDB and returns the fields the

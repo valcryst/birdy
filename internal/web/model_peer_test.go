@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/configmap"
-	"github.com/floreabogdan/birdy/internal/federation"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy/internal/federation"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 const modelPeerToken = "model-peer-secret"

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/birdc"
 )
 
 // lgRoute is a route decorated with its decoded communities for display.

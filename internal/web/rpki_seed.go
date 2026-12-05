@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/floreabogdan/birdy/internal/birdc"
-	"github.com/floreabogdan/birdy/internal/poller"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy/internal/poller"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // Seeding RTR servers follows the peer seed: a router birdy did not build

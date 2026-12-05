@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/federation"
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/federation"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 func TestModelAPIsCarryNoSecrets(t *testing.T) {

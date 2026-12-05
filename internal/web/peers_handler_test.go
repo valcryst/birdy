@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 func (e *testEnv) do(t *testing.T, method, path string, form url.Values) *httptest.ResponseRecorder {

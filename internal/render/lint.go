@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/floreabogdan/birdy/internal/store"
+	"github.com/valcryst/birdy/internal/store"
 )
 
 // Severity of a lint finding. A Danger will not stop birdy rendering a config —
