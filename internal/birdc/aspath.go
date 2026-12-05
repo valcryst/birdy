@@ -70,6 +70,26 @@ func (p ASPath) String() string {
 	return strings.Join(parts, " ")
 }
 
+// SelectionLength is the length BIRD's best-path comparison uses
+// (as_path_getlen in lib/a-path.c): every AS of a sequence counts, a whole AS_SET
+// counts once whatever its size, and confederation segments count nothing. It
+// reports false for a truncated path, whose length the printed text cannot give.
+func (p ASPath) SelectionLength() (int, bool) {
+	if p.Truncated {
+		return 0, false
+	}
+	length := 0
+	for _, segment := range p.Segments {
+		switch segment.Kind {
+		case ASPathSequence:
+			length += len(segment.ASNs)
+		case ASPathSet:
+			length++
+		}
+	}
+	return length, true
+}
+
 // ParseASPathLine reads the AS_PATH out of one line of a route's attribute block
 // and reports whether the line carries one. Both spellings BIRD prints are
 // accepted, BIRD 3's "bgp_path:" and BIRD 2's "BGP.as_path:", because a federated

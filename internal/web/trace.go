@@ -54,6 +54,10 @@ type traceRoute struct {
 	PathText string
 	// PathTruncated reports that BIRD cut the path short for its print buffer.
 	PathTruncated bool
+	// PathLen is only meaningful when PathLenKnown: birdy counts it from the
+	// printed path with BIRD's selection rule, BIRD does not print it.
+	PathLen      int
+	PathLenKnown bool
 	// Drawn reports whether the path became topology positions, so the page
 	// knows which rows have a path to highlight in the graph.
 	Drawn bool
@@ -98,6 +102,9 @@ type traceGraphRoute struct {
 	Path  string   `json:"path"`
 	Nodes []string `json:"nodes"`
 	Edges []string `json:"edges"`
+	// LocalPref stays empty when BIRD printed none, so a printed "0" survives.
+	LocalPref string `json:"localPref,omitempty"`
+	PathLen   *int   `json:"pathLen,omitempty"`
 }
 
 // traceASNRefusal answers an ASN typed into the trace form. The tab does not run
@@ -191,7 +198,11 @@ func (b *traceBuilder) add(table string, r lgRoute) traceRoute {
 		return route
 	}
 	route.PathText, route.PathTruncated = path.String(), path.Truncated
-	drawn := traceGraphRoute{ID: route.ID, Best: route.Best, Peer: r.Protocol, Table: table, Path: route.PathText}
+	drawn := traceGraphRoute{ID: route.ID, Best: route.Best, Peer: r.Protocol, Table: table, Path: route.PathText, LocalPref: r.LocalPref}
+	if length, known := path.SelectionLength(); known {
+		route.PathLen, route.PathLenKnown = length, true
+		drawn.PathLen = &length
+	}
 	previous, previousGrouped := "", false
 	for _, position := range tracePathPositions(path.Segments) {
 		index := b.node(position)

@@ -292,6 +292,11 @@
 		var html = '<div class="trace-inspect-head mono">' + esc(route.peer) + "</div>";
 		html += '<div class="hint">' + esc(route.table) + " · " + (route.best ? "selected by BIRD" : "alternative route") + "</div>";
 		html += '<div class="trace-inspect-path mono">' + esc(route.path) + "</div>";
+		if (route.localPref) html += kv("Local preference", route.localPref);
+		if (route.pathLen != null) {
+			html += kv("AS_PATH length", route.pathLen);
+			html += '<div class="hint">Counted by birdy from the printed path the way BIRD compares lengths: an AS_SET counts once, confederation segments not at all.</div>';
+		}
 		inspectBody.innerHTML = html;
 	}
 

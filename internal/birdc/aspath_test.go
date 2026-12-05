@@ -62,3 +62,28 @@ func TestParseASPathLine(t *testing.T) {
 		})
 	}
 }
+
+func TestASPathSelectionLength(t *testing.T) {
+	tests := []struct {
+		name      string
+		line      string
+		wantLen   int
+		wantKnown bool
+	}{
+		{name: "prepends count", line: "bgp_path: 64496 64500 64500 64500", wantLen: 4, wantKnown: true},
+		{name: "a set counts once, confederation segments not at all", line: "bgp_path: (65001 65002) 64496 {64500 64501 64502} ({64503}) 64504", wantLen: 3, wantKnown: true},
+		{name: "a truncated path has no length", line: "bgp_path: 64496 64500 64..."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path, ok := ParseASPathLine(tt.line)
+			if !ok {
+				t.Fatalf("ParseASPathLine(%q) rejected the line", tt.line)
+			}
+			got, known := path.SelectionLength()
+			if got != tt.wantLen || known != tt.wantKnown {
+				t.Errorf("SelectionLength() = %d, %v, want %d, %v", got, known, tt.wantLen, tt.wantKnown)
+			}
+		})
+	}
+}

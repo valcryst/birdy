@@ -105,6 +105,47 @@ func TestTraceDrawsOnlyTheAdjacenciesThePathStates(t *testing.T) {
 	}
 }
 
+// TestTraceShowsObservedLocalPrefAndDerivedLength keeps a printed local_pref of
+// 0 apart from a missing one, and keeps the length off a path BIRD truncated.
+func TestTraceShowsObservedLocalPrefAndDerivedLength(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.fc.routes["for:203.0.113.0/24"] = []birdc.RouteTable{{
+		Name: "master4",
+		Routes: []birdc.RouteEntry{
+			{
+				Network: "203.0.113.0/24", Protocol: "edge_v4", Primary: true, Preference: 100,
+				LocalPref: "0", Attrs: []string{"bgp_path: 64500 {64501 64502} (65001) 64496"},
+			},
+			{
+				Network: "203.0.113.0/24", Protocol: "edge_v6", Preference: 100,
+				Attrs: []string{"bgp_path: 64500 64503 64..."},
+			},
+		},
+	}}
+
+	rec := env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET the trace tab: %d", rec.Code)
+	}
+	page := rec.Body.String()
+	if got := strings.Count(page, `<span>LP <span class="mono">0</span></span>`); got != 1 {
+		t.Errorf("LP 0 shown %d times, want 1 (the second route printed none)", got)
+	}
+	if got := strings.Count(page, `<span class="mono">3</span></span>`); got != 1 {
+		t.Errorf("length 3 shown %d times, want 1 (the truncated route has none)", got)
+	}
+	if strings.Count(page, ">len <") != 1 {
+		t.Errorf("the truncated route shows a length")
+	}
+	graph := traceData(t, page)
+	if len(graph.Routes) != 1 {
+		t.Fatalf("graph routes = %+v, want the one path that was drawn", graph.Routes)
+	}
+	if got := graph.Routes[0]; got.LocalPref != "0" || got.PathLen == nil || *got.PathLen != 3 {
+		t.Errorf("graph route = %+v, want local pref 0 and length 3", got)
+	}
+}
+
 // TestTraceRefusesAnASNWithoutQuerying keeps the tab's bound: an ASN has no
 // index in BIRD, so answering it would mean walking a whole table.
 func TestTraceRefusesAnASNWithoutQuerying(t *testing.T) {

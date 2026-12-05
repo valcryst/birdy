@@ -199,6 +199,7 @@
 											{{if .From}}<span class="mono">from {{.From}}</span>{{end}}
 											<span>pref <span class="mono">{{.Preference}}</span></span>
 											{{if .LocalPref}}<span>LP <span class="mono">{{.LocalPref}}</span></span>{{end}}
+											{{if .PathLenKnown}}<span title="Counted from the printed path as BIRD compares lengths: an AS_SET counts once, confederation segments not at all">len <span class="mono">{{.PathLen}}</span></span>{{end}}
 											{{if .MED}}<span>MED <span class="mono">{{.MED}}</span></span>{{end}}
 											{{if .Origin}}<span>origin <span class="mono">{{.Origin}}</span></span>{{end}}
 										</div>
@@ -284,6 +285,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/explore.js"></script>
-<script src="/static/trace.js?v=dev-ui3"></script>
+<script src="/static/trace.js?v=dev-ui4"></script>
 </body>
 </html>
