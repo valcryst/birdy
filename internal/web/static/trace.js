@@ -2,8 +2,9 @@
 // route list and hands the graph over as JSON; this file only lays the paths out,
 // keeps selection in step with the list, and pans/zooms. Every hop it draws comes
 // from an observed AS_PATH, so a grouped AS_SET or confederation segment is one
-// node and never a chain inside itself. The one link that is not a path hop is
-// the session edge from the local AS to a neighbor, drawn from BIRD's session state.
+// node and never a chain inside itself. Links that are not path hops come from
+// BIRD's session state: local AS to neighbor, and a route server to the first AS
+// it passed on.
 (function () {
 	"use strict";
 
@@ -35,7 +36,7 @@
 	var inspectHint = inspectBody ? inspectBody.innerHTML : "";
 	if (!content || !viewport || !inspectBody || !inspectTitle) return;
 
-	var COL_GAP = 44, ROW_H = 64, NODE_H = 38, MIN_NODE_W = 132, PAD = 46;
+	var COL_GAP = 76, ROW_H = 60, NODE_H = 44, MIN_NODE_W = 150, PAD = 28, MAX_FIT = 1.4;
 	var state = { mode: "all", selection: null, zoom: 1, pan: { x: 0, y: 0 }, box: null };
 
 	var routeById = indexById(graph.routes);
@@ -74,38 +75,189 @@
 		return { routes: routes, nodes: nodes, edges: edges };
 	}
 
-	// layout places one node per path position. Within a column the nodes are
-	// ordered by the first route that uses them, so paths that share a prefix line
-	// up; each column is centred. A column is as wide as its widest node, so a
-	// long AS_SET label cannot run into the next position. Columns nothing
-	// occupies (a filtered-out route's) take no room.
-	function layout(nodes) {
+	// layout puts the graph on a grid: one column per path position (columns
+	// nothing occupies take no room) and rows of equal height. Every node of a
+	// column has the column's width. An edge that skips columns gets an empty
+	// cell in each, so it runs between nodes instead of through them. The order
+	// inside a column comes from the first route that uses a node, refined by the
+	// barycenter of its neighbors; the row of each node then follows its
+	// neighbors, so a path that does not branch is drawn as a straight line.
+	function layout(nodes, edges) {
 		var columns = {};
 		nodes.forEach(function (node) {
-			node.w = Math.max(MIN_NODE_W, node.label.length * 7.6 + 24);
+			node.left = [];
+			node.right = [];
 			(columns[node.column] = columns[node.column] || []).push(node);
 		});
 		var order = Object.keys(columns).map(Number).sort(function (a, b) { return a - b; });
-		var rows = 1;
-		order.forEach(function (key) { rows = Math.max(rows, columns[key].length); });
-		var height = PAD * 2 + rows * ROW_H, x = PAD;
+		var chains = edgeChains(edges, order, columns);
+		order.forEach(function (column) { columns[column].sort(byFirstRoute); });
+		reduceCrossings(order, columns);
+		assignRows(order, columns);
+
+		var top = Infinity, bottom = -Infinity;
 		order.forEach(function (column) {
-			var list = columns[column].sort(byFirstRoute);
-			var colWidth = MIN_NODE_W;
-			list.forEach(function (node) { colWidth = Math.max(colWidth, node.w); });
-			var top = (height - list.length * ROW_H) / 2 + ROW_H / 2;
-			list.forEach(function (node, i) {
-				node.x = x;
-				node.y = top + i * ROW_H;
+			columns[column].forEach(function (item) {
+				top = Math.min(top, item.row);
+				bottom = Math.max(bottom, item.row);
 			});
+		});
+		var x = PAD, guides = [];
+		order.forEach(function (column, i) {
+			var list = columns[column];
+			var colWidth = MIN_NODE_W;
+			list.forEach(function (item) { if (!item.slot) colWidth = Math.max(colWidth, nodeWidth(item)); });
+			list.forEach(function (item) {
+				item.x = x;
+				item.w = colWidth;
+				item.y = PAD + NODE_H / 2 + (item.row - top) * ROW_H;
+			});
+			if (i > 0) guides.push(x - COL_GAP / 2);
 			x += colWidth + COL_GAP;
 		});
-		return { width: x - COL_GAP + PAD, height: height, columns: order };
+		return {
+			width: x - COL_GAP + PAD,
+			height: PAD * 2 + NODE_H + (bottom - top) * ROW_H,
+			chains: chains,
+			guides: guides
+		};
+	}
+
+	function nodeWidth(node) {
+		var sub = nodeSubLabel(node) + (node.protocol ? " · " + node.protocol : "");
+		var badge = repeatText(node) ? repeatText(node).length * 7 + 18 : 0;
+		return Math.max(node.label.length * 8.4 + 40 + badge, sub.length * 6.2 + 40);
+	}
+
+	// edgeChains turns every edge into hops between adjacent columns, with an
+	// empty cell in each column the edge passes.
+	function edgeChains(edges, order, columns) {
+		var chains = {};
+		edges.forEach(function (edge) {
+			var from = nodeById[edge.from], to = nodeById[edge.to];
+			if (!from || !to) return;
+			// An iBGP session stays inside the local AS column: it is drawn
+			// straight up or down and does not pull on the row order.
+			if (from.column === to.column) {
+				chains[edge.id] = [{ a: from, b: to, vertical: true }];
+				return;
+			}
+			var items = [from];
+			for (var i = order.indexOf(from.column) + 1; i < order.indexOf(to.column); i++) {
+				var slot = { slot: true, label: "", routes: edge.routes, left: [], right: [] };
+				columns[order[i]].push(slot);
+				items.push(slot);
+			}
+			items.push(to);
+			var hops = [];
+			for (var k = 0; k + 1 < items.length; k++) {
+				var hop = { a: items[k], b: items[k + 1] };
+				hop.a.right.push(hop);
+				hop.b.left.push(hop);
+				hops.push(hop);
+			}
+			chains[edge.id] = hops;
+		});
+		return chains;
+	}
+
+	function reduceCrossings(order, columns) {
+		order.forEach(function (column) {
+			columns[column].forEach(function (item, i) { item.rank = i; });
+		});
+		function sweep(keys, side, end) {
+			keys.forEach(function (column) {
+				var list = columns[column];
+				list.forEach(function (item) {
+					var hops = item[side];
+					item.bary = hops.length ? hops.reduce(function (sum, hop) { return sum + hop[end].rank; }, 0) / hops.length : item.rank;
+				});
+				list.sort(function (a, b) { return a.bary - b.bary || a.rank - b.rank; });
+				centreSlots(list);
+				centreLocal(list);
+				list.forEach(function (item, i) { item.rank = i; });
+			});
+		}
+		var reversed = order.slice().reverse();
+		for (var pass = 0; pass < 4; pass++) {
+			sweep(order, "left", "a");
+			sweep(reversed, "right", "b");
+		}
+	}
+
+	// centreSlots puts the empty cells of a tie between the nodes of that tie:
+	// the links through them then pass between those nodes instead of arching
+	// over all of them.
+	function centreSlots(list) {
+		for (var start = 0; start < list.length;) {
+			var end = start;
+			while (end < list.length && list[end].bary === list[start].bary) end++;
+			var tie = list.slice(start, end);
+			var slots = tie.filter(function (item) { return item.slot; });
+			var others = tie.filter(function (item) { return !item.slot; });
+			if (slots.length && others.length) {
+				var half = Math.ceil(others.length / 2);
+				var arranged = others.slice(0, half).concat(slots, others.slice(half));
+				for (var i = 0; i < arranged.length; i++) list[start + i] = arranged[i];
+			}
+			start = end;
+		}
+	}
+
+	// centreLocal keeps the local AS in the middle of its column, with its iBGP
+	// neighbors above and below it in the order the sweep gave them.
+	function centreLocal(list) {
+		var local = list.filter(function (item) { return item.role === "local"; });
+		if (!local.length) return;
+		var others = list.filter(function (item) { return item.role !== "local"; });
+		var half = Math.floor(others.length / 2);
+		var arranged = others.slice(0, half).concat(local, others.slice(half));
+		for (var i = 0; i < arranged.length; i++) list[i] = arranged[i];
+	}
+
+	// assignRows keeps each column's order and moves its items to the mean row of
+	// their neighbors, one row apart at least. Alternating sweeps let the rows
+	// settle so a single neighbor ends up level with its node.
+	function assignRows(order, columns) {
+		order.forEach(function (column) {
+			var list = columns[column];
+			list.forEach(function (item, i) { item.row = i - (list.length - 1) / 2; });
+		});
+		var reversed = order.slice().reverse();
+		for (var pass = 0; pass < 6; pass++) {
+			(pass % 2 ? reversed : order).forEach(function (column) { placeColumn(columns[column]); });
+		}
+	}
+
+	function placeColumn(list) {
+		var wanted = list.map(function (item) {
+			var rows = item.left.map(function (hop) { return hop.a.row; }).concat(item.right.map(function (hop) { return hop.b.row; }));
+			return rows.length ? rows.reduce(function (a, b) { return a + b; }, 0) / rows.length : item.row;
+		});
+		var rows = [];
+		list.forEach(function (item, i) {
+			rows[i] = i === 0 ? wanted[0] : Math.max(wanted[i], rows[i - 1] + rowGap(list[i - 1], item));
+		});
+		// The greedy pass only pushes down; shifting back by the mean overshoot
+		// keeps the column centred on what its neighbors want.
+		var shift = rows.reduce(function (sum, row, i) { return sum + row - wanted[i]; }, 0) / rows.length;
+		list.forEach(function (item, i) { item.row = rows[i] - shift; });
+	}
+
+	function rowGap(a, b) {
+		return a.slot || b.slot ? 0.6 : 1;
 	}
 
 	function byFirstRoute(a, b) {
 		var first = (a.routes[0] || 0) - (b.routes[0] || 0);
 		return first !== 0 ? first : a.label.localeCompare(b.label);
+	}
+
+	// repeatText is the prepend badge: how often the paths through the node list
+	// the AS in a row, as a range when they disagree.
+	function repeatText(node) {
+		if (!node.repeatMax || node.repeatMax < 2) return "";
+		return (node.repeatMin === node.repeatMax ? node.repeatMax : node.repeatMin + "–" + node.repeatMax) + "x";
 	}
 
 	function kindLabel(kind) {
@@ -114,27 +266,46 @@
 		return "confed set";
 	}
 
-	function edgePath(from, to) {
-		var x1 = from.x + from.w, x2 = to.x, mid = (x1 + x2) / 2;
-		return "M" + x1 + " " + from.y + " C" + mid + " " + from.y + " " + mid + " " + to.y + " " + x2 + " " + to.y;
+	function curve(x1, y1, x2, y2) {
+		var mid = (x1 + x2) / 2;
+		return " C" + mid + " " + y1 + " " + mid + " " + y2 + " " + x2 + " " + y2;
 	}
 
-	function edgeMarkup(edge, from, to) {
-		var d = edgePath(from, to);
+	// Links leave and enter a node at the middle of its side, so the paths of a
+	// node meet in one point the way the routes do.
+	function edgePath(hops) {
+		if (hops[0].vertical) {
+			var a = hops[0].a, b = hops[0].b, up = b.y < a.y ? -1 : 1, cx = a.x + a.w / 2;
+			return "M" + cx + " " + (a.y + up * NODE_H / 2) + " L" + cx + " " + (b.y - up * NODE_H / 2);
+		}
+		var d = "M" + (hops[0].a.x + hops[0].a.w) + " " + hops[0].a.y;
+		hops.forEach(function (hop) {
+			d += curve(hop.a.x + hop.a.w, hop.a.y, hop.b.x, hop.b.y);
+			if (hop.b.slot) d += " L" + (hop.b.x + hop.b.w) + " " + hop.b.y;
+		});
+		return d;
+	}
+
+	// The badge counts the routes that share a link, on the hop into the target
+	// where the link is read; a link a single route uses needs none.
+	function edgeCountMarkup(edge, hops) {
+		if (edge.routes.length < 2) return "";
+		var hop = hops[hops.length - 1];
+		var x = hop.vertical ? hop.a.x + hop.a.w / 2 + 16 : (hop.a.x + hop.a.w + hop.b.x) / 2;
+		var y = (hop.a.y + hop.b.y) / 2, text = String(edge.routes.length);
+		var w = text.length * 7 + 10;
+		return '<g class="trace-edge-count"><rect x="' + (x - w / 2) + '" y="' + (y - 8) + '" width="' + w + '" height="16" rx="3"></rect>' +
+			'<text x="' + x + '" y="' + (y + 4) + '">' + esc(text) + "</text></g>";
+	}
+
+	function edgeMarkup(edge, hops) {
+		var d = edgePath(hops);
+		var width = Math.min(1.4 + (edge.routes.length - 1) * 0.8, 4);
 		return '<g class="trace-edge-group" data-trace-edge="' + escAttr(edge.id) + '" tabindex="0" role="button">' +
-			'<title>' + esc(nodeById[edge.from].label + " → " + nodeById[edge.to].label) + "</title>" +
-			'<path class="trace-edge" d="' + d + '"></path>' +
-			'<path class="trace-edge-hit" d="' + d + '"></path></g>';
-	}
-
-	var ROLE_HEADINGS = { local: "LOCAL AS", neighbor: "BGP NEIGHBORS", path: "AS_PATH", origin: "ORIGIN AS" };
-
-	// A column is headed by what its nodes are, so a column that holds both a
-	// neighbor and a path hop says so instead of calling either one the other.
-	function columnHeading(nodes) {
-		var roles = [];
-		nodes.forEach(function (n) { if (roles.indexOf(n.role) < 0) roles.push(n.role); });
-		return roles.map(function (role) { return ROLE_HEADINGS[role]; }).join(" / ");
+			'<title>' + esc(nodeById[edge.from].label + " → " + nodeById[edge.to].label + " · " + edge.routes.length + (edge.routes.length === 1 ? " route" : " routes")) + "</title>" +
+			'<path class="trace-edge" d="' + d + '" style="--edge-width: ' + width + 'px"></path>' +
+			'<path class="trace-edge-hit" d="' + d + '"></path>' +
+			edgeCountMarkup(edge, hops) + "</g>";
 	}
 
 	function nodeSubLabel(node) {
@@ -143,39 +314,64 @@
 	}
 
 	function nodeTitle(node) {
-		return node.label + (node.protocol ? " · " + node.protocol : "");
+		var repeat = repeatText(node);
+		return node.label + (node.protocol ? " · " + node.protocol : "") + (repeat ? " · listed " + repeat + " in a row (prepend)" : "");
+	}
+
+	function repeatMarkup(node) {
+		var text = repeatText(node);
+		if (!text) return "";
+		var w = text.length * 7 + 10, x = node.x + node.w - w - 8, y = node.y - NODE_H / 2 + 7;
+		return '<g class="trace-node-repeat"><rect x="' + x + '" y="' + y + '" width="' + w + '" height="15" rx="3"></rect>' +
+			'<text x="' + (x + w / 2) + '" y="' + (y + 11) + '">' + esc(text) + "</text></g>";
+	}
+
+	// A neighbor kept per session names the session, so two sessions to the same
+	// AS do not look like one node drawn twice.
+	function nodeSubMarkup(node) {
+		var sub = esc(nodeSubLabel(node));
+		if (node.protocol) sub += '<tspan class="trace-node-proto"> · ' + esc(node.protocol) + "</tspan>";
+		return sub;
 	}
 
 	function nodeMarkup(node) {
 		var grouped = node.kind !== "asn";
-		var sub = nodeSubLabel(node);
-		var cx = node.x + node.w / 2;
+		var sub = nodeSubMarkup(node);
+		var tx = node.x + 26, top = node.y - NODE_H / 2;
 		return '<g class="trace-node' + (grouped ? " is-grouped" : "") + '" data-trace-node="' + escAttr(node.id) + '" tabindex="0" role="button">' +
 			"<title>" + esc(nodeTitle(node)) + "</title>" +
-			'<rect x="' + node.x + '" y="' + (node.y - NODE_H / 2) + '" width="' + node.w + '" height="' + NODE_H + '" rx="5"></rect>' +
-			'<text x="' + cx + '" y="' + (node.y + (sub ? -1 : 4)) + '">' + esc(node.label) + "</text>" +
-			(sub ? '<text class="trace-node-kind" x="' + cx + '" y="' + (node.y + 12) + '">' + esc(sub) + "</text>" : "") +
+			'<rect class="trace-node-box" x="' + node.x + '" y="' + top + '" width="' + node.w + '" height="' + NODE_H + '" rx="6"></rect>' +
+			'<rect class="trace-node-dot" x="' + (node.x + 12) + '" y="' + (node.y + (sub ? -10 : -4)) + '" width="7" height="7" rx="1.5"></rect>' +
+			'<text class="trace-node-label" x="' + tx + '" y="' + (node.y + (sub ? -1 : 5)) + '">' + esc(node.label) + "</text>" +
+			(sub ? '<text class="trace-node-kind" x="' + tx + '" y="' + (node.y + 14) + '">' + sub + "</text>" : "") +
+			repeatMarkup(node) +
 			"</g>";
+	}
+
+	// fitView frames the graph in the panel. A small graph is enlarged, up to
+	// MAX_FIT, so it fills the panel instead of sitting in it at text size.
+	function fitView(box) {
+		var pw = svg.clientWidth || box.width, ph = svg.clientHeight || box.height;
+		var scale = Math.min(pw / box.width, ph / box.height, MAX_FIT);
+		var vw = pw / scale, vh = ph / scale;
+		svg.setAttribute("viewBox", (box.width - vw) / 2 + " " + (box.height - vh) / 2 + " " + vw + " " + vh);
 	}
 
 	function render() {
 		var vis = visibleGraph();
 		var nodes = graph.nodes.filter(function (n) { return vis.nodes[n.id]; });
 		var edges = graph.edges.filter(function (e) { return vis.edges[e.id]; });
-		var box = layout(nodes);
+		var box = layout(nodes, edges);
 		state.box = box;
-		svg.setAttribute("viewBox", "0 0 " + box.width + " " + box.height);
+		fitView(box);
 		if (placeholder && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
 
 		var markup = [];
-		box.columns.forEach(function (column) {
-			var inColumn = nodes.filter(function (n) { return n.column === column; });
-			markup.push('<text class="trace-column-label" x="' + (inColumn[0].x + inColumn[0].w / 2) + '" y="18" text-anchor="middle">' + esc(columnHeading(inColumn)) + "</text>");
+		box.guides.forEach(function (x) {
+			markup.push('<line class="trace-guide" x1="' + x + '" y1="' + (PAD / 2) + '" x2="' + x + '" y2="' + (box.height - PAD / 2) + '"></line>');
 		});
-		markup.push('<text class="trace-axis" x="' + PAD + '" y="' + (box.height - 12) + '">AS_PATH as received</text>');
 		edges.forEach(function (edge) {
-			var from = nodeById[edge.from], to = nodeById[edge.to];
-			if (from && to) markup.push(edgeMarkup(edge, from, to));
+			if (box.chains[edge.id]) markup.push(edgeMarkup(edge, box.chains[edge.id]));
 		});
 		nodes.forEach(function (node) { markup.push(nodeMarkup(node)); });
 		content.innerHTML = markup.join("");
@@ -284,6 +480,7 @@
 		if (node.role === "local" || node.role === "neighbor") html += '<div class="hint">' + esc(sessionNodeNote(node)) + "</div>";
 		if (node.kind === "set") html += '<div class="hint">An AS_SET states no order inside itself, so birdy draws no adjacency between its members.</div>';
 		if (node.kind !== "asn" && node.kind !== "set") html += '<div class="hint">A confederation segment is internal to a confederation; it is drawn as one group, not as public hops.</div>';
+		if (repeatText(node)) html += kv("Listed in a row", repeatText(node));
 		html += kv("Routes", node.routes.length);
 		html += kv("Best routes", node.routes.filter(isBestRoute).length);
 		html += pathList(node.routes);
@@ -292,8 +489,8 @@
 
 	function sessionNodeNote(node) {
 		if (node.role === "local") return "The local AS as BIRD reports it for the sessions of these routes. It comes from the session state, not from an AS_PATH.";
-		if (node.protocol) return "BGP neighbor of session " + node.protocol + ", from BIRD's session state. The AS_PATH of these routes does not start with this AS (iBGP, a route server or another first AS), so no link to the path is drawn.";
-		return "BGP neighbor from BIRD's session state. The AS_PATH of these routes starts with this AS.";
+		if (node.protocol) return "BGP neighbor of session " + node.protocol + ", from BIRD's session state. The AS_PATH of these routes does not start with this AS (iBGP, a route server or another first AS), so the neighbor is drawn in front of the path and links to its first AS.";
+		return "BGP neighbor from BIRD's session state, and the first AS of these paths. A route learned over iBGP or from a route server reaches it through that session's neighbor.";
 	}
 
 	function inspectEdge(edge) {
@@ -308,9 +505,10 @@
 	}
 
 	function edgeNote(edge, from, to) {
+		if (from.role === "neighbor" && edge.session) return "The route arrived over this session, but the neighbor did not put its own AS on the path (a route server, for example). Not an AS_PATH hop.";
+		if (from.role === "neighbor") return "The iBGP neighbor is inside the local AS: the route entered the local AS from the first AS of its path. This is the adjacency the AS_PATH implies once the local AS is prepended.";
 		if (edge.session) return "BGP session between the local AS and the neighbor, from BIRD's session state. Not an AS_PATH hop.";
 		if (edge.group) return "One end is a grouped segment: the path names no single member for this hop.";
-		if (from.label === to.label) return "The same AS appears at both ends: the path repeats it (a prepend).";
 		return "Observed AS_PATH adjacency, not a physical network link.";
 	}
 
@@ -398,6 +596,7 @@
 	function fit() {
 		state.zoom = 1;
 		state.pan = { x: 0, y: 0 };
+		if (state.box) fitView(state.box);
 		transform();
 	}
 
@@ -441,6 +640,16 @@
 	if (clearButton) clearButton.addEventListener("click", clearSelection);
 	document.addEventListener("keydown", function (e) {
 		if (e.key === "Escape" && state.selection) clearSelection();
+	});
+
+	var resizeQueued = false;
+	window.addEventListener("resize", function () {
+		if (resizeQueued) return;
+		resizeQueued = true;
+		requestAnimationFrame(function () {
+			resizeQueued = false;
+			render();
+		});
 	});
 
 	render();

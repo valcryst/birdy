@@ -88,6 +88,9 @@ type Snapshot struct {
 	Protocols   []birdc.ProtocolSummary
 	States      map[string]ProtoState
 	TotalRoutes int // sum of RouteCountEntry.Routes across all tables
+	// RouteTables is the last "show route count" per routing table, ROA tables
+	// left out. It refreshes on routeCountInterval, not on every poll.
+	RouteTables []birdc.RouteCountEntry
 	UpdatedAt   time.Time
 	Err         error
 }
@@ -266,6 +269,7 @@ func (p *Poller) Snapshot() Snapshot {
 		Protocols:   append([]birdc.ProtocolSummary(nil), p.snap.Protocols...),
 		States:      states,
 		TotalRoutes: p.snap.TotalRoutes,
+		RouteTables: append([]birdc.RouteCountEntry(nil), p.snap.RouteTables...),
 		UpdatedAt:   p.snap.UpdatedAt,
 		Err:         p.snap.Err,
 	}
@@ -451,7 +455,7 @@ func (p *Poller) poll(ctx context.Context) {
 	// poll rather than deep-copying the whole snapshot a second time.
 	p.mu.Lock()
 	p.initialized = true
-	p.snap = Snapshot{Status: status, Protocols: protocols, States: next, TotalRoutes: prev.TotalRoutes, UpdatedAt: now}
+	p.snap = Snapshot{Status: status, Protocols: protocols, States: next, TotalRoutes: prev.TotalRoutes, RouteTables: prev.RouteTables, UpdatedAt: now}
 	p.mu.Unlock()
 
 	p.refreshRPKI(ctx, rpkiProtos, p.clock())
@@ -463,14 +467,18 @@ func (p *Poller) poll(ctx context.Context) {
 		if counts, err := p.client.RouteCount(ctx); err != nil {
 			p.log.Warn("show route count failed; keeping previous total", "error", err)
 		} else {
+			var tables []birdc.RouteCountEntry
+			roa := p.ROATables()
 			for _, c := range counts {
-				if isROATable(c.Table) {
+				if isROATable(c.Table) || roa[c.Table] {
 					continue // RPKI ROA tables hold ROAs, not routes
 				}
 				totalRoutes += c.Routes
+				tables = append(tables, c)
 			}
 			p.mu.Lock()
 			p.snap.TotalRoutes = totalRoutes
+			p.snap.RouteTables = tables
 			p.mu.Unlock()
 		}
 	}

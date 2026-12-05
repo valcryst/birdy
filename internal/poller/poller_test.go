@@ -493,6 +493,28 @@ func TestTotalRoutesExcludesROATables(t *testing.T) {
 	if got := p.Snapshot().TotalRoutes; got != 10 {
 		t.Fatalf("TotalRoutes = %d, want 10 (ROA tables excluded)", got)
 	}
+	if got := p.Snapshot().RouteTables; len(got) != 2 || got[0].Table != "master4" || got[1].Table != "master6" {
+		t.Fatalf("RouteTables = %+v, want master4 and master6 only", got)
+	}
+}
+
+// TestRouteCountsExcludeROATablesByTheirChannel guards a ROA table birdy did not
+// name: an operator's config may call it anything, and only the RPKI protocol's
+// roa channel says what it holds.
+func TestRouteCountsExcludeROATablesByTheirChannel(t *testing.T) {
+	detail := rpkiDetail(1, 1, 38, 1)
+	detail.Channels[0].Table, detail.Channels[1].Table = "r4", "r6"
+	fc := &fakeClient{
+		polls:  [][]birdc.ProtocolSummary{{rpkiProto("rtr")}},
+		detail: map[string]birdc.ProtocolDetail{"rtr": detail},
+		counts: []birdc.RouteCountEntry{{Table: "master4", Routes: 40}, {Table: "r4", Routes: 38}, {Table: "r6", Routes: 1}},
+	}
+	p := New(fc, openTestStore(t), time.Second, nil)
+	p.poll(context.Background())
+	snap := p.Snapshot()
+	if snap.TotalRoutes != 40 || len(snap.RouteTables) != 1 || snap.RouteTables[0].Table != "master4" {
+		t.Fatalf("TotalRoutes = %d, RouteTables = %+v, want master4 only", snap.TotalRoutes, snap.RouteTables)
+	}
 }
 
 // A peer that was just applied, or renamed, is first seen in Connect or Active

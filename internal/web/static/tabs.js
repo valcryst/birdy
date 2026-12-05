@@ -21,8 +21,11 @@
 		tab.addEventListener("click", function (e) {
 			// Let the browser handle a modified click: the href is a real URL.
 			if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-			e.preventDefault();
 			var name = tab.getAttribute("data-tab");
+			// A panel the server left incomplete is only filled by loading it.
+			var panel = document.querySelector('[data-tab-panel="' + name + '"]');
+			if (panel && panel.hasAttribute("data-tab-load")) return;
+			e.preventDefault();
 			show(name);
 			history.pushState({ tab: name }, "", tab.getAttribute("href"));
 		});
@@ -31,6 +34,12 @@
 	window.addEventListener("popstate", function () {
 		var name = new URLSearchParams(location.search).get("tab");
 		var known = bar.querySelector('a[data-tab="' + name + '"]');
-		show(known ? name : tabs[0].getAttribute("data-tab"));
+		name = known ? name : tabs[0].getAttribute("data-tab");
+		var panel = document.querySelector('[data-tab-panel="' + name + '"]');
+		if (panel && panel.hasAttribute("data-tab-load")) {
+			location.reload();
+			return;
+		}
+		show(name);
 	});
 })();

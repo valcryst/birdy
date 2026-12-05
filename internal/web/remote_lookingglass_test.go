@@ -126,6 +126,9 @@ func TestRemoteLookingGlassFormChecksComeFirst(t *testing.T) {
 				t.Errorf("the page asked this router's BIRD: %v", env.env.fc.routeCalls[before:])
 			}
 			page := w.Body.String()
+			if !strings.Contains(page, `data-tab-panel="trace" hidden data-tab-load`) {
+				t.Error("the trace panel, rendered without the target's tables, is not loaded from the server")
+			}
 			if !strings.Contains(page, `id="target"`) || !strings.Contains(page, `name="target" value="`+tc.value+`"`) {
 				t.Errorf("the page does not render the form with target %q", tc.value)
 			}

@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -238,6 +239,30 @@ func TestTraceTableSelectionDrivesTheBirdQuery(t *testing.T) {
 	}
 }
 
+// TestTraceTableChoiceIsReadyOnAnotherTab guards the in-page tab switch: the
+// trace panel is shown without a reload, so its table choice and RIB size must
+// already be in a page that opened on the Routes tab, without a route query to
+// BIRD.
+func TestTraceTableChoiceIsReadyOnAnotherTab(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.fc.tables = []string{"master4", "vrf_b"}
+	env.srv.poller.Run(cancelledCtx())
+
+	page := env.do(t, http.MethodGet, "/lg", nil).Body.String()
+	if !strings.Contains(page, `<dt class="mono">master4</dt><dd><b class="mono">5</b> routes · <b class="mono">4</b> prefixes</dd>`) {
+		t.Error("the trace form does not show the polled RIB size")
+	}
+	if !strings.Contains(page, `id="trace-table"`) || !strings.Contains(page, `<option value="vrf_b" >`) {
+		t.Error("the trace form on the Routes tab offers no table choice")
+	}
+	if strings.Contains(page, "data-tab-load") {
+		t.Error("a local trace panel asks to be loaded from the server")
+	}
+	if len(env.fc.routeCalls) != 0 {
+		t.Errorf("opening the page asked BIRD for routes: %v", env.fc.routeCalls)
+	}
+}
+
 func TestLookingGlassRefusesTheAllKeywordAsTable(t *testing.T) {
 	env := newTestEnv(t, false)
 	rec := env.do(t, http.MethodGet, "/api/lg?type=for&target=203.0.113.0%2F24&table=all", nil)
@@ -267,11 +292,13 @@ func traceNodesLabelled(graph traceGraph, label, role string) []traceNode {
 	return found
 }
 
-// TestTraceGroupsByRoleWithoutInventingSessionLinks guards three claims: paths of
-// unequal length with prepends share one confirmed origin, a path that ends in an
-// AS_SET names none, and a session whose neighbor AS does not start the path
-// (route server, iBGP) is not drawn as an adjacency to the path.
-func TestTraceGroupsByRoleWithoutInventingSessionLinks(t *testing.T) {
+// TestTraceGroupsByRoleAndLinksSessionsToThePath guards three claims: paths of
+// unequal length share one confirmed origin that counts their prepends, a path
+// that ends in an AS_SET names none, and a session whose neighbor AS does not start the path
+// (route server, iBGP) stays its own node and hands over to the first path AS,
+// which is the same node an eBGP neighbor with that AS is drawn as: an AS
+// adjacency inside the local AS, a session link past a route server.
+func TestTraceGroupsByRoleAndLinksSessionsToThePath(t *testing.T) {
 	env := newTestEnv(t, false)
 	env.fc.protocols = []birdc.ProtocolSummary{
 		{Name: "edge_v4", Proto: "BGP", State: "up", Info: "Established"},
@@ -296,27 +323,39 @@ func TestTraceGroupsByRoleWithoutInventingSessionLinks(t *testing.T) {
 	graph := traceData(t, env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24", nil).Body.String())
 
 	origin := traceNodesLabelled(graph, "AS64496", "origin")
-	if len(origin) != 1 || len(origin[0].Routes) != 2 {
-		t.Fatalf("origin nodes = %+v, want one AS64496 shared by routes 1 and 2", origin)
+	if len(origin) != 1 || len(origin[0].Routes) != 2 || origin[0].RepeatMin != 1 || origin[0].RepeatMax != 2 {
+		t.Fatalf("origin nodes = %+v, want one AS64496 shared by routes 1 and 2, prepended once and twice", origin)
 	}
-	if prepend := traceNodesLabelled(graph, "AS64496", "path"); len(prepend) != 1 {
-		t.Errorf("prepend nodes = %+v, want the first AS64496 kept as its own hop", prepend)
+	if prepend := traceNodesLabelled(graph, "AS64496", "path"); len(prepend) != 0 {
+		t.Errorf("prepend nodes = %+v, want the prepend folded into the origin", prepend)
 	}
 	if local := traceNodesLabelled(graph, "AS64511", "local"); len(local) != 1 || len(local[0].Routes) != 3 {
 		t.Errorf("local nodes = %+v, want one shared by all three routes", local)
 	}
-	if matched := traceNodesLabelled(graph, "AS64500", "neighbor"); len(matched) != 1 || matched[0].Protocol != "" {
-		t.Errorf("neighbor AS64500 = %+v, want the eBGP session merged into the path", matched)
+	matched := traceNodesLabelled(graph, "AS64500", "neighbor")
+	if len(matched) != 1 || matched[0].Protocol != "" || len(matched[0].Routes) != 3 {
+		t.Fatalf("neighbor AS64500 = %+v, want the eBGP session merged into the path all three routes reach", matched)
 	}
-	for _, label := range []string{"AS64700", "AS64511"} {
+	if hop := traceNodesLabelled(graph, "AS64500", "path"); len(hop) != 0 {
+		t.Errorf("path nodes AS64500 = %+v, want the first hop drawn once", hop)
+	}
+	for label, wantSession := range map[string]bool{"AS64700": true, "AS64511": false} {
 		unmatched := traceNodesLabelled(graph, label, "neighbor")
 		if len(unmatched) != 1 || unmatched[0].Protocol == "" {
 			t.Fatalf("neighbor %s = %+v, want one node kept per session", label, unmatched)
 		}
+		// An iBGP neighbor shares the local AS, so it stands beside it.
+		if wantColumn := map[bool]int{true: 1, false: 0}[wantSession]; unmatched[0].Column != wantColumn {
+			t.Errorf("neighbor %s in column %d, want %d", label, unmatched[0].Column, wantColumn)
+		}
+		var handoff []traceEdge
 		for _, edge := range graph.Edges {
 			if edge.From == unmatched[0].ID {
-				t.Errorf("edge %+v joins the %s session to a path it does not start", edge, label)
+				handoff = append(handoff, edge)
 			}
+		}
+		if len(handoff) != 1 || handoff[0].Session != wantSession || handoff[0].To != matched[0].ID {
+			t.Errorf("edges from neighbor %s = %+v, want one to %s with session=%v", label, handoff, matched[0].ID, wantSession)
 		}
 	}
 	for _, node := range graph.Nodes {
@@ -348,6 +387,23 @@ func TestTraceRemoteSessionContextIsOptInAndOptional(t *testing.T) {
 		if node.Role == "local" || node.Role == "neighbor" {
 			t.Errorf("node %+v invents session context the target never sent", node)
 		}
+	}
+}
+
+// TestTracePathPositionsFoldPrepends guards the prepend count: a run of one AS
+// is one hop, while the same AS again after another one stays its own hop.
+func TestTracePathPositionsFoldPrepends(t *testing.T) {
+	path, ok := birdc.ParseASPathLine("bgp_path: 702 702 702 702 64496 702 64496 64496")
+	if !ok {
+		t.Fatal("the path did not parse")
+	}
+	var got []string
+	for _, p := range tracePathPositions(path.Segments) {
+		got = append(got, fmt.Sprintf("%s x%d @%d", p.Label, p.Repeat, p.Column))
+	}
+	want := []string{"AS702 x4 @0", "AS64496 x1 @1", "AS702 x1 @2", "AS64496 x2 @3"}
+	if strings.Join(got, ", ") != strings.Join(want, ", ") {
+		t.Errorf("positions = %v, want %v", got, want)
 	}
 }
 

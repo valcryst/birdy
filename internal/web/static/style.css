@@ -1629,8 +1629,22 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
    confederation segment is one dashed node because the path gives no order
    inside it. */
 .trace-form { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
-.trace-form .field { margin: 0; flex: 1; min-width: 260px; }
+.trace-form .field { margin: 0; }
+.trace-form .trace-target-field { flex: 0 1 26rem; min-width: 240px; }
 .trace-form .trace-table-field { flex: 0 1 220px; min-width: 180px; }
+/* Both labels get the help button's row height, so they stay level. */
+.trace-form label { display: flex; align-items: center; min-height: 22px; }
+.trace-label-row { display: flex; align-items: center; gap: 2px; margin-bottom: 4px; }
+.trace-label-row label { margin: 0; }
+.trace-label-row .help-button { width: 22px; height: 22px; }
+.trace-rib {
+	display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 0 auto;
+	align-self: center; font-size: var(--fs-xs); color: var(--text-muted);
+}
+.trace-rib > div { display: flex; flex-direction: column; gap: 2px; padding-left: var(--space-3); border-left: 1px solid var(--border); }
+.trace-rib dt { font-size: var(--fs-2xs); }
+.trace-rib dd { margin: 0; }
+.trace-rib b { color: var(--text); font-weight: 600; }
 .trace-count {
 	font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted);
 	border: 1px solid var(--border); border-radius: var(--radius-badge); padding: 1px 6px;
@@ -1658,44 +1672,65 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 	padding: 0 var(--card-gutter); text-align: center; pointer-events: none;
 	font-size: var(--fs-xs); color: var(--text-muted);
 }
-.trace-column-label, .trace-axis {
-	font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--text-muted);
-}
+.trace-guide { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 5; opacity: 0.7; }
 .trace-edge-group { cursor: pointer; }
 .trace-edge {
-	fill: none; stroke: var(--secondary); stroke-width: 1.4;
-	stroke-dasharray: 5 4; marker-end: url(#trace-arrow);
+	fill: none; stroke: color-mix(in srgb, var(--secondary) 80%, transparent);
+	stroke-width: var(--edge-width, 1.4px); stroke-dasharray: 5 4; marker-end: url(#trace-arrow);
 }
 .trace-edge-group.is-best .trace-edge {
-	stroke: var(--success-deep); stroke-dasharray: none; marker-end: url(#trace-arrow-best);
+	stroke: var(--success); stroke-dasharray: none; marker-end: url(#trace-arrow-best);
 }
 .trace-edge-group.is-session .trace-edge { stroke-dasharray: 1 4; stroke-linecap: round; }
 .trace-edge-group.is-selected .trace-edge {
-	stroke: var(--primary-deep); stroke-width: 2.6; marker-end: url(#trace-arrow-selected);
+	stroke: var(--primary-deep); stroke-width: max(var(--edge-width, 1.4px), 2.6px); marker-end: url(#trace-arrow-selected);
 }
 .trace-edge-group.is-dim { opacity: 0.18; }
 .trace-edge-hit { fill: none; stroke: transparent; stroke-width: 14; }
+.trace-edge-count rect { fill: var(--surface-alt); stroke: var(--border); stroke-width: 1; }
+.trace-edge-group.is-best .trace-edge-count rect { stroke: color-mix(in srgb, var(--success) 60%, var(--border)); }
+.trace-edge-count text {
+	fill: var(--text); font-family: var(--font-mono); font-size: 10px; font-weight: 600; text-anchor: middle;
+}
 .trace-node { cursor: pointer; }
-.trace-node rect { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
-.trace-node.is-local rect { fill: var(--surface-alt); stroke: var(--secondary); }
-.trace-node.is-origin rect { stroke: color-mix(in srgb, var(--primary) 45%, var(--border)); }
-.trace-node.is-best rect { stroke: color-mix(in srgb, var(--success) 55%, var(--border)); }
-.trace-node.is-grouped rect {
+.trace-node-box { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.trace-node.is-local .trace-node-box,
+.trace-node.is-origin .trace-node-box {
+	fill: color-mix(in srgb, var(--warning) 7%, var(--surface));
+	stroke: color-mix(in srgb, var(--warning) 40%, var(--border));
+}
+.trace-node.is-best .trace-node-box {
+	fill: color-mix(in srgb, var(--success) 9%, var(--surface));
+	stroke: color-mix(in srgb, var(--success) 55%, var(--border));
+}
+.trace-node.is-grouped .trace-node-box {
 	stroke: color-mix(in srgb, var(--info) 65%, var(--border)); stroke-dasharray: 4 3;
 }
-.trace-node.is-selected rect {
+.trace-node.is-selected .trace-node-box {
 	stroke: var(--primary); stroke-width: 2;
 	fill: color-mix(in srgb, var(--primary) 12%, var(--surface));
 }
 .trace-node.is-dim { opacity: 0.28; }
-.trace-node text { fill: var(--text); font-family: var(--font-mono); font-size: 12px; text-anchor: middle; }
+.trace-node-dot { fill: var(--text-muted); }
+.trace-node.is-best .trace-node-dot { fill: var(--success); }
+.trace-node.is-local .trace-node-dot, .trace-node.is-origin .trace-node-dot { fill: var(--warning); }
+.trace-node.is-grouped .trace-node-dot { fill: var(--info); }
+.trace-node text { fill: var(--text); font-family: var(--font-mono); }
+.trace-node .trace-node-label { font-size: 13px; font-weight: 700; }
 .trace-node .trace-node-kind {
-	fill: var(--text-muted); font-size: 9px; letter-spacing: 0.05em; text-transform: uppercase;
+	fill: var(--text-muted); font-family: var(--font-sans); font-size: 10.5px;
 }
+.trace-node .trace-node-proto { font-family: var(--font-mono); }
+/* Two element selectors, so the node's own state colors do not repaint it. */
+.trace-node g.trace-node-repeat rect {
+	fill: color-mix(in srgb, var(--warning) 18%, var(--surface));
+	stroke: color-mix(in srgb, var(--warning) 55%, var(--border)); stroke-width: 1;
+}
+.trace-node .trace-node-repeat text { font-size: 10px; font-weight: 600; text-anchor: middle; }
 .trace-node:focus-visible, .trace-edge-group:focus-visible { outline: none; }
-.trace-node:focus-visible rect, .trace-edge-group:focus-visible .trace-edge { stroke: var(--primary); stroke-width: 2.4; }
+.trace-node:focus-visible .trace-node-box, .trace-edge-group:focus-visible .trace-edge { stroke: var(--primary); stroke-width: 2.4; }
 #trace-arrow path { fill: var(--secondary); }
-#trace-arrow-best path { fill: var(--success-deep); }
+#trace-arrow-best path { fill: var(--success); }
 #trace-arrow-selected path { fill: var(--primary-deep); }
 .trace-legend {
 	display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3);
@@ -1706,7 +1741,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 	display: inline-block; width: 18px; height: 2px; margin-right: 6px;
 	vertical-align: 3px; background: var(--secondary);
 }
-.trace-legend-line.is-best { background: var(--success-deep); }
+.trace-legend-line.is-best { background: var(--success); }
 .trace-legend-line.is-alt { background: repeating-linear-gradient(90deg, var(--secondary) 0 4px, transparent 4px 7px); }
 .trace-legend-line.is-selected { background: var(--primary-deep); }
 .trace-legend-line.is-group { border-top: 2px dashed color-mix(in srgb, var(--info) 65%, var(--border)); background: none; }

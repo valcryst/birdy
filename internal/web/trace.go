@@ -22,12 +22,18 @@ type asPathTraceView struct {
 	// empty when the router could not list its tables.
 	Table      string
 	TableNames []string
-	Ran        bool
-	Err        string
-	Routes     int
-	Tables     []traceTable
-	Graph      traceGraph
-	Pager      Pager
+	// RIB is the poller's last route count for the tables the query looks at.
+	// It stays empty for a remote instance, whose counts this side does not poll.
+	RIB []birdc.RouteCountEntry
+	// Deferred marks a panel rendered without its table inventory; the tab bar
+	// then loads it from the server instead of only showing it.
+	Deferred bool
+	Ran      bool
+	Err      string
+	Routes   int
+	Tables   []traceTable
+	Graph    traceGraph
+	Pager    Pager
 }
 
 // traceTable groups the traced routes under the BIRD table they came from.
@@ -86,7 +92,12 @@ type traceNode struct {
 	// sessions to the same AS stay two nodes.
 	Protocol string `json:"protocol,omitempty"`
 	Column   int    `json:"column"`
-	Routes   []int  `json:"routes"`
+	// RepeatMin and RepeatMax are how often the routes through this node list
+	// the AS in a row: a prepend is one node, not one per copy. They differ when
+	// the routes that share the node prepend it differently.
+	RepeatMin int   `json:"repeatMin"`
+	RepeatMax int   `json:"repeatMax"`
+	Routes    []int `json:"routes"`
 }
 
 // traceEdge is one AS adjacency. Group marks an end that is an AS_SET or a
@@ -135,10 +146,9 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 		Target: strings.TrimSpace(r.URL.Query().Get("target")),
 		Table:  strings.TrimSpace(r.URL.Query().Get("table")),
 	}
-	if id := selectedInstanceID(r); id != 0 {
-		v.TableNames = s.remoteTableNames(r, id)
-	} else {
-		v.TableNames = s.localTableNames(r.Context())
+	v.TableNames = s.traceTableNames(r)
+	if !v.Remote {
+		v.RIB = s.ribCounts(v.Table)
 	}
 	if v.Table != "" && len(v.TableNames) > 0 && !slices.Contains(v.TableNames, v.Table) {
 		v.Err = "unknown routing table " + strconv.Quote(v.Table)
@@ -163,6 +173,48 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 	}
 	v.Pager = lg.Pager
 	return v
+}
+
+// blankTrace is the trace form for a page that opened on another tab. The tab
+// switch happens in the browser without a reload, so the local table choice is
+// put in the page already. A remote instance is not asked before an operator
+// runs a query there, so that panel is loaded from the server when opened.
+func (s *Server) blankTrace(r *http.Request) asPathTraceView {
+	if selectedInstanceID(r) != 0 {
+		return asPathTraceView{Remote: true, Deferred: true}
+	}
+	return asPathTraceView{TableNames: s.localTraceTables(r), RIB: s.ribCounts("")}
+}
+
+// ribCounts returns the chosen table's count, or every routing table's for
+// BIRD's default lookup. It reads the poller snapshot and never asks BIRD.
+func (s *Server) ribCounts(table string) []birdc.RouteCountEntry {
+	counts := s.poller.Snapshot().RouteTables
+	if table == "" {
+		return counts
+	}
+	for _, c := range counts {
+		if c.Table == table {
+			return []birdc.RouteCountEntry{c}
+		}
+	}
+	return nil
+}
+
+func (s *Server) traceTableNames(r *http.Request) []string {
+	if id := selectedInstanceID(r); id != 0 {
+		return s.remoteTableNames(r, id)
+	}
+	return s.localTraceTables(r)
+}
+
+// localTraceTables leaves out the ROA tables: BIRD lists them as routing tables,
+// but they hold ROAs, which carry no AS path to trace.
+func (s *Server) localTraceTables(r *http.Request) []string {
+	roa := s.poller.ROATables()
+	return slices.DeleteFunc(s.localTableNames(r.Context()), func(name string) bool {
+		return roa[name] || isROATable(name)
+	})
 }
 
 // asnShapedTarget reports whether target is what an operator types for an ASN,
@@ -254,11 +306,19 @@ func (b *traceBuilder) fold(routeID int, specs []traceNodeSpec, drawn *traceGrap
 func (b *traceBuilder) node(spec traceNodeSpec) int {
 	key := spec.key()
 	if index, ok := b.nodeIndex[key]; ok {
+		// A path hop another route reached over iBGP is still this route's
+		// eBGP neighbor.
+		node := &b.graph.Nodes[index]
+		if spec.Role == traceRoleNeighbor && node.Role == traceRolePath {
+			node.Role, node.Detail = spec.Role, spec.Detail
+		}
+		node.RepeatMin, node.RepeatMax = min(node.RepeatMin, spec.repeat()), max(node.RepeatMax, spec.repeat())
 		return index
 	}
 	b.graph.Nodes = append(b.graph.Nodes, traceNode{
 		ID: fmt.Sprintf("n%d", len(b.graph.Nodes)+1), Label: spec.Label, Kind: spec.Kind,
 		Role: spec.Role, Detail: spec.Detail, Protocol: spec.Protocol, Column: spec.Column,
+		RepeatMin: spec.repeat(), RepeatMax: spec.repeat(),
 	})
 	b.nodeIndex[key] = len(b.graph.Nodes) - 1
 	return len(b.graph.Nodes) - 1
@@ -285,19 +345,25 @@ type tracePosition struct {
 	Label  string
 	Kind   string
 	Group  bool
+	// Repeat counts the copies of a prepended AS this position stands for.
+	Repeat int
 }
 
 // tracePathPositions splits a parsed path into graph positions. A sequence
-// contributes one position per AS, prepends included; a set or confederation
-// segment contributes one grouped position, because no adjacency inside it
-// follows from the path.
+// contributes one position per run of the same AS, so a prepend is one hop
+// with a count; a set or confederation segment contributes one grouped
+// position, because no adjacency inside it follows from the path.
 func tracePathPositions(segments []birdc.ASPathSegment) []tracePosition {
 	var positions []tracePosition
 	for _, segment := range segments {
 		if segment.Kind == birdc.ASPathSequence {
-			for _, asn := range segment.ASNs {
+			for i, asn := range segment.ASNs {
+				if i > 0 && segment.ASNs[i-1] == asn {
+					positions[len(positions)-1].Repeat++
+					continue
+				}
 				positions = append(positions, tracePosition{
-					Column: len(positions), Label: fmt.Sprintf("AS%d", asn), Kind: "asn",
+					Column: len(positions), Label: fmt.Sprintf("AS%d", asn), Kind: "asn", Repeat: 1,
 				})
 			}
 			continue

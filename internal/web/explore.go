@@ -33,12 +33,14 @@ func (s *Server) explore(w http.ResponseWriter, r *http.Request, defaultTab stri
 	switch tab {
 	case "diag":
 		v.Diag = s.runDiagnostics(r)
+		v.Trace = s.blankTrace(r)
 	case "trace":
 		v.Trace = s.runAsPathTrace(r)
 		v.Remote = v.Trace.Remote
 	default:
 		v.LG = s.runLookingGlass(r)
 		v.Remote = v.LG.Remote
+		v.Trace = s.blankTrace(r)
 	}
 	render(w, s.log, "explore.html", v)
 }

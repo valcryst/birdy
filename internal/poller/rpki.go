@@ -3,6 +3,7 @@ package poller
 import (
 	"context"
 	"maps"
+	"strings"
 	"time"
 
 	"github.com/floreabogdan/birdy/internal/birdc"
@@ -29,6 +30,9 @@ type RPKIFeed struct {
 	// ROAs4Reported and ROAs6Reported say BIRD printed that family's count. A down
 	// channel prints no Routes line, and that zero is an absence, not a count.
 	ROAs4Reported, ROAs6Reported bool
+	// ROATables names the tables this feed's roa channels fill. Their entries are
+	// ROAs, so they are kept out of every route count whatever they are called.
+	ROATables []string
 	// SerialSince is when birdy first saw the current session and serial. BIRD's
 	// "Last update" resets on every refresh even when the cache has nothing new,
 	// so this is the only clock on how long the data has stood still. It starts
@@ -207,6 +211,20 @@ func (p *Poller) rpkiReadDue(now time.Time) (all, forced bool) {
 	return forced || p.lastRPKI.IsZero() || now.Sub(p.lastRPKI) >= rpkiInterval, forced
 }
 
+// ROATables returns the tables the RPKI feeds fill, as their roa channels last
+// named them.
+func (p *Poller) ROATables() map[string]bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	tables := map[string]bool{}
+	for _, f := range p.rpki {
+		for _, t := range f.ROATables {
+			tables[t] = true
+		}
+	}
+	return tables
+}
+
 // readRPKIFeed reads one feed's detail and reports whether the reading is usable.
 // A failed read returns false: it says nothing about the feed, so the caller
 // keeps what it knew.
@@ -217,6 +235,11 @@ func (p *Poller) readRPKIFeed(ctx context.Context, name string, prior RPKIFeed, 
 	}
 	f := RPKIFeed{Cache: *d.RPKI, CheckedAt: now, SerialSince: now}
 	f.ROAs4, f.ROAs6, f.ROAs4Reported, f.ROAs6Reported = d.RPKI.ROAs(d.Channels)
+	for _, c := range d.Channels {
+		if strings.HasPrefix(c.AFI, "roa") && c.Table != "" {
+			f.ROATables = append(f.ROATables, c.Table)
+		}
+	}
 	// Serials are per session: the same number under a new session is new data.
 	// A feed that was retained keeps its clock here, so a reply that lost the
 	// protocol does not reset how long its data has stood still.

@@ -19,8 +19,10 @@ const (
 
 	traceKindASN = "asn"
 
-	// Columns the session context takes in front of the path: the local AS, then
-	// the neighbor.
+	// Columns the session context takes in front of the path: the local AS with
+	// its iBGP neighbors, which share its AS, then a neighbor that keeps itself
+	// off the path, such as a route server. That column is empty, and takes no
+	// room, when no route came from one.
 	traceSessionColumns = 2
 )
 
@@ -80,7 +82,7 @@ func (t traceSession) String() string {
 // startsPath reports whether the first path position is the neighbor itself. Only
 // an eBGP session prepends the neighbor's AS; an iBGP session or a route server
 // that keeps itself out of the path leaves another AS first, and then the
-// session and the path are not claimed to meet.
+// neighbor stays its own node in front of the path.
 func (t traceSession) startsPath(first tracePosition) bool {
 	return t.role == "eBGP" && first.Kind == traceKindASN && first.Label == fmt.Sprintf("AS%d", t.neighborAS)
 }
@@ -116,20 +118,27 @@ type traceNodeSpec struct {
 	Group    bool
 	Linked   bool
 	Session  bool
+	Repeat   int
+}
+
+// repeat is at least one: session nodes and grouped segments stand for one AS
+// or one segment, never for a prepend.
+func (s traceNodeSpec) repeat() int {
+	return max(s.Repeat, 1)
 }
 
 // key identifies the node the spec merges into. A confirmed origin is shared by
 // every route that ends in the same AS whatever its length, a neighbor that is
 // not on the path stays per session, and path nodes stay per position so a
-// prepend remains its own hop.
+// prepend remains its own hop. A neighbor on the path is a path position too.
 func (s traceNodeSpec) key() string {
-	switch s.Role {
-	case traceRoleLocal, traceRoleOrigin:
+	switch {
+	case s.Role == traceRoleLocal, s.Role == traceRoleOrigin:
 		return s.Role + "|" + s.Label
-	case traceRoleNeighbor:
+	case s.Role == traceRoleNeighbor && s.Protocol != "":
 		return s.Role + "|" + s.Label + "|" + s.Protocol
 	}
-	return fmt.Sprintf("%s|%d|%s|%s", s.Role, s.Column, s.Kind, s.Label)
+	return fmt.Sprintf("path|%d|%s|%s", s.Column, s.Kind, s.Label)
 }
 
 func (b *traceBuilder) routeSpecs(protocol string, session traceSession, hasSession bool, positions []tracePosition, complete bool) []traceNodeSpec {
@@ -145,8 +154,10 @@ func (b *traceBuilder) routeSpecs(protocol string, session traceSession, hasSess
 	local := traceNodeSpec{Label: fmt.Sprintf("AS%d", session.localAS), Kind: traceKindASN, Role: traceRoleLocal, Detail: "Local AS"}
 	neighborLabel := fmt.Sprintf("AS%d", session.neighborAS)
 	detail := session.role + " neighbor"
+	// The neighbor that starts the path sits in the first path column, so a route
+	// that reached the same AS over iBGP or a route server meets it there.
 	if session.startsPath(positions[0]) {
-		specs := pathSpecs(positions, 1, complete)
+		specs := pathSpecs(positions, traceSessionColumns, complete)
 		specs[0].Linked, specs[0].Session = true, true
 		if specs[0].Role == traceRolePath {
 			specs[0].Role, specs[0].Detail = traceRoleNeighbor, detail
@@ -157,8 +168,14 @@ func (b *traceBuilder) routeSpecs(protocol string, session traceSession, hasSess
 		Label: neighborLabel, Kind: traceKindASN, Role: traceRoleNeighbor, Detail: detail,
 		Protocol: protocol, Column: 1, Linked: true, Session: true,
 	}
+	if session.role == "iBGP" {
+		neighbor.Column = 0
+	}
+	// The route still entered over this session, so the neighbor hands over to
+	// the first path AS. Inside the local AS that is the AS adjacency the path
+	// implies; past a route server it is only the session, not a hop.
 	specs := pathSpecs(positions, traceSessionColumns, complete)
-	specs[0].Linked = false
+	specs[0].Linked, specs[0].Session = true, session.role != "iBGP"
 	return append([]traceNodeSpec{local, neighbor}, specs...)
 }
 
@@ -170,7 +187,7 @@ func pathSpecs(positions []tracePosition, firstColumn int, complete bool) []trac
 	for i, p := range positions {
 		specs = append(specs, traceNodeSpec{
 			Label: p.Label, Kind: p.Kind, Role: traceRolePath,
-			Column: firstColumn + p.Column, Group: p.Group, Linked: i > 0,
+			Column: firstColumn + p.Column, Group: p.Group, Linked: i > 0, Repeat: p.Repeat,
 		})
 	}
 	if last := &specs[len(specs)-1]; complete && last.Kind == traceKindASN {

@@ -104,14 +104,14 @@
 				{{end}}
 			</section>
 
-			<section data-tab-panel="trace" {{if ne .Tab "trace"}}hidden{{end}} class="tab-panel">
+			<section data-tab-panel="trace" {{if ne .Tab "trace"}}hidden{{end}}{{if .Trace.Deferred}} data-tab-load{{end}} class="tab-panel">
 				{{with .Trace}}
 				<div class="card">
 					<div class="card-body">
 						<form method="get" action="/lg" class="trace-form">
 							<input type="hidden" name="tab" value="trace">
-							<div class="field">
-								<label for="trace-target">Prefix or IP address</label>
+							<div class="field trace-target-field">
+								<div class="trace-label-row"><label for="trace-target">Prefix or IP address</label>{{template "help-button" "trace-help"}}</div>
 								<input type="text" id="trace-target" name="target" class="mono" value="{{.Target}}" placeholder="a prefix or an IP address" spellcheck="false" autocomplete="off" required>
 							</div>
 							{{if .TableNames}}
@@ -124,8 +124,18 @@
 							</div>
 							{{end}}
 							<button class="btn btn-primary" type="submit">{{template "icon-search"}}Trace</button>
+							{{if .RIB}}
+							<dl class="trace-rib" title="BIRD's show route count, refreshed by the poller once a minute">
+								{{range .RIB}}<div><dt class="mono">{{.Table}}</dt><dd><b class="mono">{{comma .Routes}}</b> routes · <b class="mono">{{comma .Networks}}</b> prefixes</dd></div>{{end}}
+							</dl>
+							{{end}}
 						</form>
-						<div class="hint">Read-only. BIRD answers the routes for the target and the AS path of each. Path hops come from the AS_PATH only: an AS_SET or a confederation segment is one group, because the path gives no order inside it. Local AS and BGP neighbors come from BIRD's session state when the router reports it.</div>
+						<div popover id="trace-help" class="section-help" aria-label="How the AS-path trace works">
+							{{template "help-close" "trace-help"}}
+							<p>Read-only. BIRD answers the routes for the target and the AS path of each. Enter a prefix or an IP address; an ASN is refused, because BIRD would have to walk a whole table to find its routes.</p>
+							<p>Path hops come from the AS_PATH only. An AS_SET or a confederation segment is one group, because the path gives no order inside it.</p>
+							<p>The local AS and the BGP neighbors come from BIRD's session state when the router reports it. A route learned over iBGP or from a route server is drawn through that neighbor to the first AS of its path.</p>
+						</div>
 					</div>
 				</div>
 
@@ -286,6 +296,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/explore.js"></script>
-<script src="/static/trace.js?v=dev-ui5"></script>
+<script src="/static/trace.js?v=dev-ui9"></script>
 </body>
 </html>
