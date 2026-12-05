@@ -8,7 +8,7 @@
 
 - [ ] `gofmt -l .` prints nothing, `go vet ./...` and `golangci-lint run` pass
 - [ ] `go test ./...` passes; behavior changes come with tests
-- [ ] Fits birdy's opinionated, single-router scope (or was discussed in an issue first)
+- [ ] Fits birdy-ng's opinionated, single-router scope (or was discussed in an issue first)
 - [ ] No new dependency, or the PR justifies it
 - [ ] No secrets logged or rendered to the browser
 

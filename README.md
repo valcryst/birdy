@@ -1,6 +1,6 @@
 <div align="center">
 
-# birdy
+# birdy-ng
 
 **A web UI for [BIRD](https://bird.network.cz/) 2.x, with opt-in BIRD 3.3.x, that runs _on_ your router.**
 
@@ -8,7 +8,7 @@ eBGP/iBGP sessions, import/export policy, RPKI, RTBH, BFD — modelled in a data
 rendered to `bird.conf`, and applied with an armed auto-revert. Plus live visibility
 into what every session is actually doing.
 
-_One router is managed locally. Multiple Birdy routers can be observed safely._
+_One router is managed locally. Multiple birdy-ng routers can be observed safely._
 
 [![CI](https://github.com/floreabogdan/birdy/actions/workflows/ci.yml/badge.svg)](https://github.com/floreabogdan/birdy/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/floreabogdan/birdy?sort=semver)](https://github.com/floreabogdan/birdy/releases)
@@ -18,7 +18,7 @@ _One router is managed locally. Multiple Birdy routers can be observed safely._
 
 <br>
 
-<img src="docs/screenshots/dashboard.png" alt="birdy dashboard" width="880">
+<img src="docs/screenshots/dashboard.png" alt="birdy-ng dashboard" width="880">
 
 </div>
 
@@ -26,14 +26,14 @@ _One router is managed locally. Multiple Birdy routers can be observed safely._
 
 ## What it is
 
-birdy is a single Go binary you run on a BIRD router, under systemd or in a container.
+birdy-ng is a single Go binary you run on a BIRD router, under systemd or in a container.
 It gives you:
 
 - a **live dashboard** of every BGP session, read straight from BIRD's control socket, and
 - a **model** of the config — peers, policies, prefix/AS sets — that it renders into the
   whole `bird.conf` and can apply for you, safely, with a one-command rollback.
 
-**It works the moment you install it.** No flags to discover, no unit to edit: birdy detects what
+**It works the moment you install it.** No flags to discover, no unit to edit: birdy-ng detects what
 the router can do — `bgpq4` for IRR expansion, `ping`/`traceroute` for diagnostics — and enables it.
 Writing `bird.conf` is still a deliberate act you take in the UI, not something it does on install.
 
@@ -68,22 +68,22 @@ Writing `bird.conf` is still a deliberate act you take in the UI, not something 
 ## Read this before you install it
 
 > [!WARNING]
-> **birdy is beta software. Expect bugs.** It is a personal project released in the hope it is
+> **birdy-ng is beta software. Expect bugs.** It is a personal project released in the hope it is
 > useful to someone else. Nothing here has been through the kind of testing a piece of routing
 > infrastructure deserves.
 
 > [!CAUTION]
-> **Do not point birdy at a router with a configuration you care about.** birdy does not import,
+> **Do not point birdy-ng at a router with a configuration you care about.** birdy-ng does not import,
 > merge with, or preserve an existing `bird.conf`. It renders the _entire_ config file from its own
 > database. Anything it does not know about — a protocol, a filter, a table, a hand-tuned option —
-> does not exist as far as birdy is concerned, and would be gone from any config it wrote. Use it on
-> a **new router**, or on one whose config you are content to re-create inside birdy from scratch.
+> does not exist as far as birdy-ng is concerned, and would be gone from any config it wrote. Use it on
+> a **new router**, or on one whose config you are content to re-create inside birdy-ng from scratch.
 
-**birdy is opinionated.** It does not expose every knob BIRD has. It renders what its authors believe
+**birdy-ng is opinionated.** It does not expose every knob BIRD has. It renders what its authors believe
 is good practice — RFC 8212 default-deny on export, bogon prefix and ASN filtering, large communities
 to tag route origin, enforce-first-AS on eBGP, next-hop-self on iBGP, RPKI invalid drop — and it will
 happily refuse to render a config it thinks is a route leak. Anything it does not model goes in a raw
-block, appended verbatim. If you disagree with those opinions, birdy is the wrong tool and you should
+block, appended verbatim. If you disagree with those opinions, birdy-ng is the wrong tool and you should
 write `bird.conf` by hand. That is a perfectly good way to run a router.
 
 **There is no support.** No warranty, no SLA, no guarantee of fitness for anything. Issues and pull
@@ -96,7 +96,7 @@ moment you ran it. See [LICENSE](LICENSE).
 > 📖 **Full guide:** [`docs/USAGE.md`](docs/USAGE.md) walks through installing every
 > dependency, each command-line flag, and what every peer and policy knob does.
 
-birdy runs on the router, next to BIRD. Pick one of these.
+birdy-ng runs on the router, next to BIRD. Pick one of these.
 
 <details open>
 <summary><b>Download a binary</b></summary>
@@ -126,7 +126,7 @@ sudo apt install ./birdy_*_amd64.deb
 sudo dnf install ./birdy-*.x86_64.rpm
 ```
 
-The package does **not** start birdy — set it up first, as the post-install message explains:
+The package does **not** start birdy-ng — set it up first, as the post-install message explains:
 
 ```sh
 sudo birdy init --db /var/lib/birdy/birdy.db --asn 64496 --router-id 192.0.2.1
@@ -201,16 +201,16 @@ default), so it needs to run as a user in BIRD's group — the packaged unit
 `bird`, with `ProtectSystem=strict`. Run `init` under `sudo` if you like: it hands the database it
 creates to that account, so the service can write its own state.
 
-birdy then **listens on port 8080 on every interface**, and enables whatever the router can do. Two
+birdy-ng then **listens on port 8080 on every interface**, and enables whatever the router can do. Two
 things follow from that, and both are one setting away:
 
-- **Set the access list.** Settings → Access control takes the IPs allowed to reach birdy at all;
-  anything else has its connection closed with no response. Until you do, birdy accepts connections
+- **Set the access list.** Settings → Access control takes the IPs allowed to reach birdy-ng at all;
+  anything else has its connection closed with no response. Until you do, birdy-ng accepts connections
   from anywhere and says so on the dashboard. **There is no TLS by default** — on a public address the
-  login crosses the network in the clear, so either terminate TLS in birdy itself
+  login crosses the network in the clear, so either terminate TLS in birdy-ng itself
   (`--tls-cert`/`--tls-key`), restrict it to a management range you trust, or run it closed with
   `birdy server --listen 127.0.0.1:8080` and an SSH tunnel.
-- **Run it as a viewer, if you prefer.** Add `--read-only` to the unit and birdy never writes
+- **Run it as a viewer, if you prefer.** Add `--read-only` to the unit and birdy-ng never writes
   `bird.conf` or issues a write command to BIRD. Out of the box it *can* write — but only when you
   press Adopt and then Apply, both deliberate acts with a diff, a backup and an armed auto-revert.
 
@@ -229,9 +229,9 @@ things follow from that, and both are one setting away:
   when a session drops, recovers, flaps, hits its limit, or a config is applied/reverted; with
   per-destination event filtering and repeat-suppression
 - An alert when BIRD itself becomes unreachable — the one failure session alerts can't catch
-- A config-drift alert when `bird.conf` changes outside birdy — a hand edit, a `birdc` reconfigure, or a
-  revert birdy did not perform
-- Route-count history charts, on the dashboard grid and per peer, from samples birdy records itself —
+- A config-drift alert when `bird.conf` changes outside birdy-ng — a hand edit, a `birdc` reconfigure, or a
+  revert birdy-ng did not perform
+- Route-count history charts, on the dashboard grid and per peer, from samples birdy-ng records itself —
   no Prometheus or Grafana needed to see when a session started leaking. Hover one and it names the
   point under the cursor: how many routes, and when
 - A Prometheus `/metrics` endpoint (on once the access list is narrowed) and a public `/healthz` probe
@@ -255,7 +255,7 @@ things follow from that, and both are one setting away:
 - Guided peer profiles for transit, IX route-server, bilateral/PNI, customer, and iBGP sessions.
   Profiles fill conservative transport and limit defaults but never choose export policy, save, or apply.
 - Disable a session from the peers list: it renders BIRD's `disabled`, so BIRD stops connecting
-  entirely — and birdy reads that back as *disabled*, not as a session that failed
+  entirely — and birdy-ng reads that back as *disabled*, not as a session that failed
 - iBGP with next-hop-self and route reflection; AS-path prepending, export communities, one-click
   drain (RFC 8326 graceful shutdown), and BFD per peer
 - Composable import and export policy chains that can match communities, rather than one policy per
@@ -278,7 +278,7 @@ things follow from that, and both are one setting away:
   session shows its serial, how long that serial has stood still, and the ROAs it holds (also on
   `/metrics`), so a feed that is connected but stale is visible, and it can be restarted from there.
   The highest RTR version can be pinned per server, for a cache that will not negotiate down
-- A raw config block for everything birdy does not model, checked by `bird -p` before it saves
+- A raw config block for everything birdy-ng does not model, checked by `bird -p` before it saves
 
 **Preview and apply**
 - The whole candidate `bird.conf`, rendered from the model, with a syntax check via `bird -p`
@@ -290,36 +290,36 @@ things follow from that, and both are one setting away:
   the daemon, then `configure [soft] timeout` — BIRD holds the new config with an armed auto-revert.
   Confirm within the window to keep it; do nothing and BIRD reverts on its own. Soft reload re-runs
   filters without bouncing sessions.
-- **The authorship guard**: birdy stores a hash of what it wrote and refuses to overwrite a
+- **The authorship guard**: birdy-ng stores a hash of what it wrote and refuses to overwrite a
   `bird.conf` it did not author. A hand-managed file must be explicitly adopted (which backs it up).
 - **Apply history**: every applied config is kept — browse it, diff any version against what is
   running, and re-apply an old one (the emergency-rollback path). `birdy doctor` checks readiness.
 
-For apply to work, birdy needs write access to `bird.conf` and its directory, and `--bird-conf` must
+For apply to work, birdy-ng needs write access to `bird.conf` and its directory, and `--bird-conf` must
 be the same path BIRD was started with (`bird -c`). Passwords go to disk (BIRD needs them) but are
 still masked everywhere in the browser.
 
 ## Security
 
-**birdy listens on every interface, and serves plaintext HTTP by default.** It ships that way on
+**birdy-ng listens on every interface, and serves plaintext HTTP by default.** It ships that way on
 purpose — a router UI that needs a config file edited before it answers is a UI nobody sets up — but
 it means the first thing to do after logging in is narrow who can reach it.
 
 The **IP allow-list** (Settings → Access control) is that control: every request from an address you
 did not list has its connection closed with no response at all. Loopback is always allowed, so an SSH
-tunnel can never lock you out. While the list still allows everything, birdy says so once in its
+tunnel can never lock you out. While the list still allows everything, birdy-ng says so once in its
 startup log and flags it on that settings page. The unauthenticated `/metrics` endpoint is gated on it
 too — no cookie can protect a Prometheus scrape, so
 it stays closed until the list is narrowed, and starts serving the moment it is.
 
-birdy answers a browser only when it is addressed by **IP, `localhost`, or a host name listed under
+birdy-ng answers a browser only when it is addressed by **IP, `localhost`, or a host name listed under
 Settings → Access control → Allowed host names** — a defence against DNS rebinding, where a hostile
-page points its own name at birdy to reach it from your trusted address. If you browse to birdy by
+page points its own name at birdy-ng to reach it from your trusted address. If you browse to birdy-ng by
 name, add that name (reach it by IP or SSH tunnel first; the refusal page explains how).
 
 That is not encryption. On a public address the login and session cookie cross the network in the
 clear, and an allow-list does nothing about interception — only about who may connect. Either
-terminate TLS in birdy itself — pass a PEM certificate and key (`--tls-cert`/`--tls-key`) and it
+terminate TLS in birdy-ng itself — pass a PEM certificate and key (`--tls-cert`/`--tls-key`) and it
 serves native HTTPS (TLS 1.2+) — or, if the router is on the public internet, restrict it to a
 management range you control, or run it closed:
 
@@ -329,12 +329,12 @@ birdy server --listen 127.0.0.1:8080     # then: ssh -L 8080:127.0.0.1:8080 rout
 
 An **audit log** on the timeline records every operator action, attributed to the user who made it.
 
-BGP MD5 session passwords are stored **in the clear** in birdy's SQLite database, because that is the
+BGP MD5 session passwords are stored **in the clear** in birdy-ng's SQLite database, because that is the
 form BIRD needs them in. The database file is therefore as sensitive as `bird.conf` itself. Passwords
 are never rendered into the browser: the peer form shows a blank field meaning "unchanged", and both
 sides of the config diff are masked.
 
-If you want a pure viewer, add `--read-only` to the unit: birdy then never writes `bird.conf` and never
+If you want a pure viewer, add `--read-only` to the unit: birdy-ng then never writes `bird.conf` and never
 issues a write command to BIRD.
 
 ## Development
@@ -365,4 +365,4 @@ attribution and get no warranty.
 
 The bundled webfonts are [IBM Plex](https://github.com/IBM/plex), copyright IBM Corp., used under the
 SIL Open Font License 1.1 — see [`internal/web/static/fonts/LICENSE.txt`](internal/web/static/fonts/LICENSE.txt).
-That license covers the fonts only, not birdy.
+That license covers the fonts only, not birdy-ng.

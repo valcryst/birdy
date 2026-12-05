@@ -1,12 +1,12 @@
-# Contributing to birdy
+# Contributing to birdy-ng
 
-Thanks for your interest. birdy is a personal project released in the hope it is useful to
+Thanks for your interest. birdy-ng is a personal project released in the hope it is useful to
 someone else. Issues and pull requests are welcome — and, as the README says, may be ignored
 or declined. Please read this first so we don't waste each other's time.
 
 ## Before you start
 
-birdy is **deliberately opinionated**. It does not expose every knob BIRD has; it renders what
+birdy-ng is **deliberately opinionated**. It does not expose every knob BIRD has; it renders what
 its author believes is good practice (default-deny on export, bogon filtering, large-community
 origin tagging, enforce-first-AS, next-hop-self on iBGP, RPKI invalid drop) and will refuse to
 render a config it thinks is a route leak. It also keeps scope tight — one router, done well; no
@@ -41,7 +41,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o birdy ./cmd/birdy
 
 ## House conventions
 
-- **Comments explain *why*, not *what*.** birdy's comments carry the reasoning behind a decision;
+- **Comments explain *why*, not *what*.** birdy-ng's comments carry the reasoning behind a decision;
   match that. Don't add comments that restate the next line.
 - **Keep the dependency list short.** The whole point is a single static binary; a new dependency
   needs a strong justification.
