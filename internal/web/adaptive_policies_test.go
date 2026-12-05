@@ -68,6 +68,38 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 	}
 }
 
+func TestAdaptiveNewPolicyOmitsConfigFunctions(t *testing.T) {
+	env := policyEnv(t)
+
+	page := env.do(t, "GET", "/policies/new", nil).Body.String()
+	if !strings.Contains(page, "Stage policy") || strings.Contains(page, "lab_helper") {
+		t.Fatal("new policy must show the create form without listing unrelated functions")
+	}
+}
+
+func TestAdaptivePolicyEditShowsSourceOfDirectlyCalledFunctions(t *testing.T) {
+	env := policyEnv(t)
+	writeAdaptiveFile(t, env.confPath, `router id 10.99.0.1;
+function match_route() -> bool { return true; }
+function lab_helper() -> bool { return false; }
+filter orphan_export {
+  # lab_helper()
+  if match_route() then accept;
+  reject;
+}
+include "bgp.d/*.conf";
+`)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/policies/orphan_export/edit", nil).Body.String()
+	if !strings.Contains(page, "<summary") || !strings.Contains(page, "function match_route() -&gt; bool { return true; }") {
+		t.Error("the called function must have an expandable definition")
+	}
+	if strings.Contains(page, "function lab_helper()") || strings.Contains(page, "data-insert") {
+		t.Error("a commented call must not show a definition or an insert button")
+	}
+}
+
 // policyNames lists the model rows, so a test can prove an Adaptive route wrote none
 // beside the built-ins the store seeds.
 func policyNames(t *testing.T, env *testEnv) []string {

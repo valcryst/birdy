@@ -1,5 +1,3 @@
-// Filter form: mirrors the body into the block preview and inserts a function
-// call at the cursor. With JS off the page still shows the block and the names.
 (function () {
   var form = document.querySelector("form[data-filter-form]");
   if (!form) return;
@@ -23,14 +21,4 @@
 
   form.addEventListener("input", render);
   form.addEventListener("change", render);
-
-  Array.prototype.forEach.call(form.querySelectorAll("[data-insert]"), function (button) {
-    button.addEventListener("click", function () {
-      var call = button.getAttribute("data-insert");
-      if (!call) return;
-      body.setRangeText(call, body.selectionStart, body.selectionEnd, "end");
-      body.focus();
-      render();
-    });
-  });
 })();

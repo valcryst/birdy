@@ -93,11 +93,16 @@
 							<pre class="code-block" data-filter-preview data-name="{{.Name}}">{{.Block}}</pre>
 						</div>
 					</div>
-					{{if .Functions}}
+					{{with .CalledFunctions}}
 					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-terminal"}}Functions in this config</span></div>
+						<div class="card-header"><span class="card-title">Called functions</span></div>
 						<div class="card-body">
-							<div class="attr-chips">{{range .Functions}}<button type="button" class="chip" data-insert="{{.}}()" title="Insert {{.}}() into the body">{{.}}()</button>{{end}}</div>
+							{{range .}}
+							<details>
+								<summary class="mono">{{.Name}}()</summary>
+								<pre class="code-block">{{.Code}}</pre>
+							</details>
+							{{end}}
 						</div>
 					</div>
 					{{end}}

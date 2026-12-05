@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -74,10 +73,9 @@ type adaptivePolicyFormView struct {
 	// Body is the filter body as the file writes it, or what a refused save posted.
 	Body string
 	// Block is the block the draft would write, for the page's preview.
-	Block string
-	// Functions are the functions the config declares, offered for insertion.
-	Functions      []string
-	PendingRemoval bool
+	Block           string
+	functionSources map[string]string
+	PendingRemoval  bool
 	// Err stops the form because the files cannot be read; Why is a refusal that
 	// leaves the page readable.
 	Err       string
@@ -309,7 +307,6 @@ func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error)
 		return v, nil
 	}
 	v.Files, v.File = adaptivePolicyFiles(source)
-	v.Functions = adaptivePolicyFunctions(source.parsed)
 	held, err := s.readAdaptiveObjectDraft(source)
 	if err != nil {
 		v.Why = "The pending config draft cannot be read: " + err.Error()
@@ -323,6 +320,7 @@ func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error)
 		if err := fillPolicyFormBody(&v, source); err != nil {
 			return v, err
 		}
+		v.functionSources = adaptiveFunctionSources(source.parsed)
 	}
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "filter")
@@ -476,28 +474,6 @@ func adaptiveFirstBGPFile(parsed *birdcfg.ParsedConfig) string {
 		}
 	}
 	return ""
-}
-
-// adaptivePolicyFunctions names every function the config declares, so a body can
-// call one that stands in the operator's own files.
-func adaptivePolicyFunctions(parsed *birdcfg.ParsedConfig) []string {
-	seen := make(map[string]bool)
-	var names []string
-	for _, file := range parsed.Files {
-		for _, node := range file.Nodes {
-			if node.Kind != birdcfg.NodeFunction || len(node.Head) < 2 {
-				continue
-			}
-			name := node.Head[1].Text
-			if seen[name] {
-				continue
-			}
-			seen[name] = true
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
-	return names
 }
 
 // adaptivePolicyRows lists every named filter the files declare. A name declared
