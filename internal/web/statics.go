@@ -50,6 +50,12 @@ func (s *Server) selectedStaticRoutesView(r *http.Request) (staticRoutesView, er
 }
 
 func (s *Server) handleStaticRoutesList(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveStaticRoutesList(w, r)
+		return
+	}
 	v, err := s.selectedStaticRoutesView(r)
 	if err != nil {
 		s.serverError(w, "read the static routes page", err)
@@ -76,6 +82,12 @@ func (s *Server) apiModelStaticRoutes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStaticRouteNew(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveStaticRouteForm(w, r)
+		return
+	}
 	s.renderStaticRouteForm(w, staticRouteFormView{
 		Active: "library", ReadOnly: s.readOnly, IsNew: true,
 		Route: store.StaticRoute{Action: store.StaticVia, Enabled: true},
@@ -83,6 +95,12 @@ func (s *Server) handleStaticRouteNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStaticRouteEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveStaticRouteForm(w, r)
+		return
+	}
 	route, err := s.staticRouteFromPath(w, r)
 	if err != nil {
 		return
@@ -93,6 +111,12 @@ func (s *Server) handleStaticRouteEdit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStaticRouteSave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveStaticRouteSave(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -144,6 +168,12 @@ func (s *Server) handleStaticRouteSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleStaticRouteDelete(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveStaticRouteDelete(w, r)
+		return
+	}
 	route, err := s.staticRouteFromPath(w, r)
 	if err != nil {
 		return

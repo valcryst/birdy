@@ -1,0 +1,120 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{if .IsNew}}new static route{{else}}{{.Prefix}}{{end}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">{{if .IsNew}}New static route{{else}}Edit static route{{end}}</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/library/static-routes">Static routes</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Prefix}}{{end}}</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>{{if .IsNew}}Add static route{{else}}Edit {{.Prefix}}{{end}}</h1>
+					<div class="page-sub">
+						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
+						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
+					</div>
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+			{{with .Draft}}
+			<div class="card">
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}A pending draft exists; this change is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
+				</div>
+			</div>
+			{{end}}
+			{{if .Blockers}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="card-body">
+					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
+				</div>
+			</div>
+			{{end}}
+
+			{{if .CanSave}}
+			<form method="post" action="{{if .IsNew}}/library/static-routes/new{{else}}/library/static-routes/{{.ID}}/edit{{end}}">
+			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			<div class="card">
+				<div class="card-body">
+					{{if .IsNew}}
+					<div class="field">
+						<label for="protocol">Protocol</label>
+						<select id="protocol" name="protocol" required>
+							{{range .Targets}}<option value="{{.Name}}"{{if eq .Name $.Protocol}} selected{{end}}>{{.Name}} ({{.Family}}{{if .Table}}, table {{.Table}}{{end}})</option>{{end}}
+						</select>
+						<div class="hint">The route goes into this existing <span class="mono">protocol static</span> block. birdy does not create a protocol.</div>
+						{{with index .Errs "protocol"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="prefix">Prefix</label>
+						<input type="text" id="prefix" name="prefix" class="mono" value="{{.Prefix}}" placeholder="198.51.100.0/26 or 2001:db8:1::/64" autocomplete="off" required>
+						<div class="hint">The destination this route covers. It has to match the address family of the selected protocol.</div>
+						{{with index .Errs "prefix"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					{{else}}
+					<div class="field">
+						<label>Protocol</label>
+						<div class="mono">{{.Protocol}}</div>
+						<div class="hint">
+							Channel <span class="mono">{{.Family}}</span>{{if .Table}}, table <span class="mono">{{.Table}}</span>{{end}}.
+							The channel and its table are read-only here and stay as they are; a save rewrites only the route statement.
+						</div>
+					</div>
+					<div class="field">
+						<label>Prefix</label>
+						<div class="mono">{{.Prefix}}</div>
+						<div class="hint">The prefix addresses this route and cannot be changed. Remove the route and stage a new one to move it.</div>
+					</div>
+					{{end}}
+					<div class="field">
+						<label for="action">Action</label>
+						<select id="action" name="action">
+							<option value="via" {{if eq .Action "via"}}selected{{end}}>via: forward to a next hop</option>
+							<option value="blackhole" {{if eq .Action "blackhole"}}selected{{end}}>blackhole: drop it silently</option>
+							<option value="unreachable" {{if eq .Action "unreachable"}}selected{{end}}>unreachable: drop it, send ICMP unreachable</option>
+							<option value="prohibit" {{if eq .Action "prohibit"}}selected{{end}}>prohibit: drop it, send ICMP admin-prohibited</option>
+						</select>
+						{{with index .Errs "action"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field" data-when-via {{if ne .Action "via"}}hidden{{end}}>
+						<label for="nextHop">Next hop</label>
+						<input type="text" id="nextHop" name="nextHop" class="mono" value="{{.NextHop}}" placeholder="10.0.0.2 or 2001:db8:ffff::2" autocomplete="off">
+						<div class="hint">
+							The router this traffic goes to. It has to be reachable another way, and it must not sit inside the route's own prefix.
+						</div>
+						{{with index .Errs "nextHop"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+				</div>
+			</div>
+			<div class="form-actions">
+				{{if .IsNew}}<button type="submit" class="btn btn-success">{{template "icon-plus"}}Stage route</button>{{else}}<button type="submit" class="btn btn-primary">Stage change</button>{{end}}
+				<a class="btn" href="/library/static-routes">Cancel</a>
+			</div>
+			</form>
+			{{else}}
+			<div class="form-actions"><a class="btn" href="/library/static-routes">Back to static routes</a></div>
+			{{end}}
+		</div>
+	</div>
+</div>
+<script src="/static/static-route-form.js"></script>
+</body>
+</html>
