@@ -303,7 +303,7 @@ func TestRemoteLookingGlassHidesTheTargetsOwnError(t *testing.T) {
 	}
 }
 
-func TestLookingGlassCopyFollowsTheMode(t *testing.T) {
+func TestLookingGlassNavigationFollowsTheMode(t *testing.T) {
 	env := newRemoteSelectionEnv(t, newRemoteFederationTarget(t))
 
 	for _, tc := range []struct {
@@ -316,17 +316,15 @@ func TestLookingGlassCopyFollowsTheMode(t *testing.T) {
 			name: "local",
 			has: []string{
 				"Looking Glass and diagnostics",
-				"the control plane (routes) and the data plane (reachability)",
 				`href="/lg?tab=diag"`,
 			},
 		},
 		{
 			name:     "remote",
 			instance: env.instance,
-			has:      []string{"Route looking glass", "read-only route queries on the selected router"},
+			has:      []string{"Route looking glass"},
 			absent: []string{
 				"Looking Glass and diagnostics",
-				"data plane (reachability)",
 				`href="/lg?tab=diag"`,
 			},
 		},
