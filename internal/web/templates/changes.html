@@ -20,7 +20,7 @@
 					{{if remoteView .}}
 					<div class="page-sub">What the selected instance would write to its config, and how it differs from what is running there.</div>
 					{{else if .Adaptive}}
-					<div class="page-sub"><span class="badge">Adaptive</span> Your own config files are the source of truth. birdy edits them in place and shows the diff per file; a mode switch is a local admin command, not a button here.</div>
+					<div class="page-sub"><span class="badge">Adaptive</span></div>
 					{{else if .ConfigMode}}
 					<div class="page-sub"><span class="badge">Native</span> birdy renders the whole config from its model. A mode switch is a local admin command, not a button here.</div>
 					{{end}}
@@ -348,37 +348,27 @@
 				</div>
 				<div class="card-body">
 					<div class="kv" style="margin:0">
-						<dt>Config mode</dt><dd>{{if .Adaptive}}<span class="badge">Adaptive</span> your config files are the source of truth{{else if .ConfigMode}}<span class="badge">Native</span> the model is the source of truth{{else}}reported by the target{{end}}</dd>
+						<dt>Config mode</dt><dd>{{if .Adaptive}}<span class="badge">Adaptive</span>{{else if .ConfigMode}}<span class="badge">Native</span>{{else}}reported by the target{{end}}</dd>
 						<dt>Candidate hash</dt><dd class="mono">{{if .CandidateHash}}{{shortsha .CandidateHash}}{{else}}no candidate{{end}}</dd>
 						<dt>Running hash</dt><dd class="mono">{{if .RunningHash}}{{shortsha .RunningHash}}{{else}}no config readable{{end}}</dd>
 						<dt>{{if .Adaptive}}Parsed{{else}}Model{{end}}</dt><dd>{{.PeerCount}} peers, {{.SetCount}} prefix sets, {{.PolicyCount}} policies</dd>
 					</div>
-					{{if and .CandidateHash .RunningHash}}
-						{{if eq .CandidateHash .RunningHash}}
-						<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">The config birdy would write already matches the file on disk, session passwords included.</p>
-						{{end}}
-					{{else}}
+					{{if not (and .CandidateHash .RunningHash)}}
 					<p class="text-muted" style="margin:10px 0 0;font-size:0.8125rem">birdy has nothing to compare: {{if not .CandidateHash}}{{if .Adaptive}}the config files could not be read{{else}}the model did not render a config{{end}}{{else}}the running config could not be read{{end}}.</p>
 					{{end}}
 				</div>
 			</div>
 
 			{{if and .Adaptive .Structures}}
-			{{/* An inventory, not a task: collapsed so the changed files stay the
-			     first thing the page puts in front of the operator. */}}
-			<details class="card collapse-card">
+			<details class="card collapse-card"{{if not .ChangedFiles}} open{{end}}>
 				<summary class="card-header">
-					<span class="card-title">{{template "icon-file"}}Structure birdy's model does not carry <span class="chip">{{.Structures.Total}}</span></span>
+					<span class="card-title">{{template "icon-file"}}Config structure <span class="chip">{{.Structures.Total}}</span></span>
 					<span class="collapse-hint"></span>
 				</summary>
 				<div class="card-body">
-					<p class="text-muted" style="margin-top:0;font-size:0.8125rem">
-						birdy cannot carry these constructs in its model. They stay in the files untouched and no
-						form here edits them. Open a kind to read each construct exactly as its file writes it, passwords masked.
-					</p>
 					<div class="table-scroll">
 						<table>
-							<thead><tr><th>Rubric</th><th>Construct</th><th>By subtype</th></tr></thead>
+							<thead><tr><th>Section</th><th>Construct</th><th>Details</th></tr></thead>
 							<tbody>
 								{{range $index, $category := .Structures}}
 								<tr>
@@ -390,7 +380,11 @@
 										</button>
 									</td>
 									<td class="mono">
-										{{range $category.Subtypes}}<span class="chip">{{.Count}} {{.Label}}</span> {{else}}<span class="text-muted">no subtype</span>{{end}}
+										{{if eq $category.Rubric "RPKI"}}
+											{{range $category.Findings}}<span class="chip">{{.Label}}</span> {{end}}
+										{{else}}
+											{{range $category.Subtypes}}<span class="chip">{{.Count}} {{.Label}}</span> {{end}}
+										{{end}}
 									</td>
 								</tr>
 								{{end}}
@@ -404,7 +398,7 @@
 			     path: the code is masked server-side and is already in the page. */}}
 			{{range $index, $category := .Structures}}
 			<div id="structure-modal-{{$index}}" class="structure-modal" hidden>
-				<div class="command-panel structure-panel" role="dialog" aria-modal="true" aria-label="{{$category.Label}} birdy does not model">
+				<div class="command-panel structure-panel" role="dialog" aria-modal="true" aria-label="{{$category.Rubric}}: {{$category.Label}}">
 					<div class="card-header">
 						<span class="card-title">{{template "icon-file"}}<span class="mono">{{$category.Label}}</span> <span class="chip">{{len $category.Findings}}</span></span>
 						<button type="button" class="btn btn-sm" data-structure-close>Close</button>
@@ -442,7 +436,7 @@
 						<div><span class="badge badge-warning">skipped</span> {{.Check.Skipped}}</div>
 						<div class="text-muted" style="margin-top:8px;font-size:0.8125rem">The candidate config has not been validated. It is rendered below regardless.</div>
 					{{else if .Check.OK}}
-						<div><span class="badge badge-success">passed</span> <span class="mono">bird -p</span> accepted the candidate config.</div>
+						<div><span class="badge badge-success">passed</span></div>
 					{{else}}
 						<div><span class="badge badge-danger">failed</span> <span class="mono">bird -p</span> rejected the candidate config.</div>
 					{{end}}

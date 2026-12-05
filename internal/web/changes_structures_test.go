@@ -83,6 +83,9 @@ protocol static lab_routes {
 	route 192.0.2.0/24 blackhole;
 	route 198.51.100.0/24 unreachable;
 }
+
+roa4 table r4;
+roa6 table r6;
 `
 
 func structureEnv(t *testing.T) *testEnv {
@@ -179,6 +182,8 @@ func TestAdaptiveStructuresReportUnmodeledConstructs(t *testing.T) {
 		{Type: "log", Category: "log", File: structureFile, Line: 54},
 		{Type: "filter", Category: "filter", Name: "lab_only", File: structureFile, Line: 56},
 		{Type: "table", Category: "table", Name: "t_extra4", File: structureFile, Line: 63, Rubric: rubricStatic},
+		{Type: "roa4 table", Category: "table", Subtype: "roa4", Name: "r4", File: structureFile, Line: 69},
+		{Type: "roa6 table", Category: "table", Subtype: "roa6", Name: "r6", File: structureFile, Line: 70},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("structures = %+v, want %+v", got, want)
@@ -189,7 +194,7 @@ func TestAdaptiveStructuresReportUnmodeledConstructs(t *testing.T) {
 		t.Fatalf("GET /changes = %d, want %d", rec.Code, http.StatusOK)
 	}
 	page := rec.Body.String()
-	const heading = "Structure birdy's model does not carry"
+	const heading = "Config structure"
 	start := strings.Index(page, heading)
 	if start < 0 {
 		t.Fatal("the adaptive changes page does not draw the structure card")
@@ -200,7 +205,7 @@ func TestAdaptiveStructuresReportUnmodeledConstructs(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		`<span class="chip">16</span>`,
+		`<span class="chip">18</span>`,
 		`class="mono">protocol</span>`,
 		`id="structure-modal-0"`,
 		`<span class="chip">1 static</span>`,
@@ -222,6 +227,12 @@ func TestAdaptiveStructuresReportUnmodeledConstructs(t *testing.T) {
 		}
 	}
 	structureRow(t, inventory, rubricStatic, "table")
+	row := structureRow(t, inventory, rubricRPKI, "table")
+	for _, table := range []string{`<span class="chip">roa4 table r4</span>`, `<span class="chip">roa6 table r6</span>`} {
+		if !strings.Contains(row, table) {
+			t.Errorf("the RPKI row does not show %s without opening the dialog", table)
+		}
+	}
 
 	if !strings.Contains(page, `<details class="card collapse-card">`) {
 		t.Error("the unchanged structure inventory should start collapsed")
@@ -394,7 +405,7 @@ func TestRemoteChangesPageHasNoStructureCard(t *testing.T) {
 	if !strings.Contains(page, "remote_orphan_a") || !strings.Contains(page, "Adaptive") {
 		t.Fatal("the remote adaptive changes page did not render")
 	}
-	if strings.Contains(page, "Structure birdy's model does not carry") {
+	if strings.Contains(page, "Config structure") {
 		t.Error("the remote page draws a structure card the target never sent")
 	}
 }
