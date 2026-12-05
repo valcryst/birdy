@@ -199,8 +199,10 @@ func TestAdaptivePeerChannelFilterSaveOfTheInheritedValueStagesNoOverride(t *tes
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
 	for _, want := range []string{
-		`id="ipv4_import" name="ipv4_import" class="mono" value="filter verizon_in"`,
-		`id="ipv4_export" name="ipv4_export" class="mono" value="none"`,
+		`<select id="ipv4_import" name="ipv4_import"`,
+		`<select id="ipv4_export" name="ipv4_export"`,
+		`<option value="filter verizon_in" selected>`,
+		`<option value="none" selected>`,
 		"Comes from template verizon",
 	} {
 		if !strings.Contains(page, want) {
@@ -369,6 +371,10 @@ func TestAdaptivePeerChannelFilterRefusesAFilterDeclaredAfterThePeer(t *testing.
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfFilterAfterPeer)
 	adoptValidAdaptiveConfig(t, env)
 
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	if strings.Contains(page, `<option value="filter late_in"`) {
+		t.Error("an undeclared-at-use filter must not appear in the dropdown")
+	}
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
 		"neighbor":    {"10.77.3.3"},
 		"ipv4_import": {"filter late_in"},
@@ -490,7 +496,7 @@ func TestAdaptivePeerChannelFilterShowsOnlyAFreshDraft(t *testing.T) {
 	}}})
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if want := `id="ipv4_export" name="ipv4_export" class="mono" value="filter verizon_out"`; !strings.Contains(page, want) {
+	if want := `<option value="filter verizon_out" selected>`; !strings.Contains(page, want) {
 		t.Errorf("the form should contain %q", want)
 	}
 
@@ -519,7 +525,7 @@ func TestAdaptivePeerChannelFilterIgnoresAStaleDraft(t *testing.T) {
 	}
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if want := `id="ipv4_export" name="ipv4_export" class="mono" value="none"`; !strings.Contains(page, want) {
+	if want := `<option value="none" selected>`; !strings.Contains(page, want) {
 		t.Errorf("the form should show the files' export, want %q", want)
 	}
 }

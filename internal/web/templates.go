@@ -23,7 +23,14 @@ var templateFS embed.FS
 //go:embed static/*.css static/*.js static/fonts/*.woff2 static/brand/*.svg
 var staticFS embed.FS
 
+type configDetailsView struct {
+	ID, Label, Where, Note string
+}
+
 var funcs = template.FuncMap{
+	"configDetails": func(id, label, where, note string) configDetailsView {
+		return configDetailsView{ID: "config-details-" + id, Label: label, Where: where, Note: note}
+	},
 	"remoteView": isRemoteView,
 	// remoteLink asks per destination, so a shared menu group cannot keep offering
 	// a link the remote guard would refuse.

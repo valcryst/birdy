@@ -46,7 +46,7 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Kind</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Kind</th><th>Used by</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Policies}}
 						<tr>
@@ -57,6 +57,9 @@
 								{{if .ReadOnlyReason}}<div><span class="badge badge-warning" title="{{.ReadOnlyReason}}">read-only</span></div>{{end}}
 							</td>
 							<td><span class="badge">{{.Kind}}</span></td>
+							<td>
+								{{range .Users}}<a class="chip mono" href="{{.Href}}">{{.Name}}</a>{{if .Staged}} <span class="badge">pending</span>{{end}} {{else}}<span class="text-muted">No BGP peers</span>{{end}}
+							</td>
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnlyReason)}}
 								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
@@ -68,7 +71,7 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="3" class="empty">The config files declare no <span class="mono">filter</span>.</td></tr>
+						<tr><td colspan="4" class="empty">The config files declare no <span class="mono">filter</span>.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

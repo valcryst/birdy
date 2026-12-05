@@ -14,13 +14,6 @@ const (
 	rpkiPolicyKindFunction = "function"
 )
 
-// adaptiveRPKIPeerUse is one peer whose import channel carries a filter. Staged
-// marks the assignment the pending draft holds, not the files.
-type adaptiveRPKIPeerUse struct {
-	Name   string
-	Staged bool
-}
-
 // adaptiveRPKIPolicyRow is one filter or function the config ties to a ROA check.
 // Checks names the tables the code proves, never what a branch does with them.
 type adaptiveRPKIPolicyRow struct {
@@ -29,7 +22,7 @@ type adaptiveRPKIPolicyRow struct {
 	Checks string
 	// Via names the functions on the call path that hold the roa_check themselves.
 	Via      []string
-	Peers    []adaptiveRPKIPeerUse
+	Peers    []adaptivePolicyPeerUse
 	CalledBy []string
 	Problem  string
 	// PendingRemoval marks a filter the pending draft takes out of the files.
@@ -61,7 +54,7 @@ func adaptiveRPKIPolicyRows(source adaptiveConfig, pending configmap.Draft) []ad
 	for _, object := range objects {
 		evidence[object.node] = rpkiEvidenceOf(object, functions)
 	}
-	imports := rpkiImportUsers(source.parsed, pending)
+	imports := adaptivePolicyUsers(configmap.ProjectConfig(source.parsed), pending, "import")
 	included := rpkiIncludedObjects(objects, evidence, imports)
 	rows := make([]adaptiveRPKIPolicyRow, 0, len(included))
 	for _, object := range included {
@@ -107,7 +100,7 @@ func rpkiFunctionsByName(objects []rpkiCodeObject) map[string][]*birdcfg.Node {
 }
 
 func rpkiIncludedObjects(objects []rpkiCodeObject, evidence map[*birdcfg.Node]rpkiCodeEvidence,
-	imports map[string][]adaptiveRPKIPeerUse) []rpkiCodeObject {
+	imports map[string][]adaptivePolicyPeerUse) []rpkiCodeObject {
 	var included []rpkiCodeObject
 	for _, object := range objects {
 		ev := evidence[object.node]
@@ -120,7 +113,7 @@ func rpkiIncludedObjects(objects []rpkiCodeObject, evidence map[*birdcfg.Node]rp
 }
 
 func rpkiPolicyRowOf(object rpkiCodeObject, included, objects []rpkiCodeObject,
-	evidence map[*birdcfg.Node]rpkiCodeEvidence, imports map[string][]adaptiveRPKIPeerUse,
+	evidence map[*birdcfg.Node]rpkiCodeEvidence, imports map[string][]adaptivePolicyPeerUse,
 	pending configmap.Draft) adaptiveRPKIPolicyRow {
 	ev := evidence[object.node]
 	row := adaptiveRPKIPolicyRow{
@@ -188,8 +181,8 @@ func rpkiObjectsNamed(objects []rpkiCodeObject, name, kind string) int {
 }
 
 func rpkiFunctionPeers(name string, included []rpkiCodeObject,
-	evidence map[*birdcfg.Node]rpkiCodeEvidence, imports map[string][]adaptiveRPKIPeerUse) []adaptiveRPKIPeerUse {
-	var peers []adaptiveRPKIPeerUse
+	evidence map[*birdcfg.Node]rpkiCodeEvidence, imports map[string][]adaptivePolicyPeerUse) []adaptivePolicyPeerUse {
+	var peers []adaptivePolicyPeerUse
 	seen := make(map[string]bool)
 	for _, object := range included {
 		if object.kind != rpkiPolicyKindFilter || !evidence[object.node].functions[name] {
@@ -215,90 +208,6 @@ func rpkiFunctionCallers(name string, included []rpkiCodeObject,
 		}
 	}
 	return callers
-}
-
-// rpkiImportUsers maps a filter name to the peers whose effective import channel
-// names it. A staged channel assignment replaces the file's value, so the card
-// shows what an apply would write.
-func rpkiImportUsers(parsed *birdcfg.ParsedConfig, pending configmap.Draft) map[string][]adaptiveRPKIPeerUse {
-	users := make(map[string][]adaptiveRPKIPeerUse)
-	staged := stagedPeerDrafts(pending)
-	for _, peer := range configmap.ProjectConfig(parsed).Peers {
-		draft, hasDraft := staged[peer.Name]
-		if hasDraft && draft.Kind == configmap.ChangeDelete {
-			continue
-		}
-		for _, family := range []string{"ipv4", "ipv6"} {
-			imported, ok := rpkiPeerImportOf(peer, draft, family)
-			if !ok {
-				continue
-			}
-			users[imported.name] = appendRPKIPeerUse(users[imported.name],
-				adaptiveRPKIPeerUse{Name: peer.Name, Staged: imported.staged})
-		}
-	}
-	return users
-}
-
-type rpkiPeerImport struct {
-	name   string
-	staged bool
-}
-
-func rpkiPeerImportOf(peer configmap.BGPSession, draft configmap.PeerDraft, family string) (rpkiPeerImport, bool) {
-	stated := rpkiStatedImport(peer, family)
-	merged := stated
-	if draft.Kind == configmap.ChangeUpdate {
-		for _, channel := range draft.Channels {
-			if channel.Family != family {
-				continue
-			}
-			if channel.RemoveImport {
-				merged = ""
-				continue
-			}
-			if channel.Import != nil {
-				merged = rpkiFilterName(channel.Import)
-			}
-		}
-	}
-	if merged == "" {
-		return rpkiPeerImport{}, false
-	}
-	return rpkiPeerImport{name: merged, staged: merged != stated}, true
-}
-
-func rpkiStatedImport(peer configmap.BGPSession, family string) string {
-	for _, channel := range peer.Channels {
-		if channel.Family == family {
-			return rpkiChannelFilterName(channel.Import)
-		}
-	}
-	return ""
-}
-
-func rpkiChannelFilterName(filter configmap.ChannelFilter) string {
-	if filter.Mode != configmap.FilterNamed {
-		return ""
-	}
-	return filter.Name
-}
-
-func rpkiFilterName(ref *configmap.ChannelFilterRef) string {
-	if ref.Mode != configmap.FilterNamed {
-		return ""
-	}
-	return ref.Name
-}
-
-func appendRPKIPeerUse(uses []adaptiveRPKIPeerUse, use adaptiveRPKIPeerUse) []adaptiveRPKIPeerUse {
-	for at := range uses {
-		if uses[at].Name == use.Name {
-			uses[at].Staged = uses[at].Staged || use.Staged
-			return uses
-		}
-	}
-	return append(uses, use)
 }
 
 func stagedPeerDrafts(pending configmap.Draft) map[string]configmap.PeerDraft {

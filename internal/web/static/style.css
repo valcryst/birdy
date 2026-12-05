@@ -701,6 +701,10 @@ svg.sparkline[data-spark] { cursor: crosshair; }
 }
 .section-help p { margin: 0 0 var(--space-2); }
 .section-help p:last-child { margin-bottom: 0; }
+.config-details { overflow-wrap: anywhere; }
+.field-label { display: flex; align-items: center; gap: var(--space-1); margin-bottom: 4px; }
+.field-label .help-button { width: 22px; height: 22px; }
+.field-label label { margin-bottom: 0; }
 .choice-list {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -1424,7 +1428,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 [data-theme-style="modern"] input[type=tel],
 [data-theme-style="modern"] select,
 [data-theme-style="modern"] textarea {
-	background: var(--surface);
+	background-color: var(--surface);
 	min-height: var(--control-height);
 }
 [data-theme-style="modern"] input::placeholder,

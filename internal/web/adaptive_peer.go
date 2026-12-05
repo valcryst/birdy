@@ -155,28 +155,33 @@ type adaptivePeerFormView struct {
 	Template         string
 	Neighbor         string
 	NeighborOrigin   string
+	NeighborWhere    string
 	NeighborEditable bool
 
 	RemoteAS         string
 	RemoteASOrigin   string
+	RemoteASWhere    string
 	RemoteASEditable bool
 
 	SourceAddress         string
 	SourceAddressOrigin   string
+	SourceAddressWhere    string
 	SourceAddressEditable bool
 
 	Multihop         string
 	MultihopOrigin   string
+	MultihopWhere    string
 	MultihopEditable bool
 	Switches         []adaptivePeerSwitch
 	ChannelFilters   []adaptiveChannelFilterField
-	PolicyNames      []string
+	PolicyChoices    []adaptivePolicyChoice
 	ChannelLimits    []adaptiveChannelLimitField
 	ChannelOptions   []adaptiveChannelOptions
 	DraftView        string
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
 	PasswordOrigin string
+	PasswordWhere  string
 	// CanSave reports whether the files allow a draft at all. A field flag may still
 	// be false, and a save then carries only the fields it can.
 	CanSave     bool
@@ -395,20 +400,20 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.Template = peer.Template
 	v.Fields = adaptiveFieldsOf(peer)
 	v.Unsupported = adaptiveConstructsOf(peer.Unsupported)
-	v.PasswordOrigin = adaptivePeerPasswordOrigin(peer)
+	v.PasswordOrigin, v.PasswordWhere = adaptivePeerPasswordOrigin(peer)
 	v.ChannelOptions = adaptiveChannelOptionsOf(peer)
 	for _, channel := range peer.Channels {
 		v.Channels = append(v.Channels, channel.Family)
 	}
-	status, staged, ok, err := s.adaptiveStoredDraft(source)
-	switch {
-	case err != nil:
+	held, err := s.readAdaptiveObjectDraft(source)
+	if err != nil {
 		v.Why = "The pending config draft cannot be read: " + err.Error()
-	case ok:
-		v.Draft = &status
 	}
-	v.DraftView = status.ViewToken
-	active := adaptiveActivePeerDraft(staged, status, name)
+	if held.Present {
+		v.Draft = &held.Status
+	}
+	v.DraftView = held.Status.ViewToken
+	active := stagedPeerDrafts(held.Pending)[name]
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
 	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS, peer.Unsupported)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
@@ -423,11 +428,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.MultihopEditable = v.CanSave && multihop
 	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
-	for _, policy := range projection.Policies {
-		v.PolicyNames = append(v.PolicyNames, policy.Name)
-	}
-	slices.Sort(v.PolicyNames)
-	v.PolicyNames = slices.Compact(v.PolicyNames)
+	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
@@ -439,11 +440,11 @@ func adaptivePeerNeighborValue(v *adaptivePeerFormView, value configmap.ModelVal
 	switch value.Origin {
 	case configmap.OriginLocal:
 		v.Neighbor = value.Value
-		v.NeighborOrigin = "Stated in this peer block (" + value.Span.String() + ")."
+		v.NeighborWhere = value.Span.String()
 		return true
 	case configmap.OriginInherited:
-		v.NeighborOrigin = "Comes from template " + value.InheritedFrom + " (" +
-			value.Span.String() + "), so it cannot be changed here."
+		v.NeighborOrigin = "Comes from template " + value.InheritedFrom + "."
+		v.NeighborWhere = value.Span.String()
 	case configmap.OriginUnsupported:
 		v.NeighborOrigin = "The neighbor statement is one birdy cannot rewrite: " + value.Reason
 	default:
@@ -454,25 +455,14 @@ func adaptivePeerNeighborValue(v *adaptivePeerFormView, value configmap.ModelVal
 
 // Reads the statement's position and origin, never its value: the secret stays in
 // the file.
-func adaptivePeerPasswordOrigin(peer configmap.BGPSession) string {
+func adaptivePeerPasswordOrigin(peer configmap.BGPSession) (note, where string) {
 	switch peer.Password.Origin {
 	case configmap.OriginLocal:
-		return "Stated in this peer block (" + peer.Password.Span.String() + ")."
+		return "", peer.Password.Span.String()
 	case configmap.OriginInherited:
-		return "Comes from template " + peer.Password.InheritedFrom + " (" + peer.Password.Span.String() +
-			"); a password typed here overrides it."
+		return "Comes from template " + peer.Password.InheritedFrom + ".", peer.Password.Span.String()
 	}
-	return "The block states no password of its own."
-}
-
-// adaptiveActivePeerDraft is the one peer entry both the multihop and the channel
-// fields may show as staged. A resolved or stale draft stages nothing an apply
-// would write, so it yields the zero entry instead of standing in for the files.
-func adaptiveActivePeerDraft(staged map[string]configmap.PeerDraft, status adaptiveDraftStatus, name string) configmap.PeerDraft {
-	if !status.Pending || status.Stale {
-		return configmap.PeerDraft{}
-	}
-	return staged[name]
+	return "", ""
 }
 
 // mergePeerChange folds two updates of one peer into the one to store: a field the

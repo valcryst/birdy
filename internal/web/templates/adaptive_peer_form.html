@@ -16,11 +16,8 @@
 			</div>
 			<div class="page-header">
 				<div>
-					<h1 class="mono">{{.Name}}</h1>
-					<div class="page-sub">
-						{{if .Template}}Inherits from template <span class="mono">{{.Template}}</span>. {{end}}
-						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
-					</div>
+					<h1><span class="mono">{{.Name}}</span> {{template "config-details" (configDetails "peer" .Name .Where "")}}</h1>
+					{{if .Template}}<div class="page-sub">Template: <span class="mono">{{.Template}}</span></div>{{end}}
 				</div>
 			</div>
 
@@ -57,27 +54,23 @@
 						<div class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></div>
 						<div class="card-body">
 							<div class="field">
-								<label for="neighbor">Neighbor address</label>
+								<div class="field-label"><label for="neighbor">Neighbor address</label>{{template "config-details" (configDetails "peer-neighbor" "Neighbor address" .NeighborWhere .NeighborOrigin)}}</div>
 								<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required{{if not .NeighborEditable}} disabled{{end}}>
-								<div class="hint">{{.NeighborOrigin}}</div>
 								{{with index .Errs "neighbor"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
-								<label for="remoteAS">Remote AS</label>
+								<div class="field-label"><label for="remoteAS">Remote AS</label>{{template "config-details" (configDetails "peer-remoteAS" "Remote AS" .RemoteASWhere .RemoteASOrigin)}}</div>
 								<input type="text" inputmode="numeric" id="remoteAS" name="remoteAS" class="mono" value="{{.RemoteAS}}" autocomplete="off"{{if not .RemoteASEditable}} disabled{{end}}>
-								<div class="hint">{{.RemoteASOrigin}}</div>
 								{{with index .Errs "remoteAS"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
-								<label for="sourceAddress">Source address</label>
+								<div class="field-label"><label for="sourceAddress">Source address</label>{{template "config-details" (configDetails "peer-sourceAddress" "Source address" .SourceAddressWhere .SourceAddressOrigin)}}</div>
 								<input type="text" id="sourceAddress" name="sourceAddress" class="mono" value="{{.SourceAddress}}" autocomplete="off"{{if not .SourceAddressEditable}} disabled{{end}}>
-								<div class="hint">{{.SourceAddressOrigin}}</div>
 								{{with index .Errs "sourceAddress"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
-								<label for="multihop">Multihop</label>
+								<div class="field-label"><label for="multihop">Multihop</label>{{template "config-details" (configDetails "peer-multihop" "Multihop" .MultihopWhere .MultihopOrigin)}}</div>
 								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
-								<div class="hint">{{.MultihopOrigin}}</div>
 								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 						</div>
@@ -88,8 +81,10 @@
 						<div class="card-body">
 							{{range .Switches}}
 							<div class="field">
-								<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .On}} checked{{end}}{{if not .Editable}} disabled{{end}}> {{.Label}}</label>
-								<div class="hint">{{.Origin}}</div>
+								<div class="field-label">
+									<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .On}} checked{{end}}{{if not .Editable}} disabled{{end}}> {{.Label}}</label>
+									{{template "config-details" (configDetails .Input .Label .Where .Origin)}}
+								</div>
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}
@@ -100,17 +95,21 @@
 					<div class="card" id="policies">
 						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></div>
 						<div class="card-body">
-							<datalist id="channel-policy-names">
-								<option value="all"></option>
-								<option value="none"></option>
-								{{range .PolicyNames}}<option value="filter {{.}}"></option>{{end}}
-							</datalist>
-							{{range .ChannelFilters}}
+						{{range .ChannelFilters}}
+							{{$field := .}}
 							<div class="field">
-								<label for="{{.Input}}">{{.Family}} {{.Direction}}</label>
-								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" list="channel-policy-names" placeholder="all, none or filter NAME"{{if not .Editable}} disabled{{end}}>
+								{{$label := printf "%s %s" .Family .Direction}}
+								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
+								{{if .Editable}}
+								<select id="{{.Input}}" name="{{.Input}}" class="mono">
+									{{if not .Value}}<option value="" selected>No explicit policy</option>{{end}}
+									{{if .CustomPolicyChoice $.PolicyChoices}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
+									{{range $.PolicyChoices}}<option value="{{.Value}}"{{if eq .Value $field.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+								</select>
+								{{else}}
+								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" disabled>
+								{{end}}
 								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1"{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
-								<div class="hint">{{.Origin}}</div>
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}
@@ -123,17 +122,17 @@
 						<div class="card-body">
 							{{range .ChannelLimits}}
 							<div class="field">
-								<label for="{{.Input}}">{{.Family}} import limit</label>
+								{{$label := printf "%s import limit" .Family}}
+								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
 								<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="number of routes"{{if not .Editable}} disabled{{end}}>
 								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1"{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
-								<div class="hint">{{.Origin}}</div>
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}
 							<div class="field">
-								<label for="password">Password</label>
+								<div class="field-label"><label for="password">Password</label>{{template "config-details" (configDetails "peer-password" "Password" .PasswordWhere .PasswordOrigin)}}</div>
 								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
-								<div class="hint">{{.PasswordOrigin}} The field is always empty: birdy never sends the stored password back. Leave it empty to keep what the config states.</div>
+								<div class="hint">Leave blank to keep the current password.</div>
 							</div>
 						</div>
 					</div>
@@ -152,13 +151,12 @@
 					<div class="card">
 						<div class="card-header"><span class="card-title">{{template "icon-file"}}What the config states</span></div>
 						<div class="card-body">
-							{{range .Fields}}
+							{{range $i, $_ := .Fields}}
 							<div class="field">
 								<span class="text-muted">{{.Label}}</span>
 								<span class="mono">{{.Value}}</span>
 								<span class="badge">{{.Origin}}</span>
-								{{if .Reason}}<div class="hint">{{.Reason}}</div>{{end}}
-								{{if .Where}}<div class="hint">{{.Where}}</div>{{end}}
+								{{template "config-details" (configDetails (printf "peer-field-%d" $i) .Label .Where .Reason)}}
 							</div>
 							{{else}}<div class="text-muted">The block states nothing birdy models.</div>{{end}}
 							{{if .Channels}}
@@ -168,24 +166,22 @@
 					</div>
 
 					{{range .ChannelOptions}}
+					{{$family := .Family}}
 					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Channel <span class="mono">{{.Family}}</span></span></div>
+						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Channel <span class="mono">{{.Family}}</span> {{template "config-details" (configDetails (printf "channel-%s" $family) (printf "Channel %s" $family) .Where "")}}</span></div>
 						<div class="card-body">
-							{{if .Where}}<div class="hint">Declared at {{.Where}}</div>{{end}}
-							{{range .Fields}}
+							{{range $i, $_ := .Fields}}
 							<div class="field">
 								<span class="text-muted">{{.Label}}</span>
 								<span class="mono">{{.Value}}</span>
 								<span class="badge">{{.Origin}}</span>
-								{{if .Reason}}<div class="hint">{{.Reason}}</div>{{end}}
-								{{if .Where}}<div class="hint">{{.Where}}</div>{{end}}
+								{{template "config-details" (configDetails (printf "channel-%s-field-%d" $family $i) .Label .Where .Reason)}}
 							</div>
 							{{end}}
-							{{range .Unsupported}}
+							{{range $i, $_ := .Unsupported}}
 							<div class="field">
 								<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-								<div class="hint">{{.Reason}} ({{.Origin}})</div>
-								<div class="hint">{{.Where}}</div>
+								{{template "config-details" (configDetails (printf "channel-%s-unsupported-%d" $family $i) .Text .Where (printf "%s (%s)" .Reason .Origin))}}
 							</div>
 							{{end}}
 							{{if not (or .Fields .Unsupported)}}<div class="text-muted">The channel states no option.</div>{{end}}
@@ -197,11 +193,10 @@
 					<div class="card">
 						<div class="card-header"><span class="card-title">{{template "icon-info"}}Read-only: not in birdy's model</span></div>
 						<div class="card-body">
-							{{range .Unsupported}}
+							{{range $i, $_ := .Unsupported}}
 							<div class="field">
 								<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-								<div class="hint">{{.Reason}} ({{.Origin}})</div>
-								<div class="hint">{{.Where}}</div>
+								{{template "config-details" (configDetails (printf "peer-unsupported-%d" $i) .Text .Where (printf "%s (%s)" .Reason .Origin))}}
 							</div>
 							{{end}}
 						</div>

@@ -17,11 +17,11 @@ func adaptivePeerSourceAddressValue(v *adaptivePeerFormView, value configmap.Mod
 		return false
 	case configmap.OriginLocal:
 		v.SourceAddress = value.Value
-		v.SourceAddressOrigin = "Stated in this peer block (" + value.Span.String() + "). An empty field keeps it."
+		v.SourceAddressWhere = value.Span.String()
 	case configmap.OriginInherited:
 		v.SourceAddress = value.Value
-		v.SourceAddressOrigin = "Comes from template " + value.InheritedFrom + " (" + value.Span.String() +
-			"); an address typed here overrides it, an empty field keeps the inherited value."
+		v.SourceAddressOrigin = "Comes from template " + value.InheritedFrom + "."
+		v.SourceAddressWhere = value.Span.String()
 	default:
 		v.SourceAddressOrigin = "The block states no source address of its own; an address typed here adds one."
 	}

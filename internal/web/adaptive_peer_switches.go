@@ -39,6 +39,7 @@ type adaptivePeerSwitch struct {
 	On       bool
 	Editable bool
 	Origin   string
+	Where    string
 
 	spec adaptiveSwitchSpec
 }
@@ -57,16 +58,15 @@ func adaptivePeerSwitchFields(peer configmap.BGPSession, staged configmap.PeerDr
 		case refusal != "":
 			field.Origin = refusal
 		case value.Origin == configmap.OriginInherited:
-			field.Origin = "Comes from template " + value.InheritedFrom + " (" + value.Span.String() +
-				"); the peer cannot turn it off, because dropping a local statement would inherit it again."
+			field.Origin = "Comes from template " + value.InheritedFrom + "; change it there."
+			field.Where = value.Span.String()
 		case value.Origin == configmap.OriginLocal && templateStates:
-			field.Origin = "The template also states it (" + inherited.Span.String() +
-				"). Removing the local statement would inherit it again, and the updater refuses that."
+			field.Origin = "Also enabled in the template. Removing the local statement would leave it enabled."
+			field.Where = inherited.Span.String()
 		case value.Origin == configmap.OriginLocal:
-			field.Origin = "Stated in this peer block (" + value.Span.String() + "). Unticking removes the statement."
+			field.Where = value.Span.String()
 			field.Editable = canSave
 		default:
-			field.Origin = "The block states none, which is off. Ticking adds the statement."
 			field.Editable = canSave
 		}
 		if held := *spec.draft(&staged); held != nil && field.Editable {

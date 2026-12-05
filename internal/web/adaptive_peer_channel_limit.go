@@ -20,6 +20,7 @@ type adaptiveChannelLimitField struct {
 	Input    string
 	Value    string
 	Origin   string
+	Where    string
 	Editable bool
 
 	// Removable and Removed work as on adaptiveChannelFilterField.
@@ -67,11 +68,12 @@ func adaptiveChannelLimitValue(field *adaptiveChannelLimitField, peer configmap.
 		field.Origin = "Staged in the pending draft; the same number or an empty field keeps it. " + importLimitDefaultAction
 	case limit.Origin == configmap.OriginLocal:
 		field.Value = limit.Value
-		field.Origin = "Stated in this channel (" + limit.Span.String() + "). The same number or an empty field keeps it. " + importLimitDefaultAction
+		field.Origin = importLimitDefaultAction
+		field.Where = limit.Span.String()
 	case limit.Origin == configmap.OriginInherited:
 		field.Value = limit.Value
-		field.Origin = "Comes from template " + limit.InheritedFrom + " (" + limit.Span.String() +
-			"); a number typed here overrides it, an empty field keeps the inherited one. " + importLimitDefaultAction
+		field.Origin = "Comes from template " + limit.InheritedFrom + ". " + importLimitDefaultAction
+		field.Where = limit.Span.String()
 	default:
 		field.Origin = "The channel states no import limit; a number typed here adds one. " + importLimitDefaultAction
 	}

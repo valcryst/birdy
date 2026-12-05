@@ -277,12 +277,12 @@ func TestAdaptivePeerEditNamesTheTemplateItInheritsFrom(t *testing.T) {
 	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/templates/edit", nil).Body.String()
-	if want := `Inherits from template <span class="mono">transit</span>.`; !strings.Contains(page, want) {
+	if want := `Template: <span class="mono">transit</span>`; !strings.Contains(page, want) {
 		t.Fatalf("the edit page should contain %q", want)
 	}
 
 	page = env.do(t, "GET", "/peers/idle_v4/edit", nil).Body.String()
-	if strings.Contains(page, "Inherits from template") {
+	if strings.Contains(page, "Template: <span") {
 		t.Error("a peer the files declare without a template must not name one")
 	}
 }

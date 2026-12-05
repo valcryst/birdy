@@ -3,6 +3,7 @@ package configmap
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/floreabogdan/birdy/internal/birdcfg"
 )
@@ -83,6 +84,27 @@ func newConfigIndex(parsed *birdcfg.ParsedConfig) (*configIndex, error) {
 		}
 	}
 	return index, nil
+}
+
+// PeerFilterNames limits the choices to unambiguous declarations BIRD reads before the peer.
+func PeerFilterNames(parsed *birdcfg.ParsedConfig, peerName string) []string {
+	index, err := newConfigIndex(parsed)
+	if err != nil {
+		return nil
+	}
+	peers := index.blocks(declaration{kind: declareProtocol, proto: "bgp", name: peerName})
+	if len(peers) != 1 {
+		return nil
+	}
+	limit := index.statementLimit(peers[0].node)
+	var names []string
+	for key, refs := range index.decls {
+		if key.kind == declareFilter && len(refs) == 1 && index.readsBefore(refs[0].node, limit) {
+			names = append(names, key.name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 func (i *configIndex) numberStatements(file *birdcfg.File) {

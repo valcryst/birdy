@@ -27,8 +27,9 @@ const adaptiveFilterKind = "CUSTOM"
 var errAdaptivePolicyMissing = errors.New("adaptive filter not found")
 
 type adaptivePolicyRow struct {
-	Name string
-	Kind string
+	Name  string
+	Kind  string
+	Users []adaptivePolicyPeerUse
 	// ReadOnlyReason names why no draft can address this row; empty when the name
 	// is declared exactly once.
 	ReadOnlyReason string
@@ -111,7 +112,7 @@ func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Reque
 	v.DraftView = held.Status.ViewToken
 	v.CanEdit = err == nil && adaptiveObjectRefusal(state, v.Draft, "filter") == ""
 	projection := configmap.ProjectConfig(source.parsed)
-	v.Policies = pageModelRows(r, adaptivePolicyRows(projection.Policies, held.Pending), &v.Pager)
+	v.Policies = pageModelRows(r, adaptivePolicyRows(projection, held.Pending), &v.Pager)
 	if v.CanEdit && !v.ReadOnly {
 		v.PeerLinks = adaptivePolicyPeerLinks(projection.Peers, held.Pending)
 	}
@@ -484,7 +485,9 @@ func adaptiveFirstBGPFile(parsed *birdcfg.ParsedConfig) string {
 // adaptivePolicyRows lists every named filter the files declare. A name declared
 // twice stays one row per declaration and carries the reason no draft can address
 // it, because a removal names a filter and the updater refuses the double.
-func adaptivePolicyRows(policies []configmap.Policy, pending configmap.Draft) []adaptivePolicyRow {
+func adaptivePolicyRows(projection *configmap.Projection, pending configmap.Draft) []adaptivePolicyRow {
+	policies := projection.Policies
+	users := adaptivePolicyUsers(projection, pending, adaptiveFilterDirections...)
 	declared := make(map[string]int, len(policies))
 	for _, policy := range policies {
 		declared[policy.Name]++
@@ -492,7 +495,7 @@ func adaptivePolicyRows(policies []configmap.Policy, pending configmap.Draft) []
 	staged := stagedPolicies(pending)
 	rows := make([]adaptivePolicyRow, 0, len(policies))
 	for _, policy := range policies {
-		row := adaptivePolicyRow{Name: policy.Name, Kind: adaptiveFilterKind}
+		row := adaptivePolicyRow{Name: policy.Name, Kind: adaptiveFilterKind, Users: users[policy.Name]}
 		if declared[policy.Name] > 1 {
 			row.ReadOnlyReason = adaptivePolicyDuplicateProblem(policy.Name)
 		}

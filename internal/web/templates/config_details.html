@@ -1,0 +1,10 @@
+{{define "config-details"}}
+{{if or .Where .Note}}
+<button type="button" class="help-button" popovertarget="{{.ID}}" aria-label="Details: {{.Label}}"><span aria-hidden="true">?</span></button>
+<div popover id="{{.ID}}" class="section-help config-details" aria-label="Details: {{.Label}}">
+	{{template "help-close" .ID}}
+	{{if .Where}}<p class="mono">{{.Where}}</p>{{end}}
+	{{if .Note}}<p>{{.Note}}</p>{{end}}
+</div>
+{{end}}
+{{end}}

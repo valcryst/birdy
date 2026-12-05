@@ -19,8 +19,8 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 		v.RemoteASOrigin = "The remote AS is one birdy cannot rewrite: " + value.Reason
 		return false
 	case value.Origin == configmap.OriginInherited:
-		v.RemoteASOrigin = "Comes from template " + value.InheritedFrom + " (" + value.Span.String() +
-			"), so it cannot be changed here."
+		v.RemoteASOrigin = "Comes from template " + value.InheritedFrom + "."
+		v.RemoteASWhere = value.Span.String()
 		return false
 	case value.Origin != configmap.OriginLocal:
 		v.RemoteASOrigin = "The peer block states no remote AS of its own."
@@ -31,8 +31,8 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 		return false
 	}
 	v.RemoteAS = value.Value
-	v.RemoteASOrigin = "Stated in this peer block (" + value.Span.String() + "). The same number or an empty field changes nothing. " +
-		"A change to or from the local AS turns the session into iBGP or eBGP, which BIRD checks when the draft is applied."
+	v.RemoteASWhere = value.Span.String()
+	v.RemoteASOrigin = "Changing to or from the local AS switches between iBGP and eBGP."
 	if staged != nil {
 		v.RemoteAS = strconv.FormatInt(*staged, 10)
 		v.RemoteASOrigin = "Staged in the pending draft; the same number or an empty field keeps it."

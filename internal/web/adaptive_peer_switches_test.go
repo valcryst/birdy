@@ -129,7 +129,7 @@ func TestAdaptivePeerSwitchEditLocksALocalSwitchTheTemplateAlsoStates(t *testing
 	if !strings.Contains(page, `name="passive" value="1" checked disabled>`) {
 		t.Fatal("a local switch the template also states must stay read-only")
 	}
-	if !strings.Contains(page, "The template also states it") {
+	if !strings.Contains(page, "Removing the local statement would leave it enabled.") {
 		t.Fatal("the form should say why the switch cannot be turned off")
 	}
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{"neighbor": {"10.77.3.3"}})

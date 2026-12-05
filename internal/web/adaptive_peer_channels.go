@@ -15,6 +15,7 @@ type adaptiveChannelFilterField struct {
 	Input     string
 	Value     string
 	Origin    string
+	Where     string
 	Editable  bool
 
 	// Removable is set for an option the channel states itself, the only kind a
@@ -22,6 +23,29 @@ type adaptiveChannelFilterField struct {
 	Removable   bool
 	RemoveInput string
 	Removed     bool
+}
+
+type adaptivePolicyChoice struct {
+	Value string
+	Label string
+}
+
+func adaptivePolicyChoices(names []string, pending configmap.Draft) []adaptivePolicyChoice {
+	choices := []adaptivePolicyChoice{{"all", "All routes"}, {"none", "No routes"}}
+	staged := stagedPolicies(pending)
+	for _, name := range names {
+		if staged[name].Kind != configmap.ChangeDelete {
+			ref := configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: name}
+			choices = append(choices, adaptivePolicyChoice{ref.CanonicalText(), name})
+		}
+	}
+	return choices
+}
+
+func (field adaptiveChannelFilterField) CustomPolicyChoice(choices []adaptivePolicyChoice) bool {
+	return field.Value != "" && !slices.ContainsFunc(choices, func(choice adaptivePolicyChoice) bool {
+		return choice.Value == field.Value
+	})
 }
 
 const removeOverrideConflict = "Remove the statement or enter a new value, not both."
@@ -74,31 +98,30 @@ func adaptiveChannelFilterValue(field *adaptiveChannelFilterField, channel confi
 		return
 	case policy.Issue != configmap.PolicyIssueNone:
 		field.Value = policy.Construct.Text
-		field.Origin = "The " + field.Direction + " option is one birdy cannot rewrite: " + policy.Construct.Reason
+		field.Origin = policy.Construct.Reason
+		field.Where = policy.Construct.Span.String()
 		return
 	}
 	if field.Removed {
 		field.Value = filesText
-		field.Origin = "The pending draft removes the " + field.Direction + " statement of this channel; the template's value or BIRD's default then applies."
+		field.Origin = "Pending removal. The template or BIRD default will apply."
 		field.Editable = true
 		return
 	}
 	if staged != nil {
 		field.Value = staged.CanonicalText()
-		field.Origin = "Staged in the pending draft; the same value or an empty field changes nothing."
+		field.Origin = "Pending change."
 		field.Editable = true
 		return
 	}
 	switch filter.Origin {
 	case configmap.OriginLocal:
 		field.Value = filesText
-		field.Origin = "Stated in this channel (" + filter.Span.String() + "). An empty field keeps it."
+		field.Where = filter.Span.String()
 	case configmap.OriginInherited:
 		field.Value = filesText
-		field.Origin = "Comes from template " + filter.InheritedFrom + " (" + filter.Span.String() +
-			"); a value typed here overrides it, an empty field keeps the inherited one."
-	default:
-		field.Origin = "The channel states no " + field.Direction + " option; a value typed here adds one."
+		field.Origin = "Comes from template " + filter.InheritedFrom + "."
+		field.Where = filter.Span.String()
 	}
 	field.Editable = true
 }

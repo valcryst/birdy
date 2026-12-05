@@ -70,6 +70,23 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 	}
 }
 
+func TestAdaptivePoliciesListShowsEffectiveImportAndExportUsers(t *testing.T) {
+	env := policyEnv(t)
+	writeAdaptiveFile(t, peerFile(env), strings.Replace(adaptivePeerConfTwoFilters, "export none;", "export filter verizon_out;", 1))
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/policies", nil).Body.String()
+	for _, tc := range []struct{ filter, want string }{
+		{"verizon_in", "AS702_SR3_V4"},
+		{"verizon_out", "AS702_SR3_V4"},
+		{"orphan_export", "No BGP peers"},
+	} {
+		if row := tableRowNaming(t, page, "/policies/"+tc.filter+"/edit"); !strings.Contains(row, tc.want) {
+			t.Errorf("filter %s should show %q under Used by: %s", tc.filter, tc.want, row)
+		}
+	}
+}
+
 func TestAdaptiveNewPolicyOmitsConfigFunctions(t *testing.T) {
 	env := policyEnv(t)
 
