@@ -7,7 +7,7 @@ import (
 )
 
 const adaptivePeerConfLocalAddress = `protocol bgp AS702_SR3_V4 {
-  local 10.77.3.1 as 197269;
+  local 10.77.3.1 as 65547;
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import none;

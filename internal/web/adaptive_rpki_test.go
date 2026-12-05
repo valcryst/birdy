@@ -408,7 +408,7 @@ cli "/run/birdy/bird.ctl";
 const rpkiPolicyPeers = `filter plain_import { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   ipv4 {
     import filter rpki_import;
     export none;
@@ -420,7 +420,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 }
 
 protocol bgp AS8881_SR3_V4 {
-  local as 197269;
+  local as 65547;
   neighbor 10.77.1.2 as 8881;
   ipv4 {
     import filter plain_import;

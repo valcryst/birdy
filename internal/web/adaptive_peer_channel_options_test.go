@@ -8,7 +8,7 @@ import (
 const adaptivePeerConfChannelOptions = `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   ipv4 {
     table master4;
     import filter verizon_in;

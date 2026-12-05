@@ -21,14 +21,14 @@ func TestAdaptiveSettingsShowsTheConfigIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeAdaptiveFile(t, env.confPath,
-		"define OWNAS = 197269;\nrouter id 10.99.0.2;\nrouter id 10.99.0.3;\ninclude \"bgp.d/*.conf\";\ncli \"/run/birdy/bird.ctl\";\n")
+		"define OWNAS = 65547;\nrouter id 10.99.0.2;\nrouter id 10.99.0.3;\ninclude \"bgp.d/*.conf\";\ncli \"/run/birdy/bird.ctl\";\n")
 	writeAdaptiveFile(t, peerFile(env),
 		"template bgp upstream {\n  local as OWNAS;\n}\n\nprotocol bgp AS702_SR3_V4 from upstream {\n  neighbor 10.77.3.3 as 702;\n}\n")
 
 	page := env.do(t, "GET", "/settings?tab=general", nil).Body.String()
 	for _, want := range []string{
 		"From your config files",
-		"197269",
+		"65547",
 		"not proven",
 		"the config states more than one router id",
 		`value="192.0.2.1"`,

@@ -71,7 +71,7 @@ define BLACKHOLE = (65535, 666);
 
 define ORPHAN_TAG = (65535, 999);
 
-protocol static AS197269_PI4 {
+protocol static AS65547_PI4 {
   ipv4;
   route 198.51.100.0/24 blackhole;
   route 198.51.100.0/25 blackhole;
@@ -137,21 +137,21 @@ func updateWriteCases() []writeCase {
 			files: map[string]string{
 				"bird.conf":      "include \"ritter.conf\";\ninclude \"old.conf\";\ninclude \"untouched.conf\";\n",
 				"ritter.conf":    ritterTemplateConfig,
-				"old.conf":       "protocol bgp iBGP_OLD from ritter {\n  neighbor 10.99.0.2 as 197269;\n}\n",
+				"old.conf":       "protocol bgp iBGP_OLD from ritter {\n  neighbor 10.99.0.2 as 65547;\n}\n",
 				"untouched.conf": "router id 10.99.0.1;\n",
 			},
 			draft: configmap.Draft{Peers: []configmap.PeerDraft{
 				{
 					Name: "iBGP_NEW", Kind: configmap.ChangeCreate, Template: "ritter",
-					Neighbor: pointer("10.99.0.9"), RemoteAS: pointer(int64(197269)), SourceAddress: pointer("10.99.0.8"),
+					Neighbor: pointer("10.99.0.9"), RemoteAS: pointer(int64(65547)), SourceAddress: pointer("10.99.0.8"),
 					Channels: []configmap.ChannelDraft{{Family: "ipv4", Import: filterNone}},
 				},
 				{Name: "iBGP_OLD", Kind: configmap.ChangeDelete},
-				{Name: "STANDALONE_V4", Kind: configmap.ChangeCreate, Neighbor: pointer("10.99.10.10"), RemoteAS: pointer(int64(197269)), Password: pointer("router-secret")},
+				{Name: "STANDALONE_V4", Kind: configmap.ChangeCreate, Neighbor: pointer("10.99.10.10"), RemoteAS: pointer(int64(65547)), Password: pointer("router-secret")},
 			}},
 			want: map[string]string{
-				"bird.conf":      "include \"ritter.conf\";\ninclude \"old.conf\";\ninclude \"untouched.conf\";\n\nprotocol bgp STANDALONE_V4 {\n  neighbor 10.99.10.10 as 197269;\n  password \"router-secret\";\n}\n",
-				"ritter.conf":    ritterTemplateConfig + "\nprotocol bgp iBGP_NEW from ritter {\n  neighbor 10.99.0.9 as 197269;\n  source address 10.99.0.8;\n  ipv4 {\n    import none;\n  };\n}\n",
+				"bird.conf":      "include \"ritter.conf\";\ninclude \"old.conf\";\ninclude \"untouched.conf\";\n\nprotocol bgp STANDALONE_V4 {\n  neighbor 10.99.10.10 as 65547;\n  password \"router-secret\";\n}\n",
+				"ritter.conf":    ritterTemplateConfig + "\nprotocol bgp iBGP_NEW from ritter {\n  neighbor 10.99.0.9 as 65547;\n  source address 10.99.0.8;\n  ipv4 {\n    import none;\n  };\n}\n",
 				"old.conf":       "",
 				"untouched.conf": "router id 10.99.0.1;\n",
 			},
@@ -173,8 +173,8 @@ func updateWriteCases() []writeCase {
 				},
 				ASSets: []configmap.SetDraft{{Name: "CUSTOMER_AS", Kind: configmap.ChangeCreate, Entries: []string{"64500", "64501..64510"}}},
 				StaticRoutes: []configmap.StaticRouteDraft{
-					{Protocol: "AS197269_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/24", Action: configmap.StaticRouteProhibit},
-					{Protocol: "AS197269_PI4", Kind: configmap.ChangeCreate, Prefix: "203.0.113.0/24", Action: configmap.StaticRouteVia, NextHop: "10.77.3.2"},
+					{Protocol: "AS65547_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/24", Action: configmap.StaticRouteProhibit},
+					{Protocol: "AS65547_PI4", Kind: configmap.ChangeCreate, Prefix: "203.0.113.0/24", Action: configmap.StaticRouteVia, NextHop: "10.77.3.2"},
 				},
 			},
 			want: birdConf(with(defineConfig,
@@ -188,8 +188,8 @@ func updateWriteCases() []writeCase {
 			name:  "static route aliases keep the verb",
 			files: birdConf(defineConfig),
 			draft: configmap.Draft{StaticRoutes: []configmap.StaticRouteDraft{
-				{Protocol: "AS197269_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/24", Action: configmap.StaticRouteReject},
-				{Protocol: "AS197269_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/25", Action: configmap.StaticRouteDrop},
+				{Protocol: "AS65547_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/24", Action: configmap.StaticRouteReject},
+				{Protocol: "AS65547_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/25", Action: configmap.StaticRouteDrop},
 			}},
 			want: birdConf(with(defineConfig,
 				"198.51.100.0/24 blackhole;", "198.51.100.0/24 reject;",

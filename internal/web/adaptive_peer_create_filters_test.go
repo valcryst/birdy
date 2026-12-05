@@ -33,7 +33,7 @@ func newPeerFilterTemplate(channel string) string {
 		channel += "    export none;\n"
 	}
 	return "protocol device {}\nfilter a_in { accept; }\nfilter b_out { accept; }\n" +
-		"template bgp verizon {\n  local as 197269;\n  ipv4 {\n" + channel + "  };\n}\n"
+		"template bgp verizon {\n  local as 65547;\n  ipv4 {\n" + channel + "  };\n}\n"
 }
 
 func assertCreateChannels(t *testing.T, env *testEnv, want ...configmap.ChannelDraft) {
@@ -131,8 +131,8 @@ func TestAdaptivePeerCreateRefusesAFilterTheTemplateLocks(t *testing.T) {
 		{name: "inline filter", config: newPeerFilterTemplate("    import filter { accept; };\n    export none;\n"), lockedImport: true},
 		{name: "unmodeled form", config: newPeerFilterTemplate("    import where net.len > 8;\n    export none;\n"), lockedImport: true},
 		{name: "duplicate statement", config: newPeerFilterTemplate("    import all;\n    import none;\n    export none;\n"), lockedImport: true},
-		{name: "include in the template", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp verizon {\n  local as 197269;\n  include \"extra.inc\";\n}\n", included: "ipv4 { import all; export none; };\n", lockedImport: true, lockedExport: true},
-		{name: "unresolved chain", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp parent_t { local as 197269; }\ntemplate bgp verizon from parent_t {\n  ipv4 { export none; };\n}\n", lockedImport: true, lockedExport: true},
+		{name: "include in the template", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp verizon {\n  local as 65547;\n  include \"extra.inc\";\n}\n", included: "ipv4 { import all; export none; };\n", lockedImport: true, lockedExport: true},
+		{name: "unresolved chain", config: "protocol device {}\nfilter b_out { accept; }\ntemplate bgp parent_t { local as 65547; }\ntemplate bgp verizon from parent_t {\n  ipv4 { export none; };\n}\n", lockedImport: true, lockedExport: true},
 	}
 	for _, tc := range cases {
 		for direction, locked := range map[string]bool{"import": tc.lockedImport, "export": tc.lockedExport} {
@@ -181,10 +181,10 @@ func TestAdaptivePeerCreateChecksTheFilterWhereTheBlockIsWritten(t *testing.T) {
 		peer  string
 		want  bool
 	}{
-		{name: "filter below the template in its file", peer: "protocol device {}\ntemplate bgp verizon { local as 197269; ipv4 { export none; }; }\nfilter late_in { accept; }\n", want: true},
-		{name: "filter above the include in the entry file", entry: "filter late_in { accept; }\n", peer: "protocol device {}\ntemplate bgp verizon { local as 197269; ipv4 { export none; }; }\n", want: true},
-		{name: "filter below the include in the entry file", entry: "filter late_in { accept; }\n", peer: "protocol device {}\ntemplate bgp verizon { local as 197269; ipv4 { export none; }; }\n"},
-		{name: "unknown filter", peer: "protocol device {}\ntemplate bgp verizon { local as 197269; ipv4 { export none; }; }\n"},
+		{name: "filter below the template in its file", peer: "protocol device {}\ntemplate bgp verizon { local as 65547; ipv4 { export none; }; }\nfilter late_in { accept; }\n", want: true},
+		{name: "filter above the include in the entry file", entry: "filter late_in { accept; }\n", peer: "protocol device {}\ntemplate bgp verizon { local as 65547; ipv4 { export none; }; }\n", want: true},
+		{name: "filter below the include in the entry file", entry: "filter late_in { accept; }\n", peer: "protocol device {}\ntemplate bgp verizon { local as 65547; ipv4 { export none; }; }\n"},
+		{name: "unknown filter", peer: "protocol device {}\ntemplate bgp verizon { local as 65547; ipv4 { export none; }; }\n"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -262,7 +262,7 @@ func TestPeerCreateWriterRefusesChannelsItCannotWriteSafely(t *testing.T) {
 }
 
 func TestAdaptivePeerCreateNamesTheEBGPDirectionNothingStates(t *testing.T) {
-	const bare = "protocol device {}\nfilter a_in { accept; }\ntemplate bgp verizon {\n  local as 197269;\n%s  ipv4 {\n%s  };\n}\n"
+	const bare = "protocol device {}\nfilter a_in { accept; }\ntemplate bgp verizon {\n  local as 65547;\n%s  ipv4 {\n%s  };\n}\n"
 	cases := []struct {
 		name    string
 		config  string
@@ -275,8 +275,8 @@ func TestAdaptivePeerCreateNamesTheEBGPDirectionNothingStates(t *testing.T) {
 		{name: "both typed", config: fmt.Sprintf(bare, "", ""), form: url.Values{"ipv4_import": {"filter a_in"}, "ipv4_export": {"none"}}},
 		{name: "opposite direction inherited", config: fmt.Sprintf(bare, "", "    export none;\n"), form: url.Values{"ipv4_import": {"all"}}},
 		{name: "opposite direction inherited inline", config: fmt.Sprintf(bare, "", "    export filter { reject; };\n"), form: url.Values{"ipv4_import": {"all"}}},
-		{name: "ibgp keeps its defaults", config: fmt.Sprintf(bare, "", ""), form: url.Values{"channel": {"ipv4"}, "remoteAS": {"197269"}}},
-		{name: "local as is an expression", config: "define my_as = 197269;\n" + strings.Replace(fmt.Sprintf(bare, "", ""), "197269", "my_as", 1), form: url.Values{"channel": {"ipv4"}}},
+		{name: "ibgp keeps its defaults", config: fmt.Sprintf(bare, "", ""), form: url.Values{"channel": {"ipv4"}, "remoteAS": {"65547"}}},
+		{name: "local as is an expression", config: "define my_as = 65547;\n" + strings.Replace(fmt.Sprintf(bare, "", ""), "65547", "my_as", 1), form: url.Values{"channel": {"ipv4"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -313,7 +313,7 @@ func TestBird3RejectsAnEBGPChannelWithoutAPolicy(t *testing.T) {
 		t.Skip("BIRDY_TEST_BIRD_BINARY names no checker")
 	}
 	path := filepath.Join(t.TempDir(), "bird.conf")
-	config := "router id 10.99.0.1;\ntemplate bgp verizon { local as 197269; }\n" +
+	config := "router id 10.99.0.1;\ntemplate bgp verizon { local as 65547; }\n" +
 		"protocol bgp p from verizon { neighbor 10.77.9.2 as 64500; ipv4; }\n"
 	writeAdaptiveFile(t, path, config)
 	out, err := exec.Command(bin, "-p", "-c", path).CombinedOutput()

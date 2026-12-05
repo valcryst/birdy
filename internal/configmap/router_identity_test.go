@@ -15,15 +15,15 @@ func TestReadRouterIdentityResolvesOnlyAProvenValue(t *testing.T) {
 		{
 			name: "define used by the template",
 			files: map[string]string{
-				"bird.conf":        "define OWNAS = 197269;\nrouter id 10.99.0.2;\ninclude \"bgp.d/*.conf\";\n",
+				"bird.conf":        "define OWNAS = 65547;\nrouter id 10.99.0.2;\ninclude \"bgp.d/*.conf\";\n",
 				"bgp.d/peers.conf": "template bgp upstream {\n  local as OWNAS;\n}\n\nprotocol bgp AS8881_SR7A_V4 from upstream {\n  neighbor 10.77.4.2 as 8881;\n}\n",
 			},
-			want: configmap.RouterIdentity{RouterID: "10.99.0.2", LocalASN: 197269},
+			want: configmap.RouterIdentity{RouterID: "10.99.0.2", LocalASN: 65547},
 		},
 		{
 			name: "the define's name carries no meaning",
 			files: map[string]string{
-				"bird.conf": "define OWNAS = 197269;\nrouter id 10.99.0.2;\nprotocol bgp AS8881_SR7A_V4 {\n  local as 64500;\n  neighbor 10.77.4.2 as 8881;\n}\n",
+				"bird.conf": "define OWNAS = 65547;\nrouter id 10.99.0.2;\nprotocol bgp AS8881_SR7A_V4 {\n  local as 64500;\n  neighbor 10.77.4.2 as 8881;\n}\n",
 			},
 			want: configmap.RouterIdentity{RouterID: "10.99.0.2", LocalASN: 64500},
 		},

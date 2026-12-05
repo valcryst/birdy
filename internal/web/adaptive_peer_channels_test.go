@@ -11,7 +11,7 @@ import (
 )
 
 const adaptivePeerConfFilterAfterPeer = `template bgp verizon {
-  local as 197269;
+  local as 65547;
 }
 
 protocol bgp AS702_SR3_V4 from verizon {
@@ -29,7 +29,7 @@ const adaptivePeerConfOwnChannel = `filter verizon_in { accept; }
 filter verizon_out { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter verizon_in;
@@ -52,7 +52,7 @@ const adaptivePeerConfTwoFilters = `filter verizon_in { accept; }
 filter verizon_out { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter verizon_in;
@@ -67,7 +67,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 `
 
 const adaptivePeerConfInheritedInline = `template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter /* keep */ { accept; };
@@ -82,7 +82,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 `
 
 const adaptivePeerConfLocalOverInlineTemplate = `template bgp verizon {
-  local as 197269;
+  local as 65547;
   ipv4 {
     import filter { accept; };
     export none;
@@ -98,7 +98,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 `
 
 const adaptivePeerConfDuplicateImport = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
+  local as 65547;
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import all;
@@ -109,7 +109,7 @@ const adaptivePeerConfDuplicateImport = `protocol bgp AS702_SR3_V4 {
 `
 
 const adaptivePeerConfInheritedDuplicate = `template bgp verizon {
-  local as 197269;
+  local as 65547;
   ipv4 {
     import all;
     import none;
@@ -123,7 +123,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 `
 
 const adaptivePeerConfWhereImport = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
+  local as 65547;
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import /* legacy */ where net ~ [ 10.0.0.0/8+ ];
@@ -135,7 +135,7 @@ const adaptivePeerConfWhereImport = `protocol bgp AS702_SR3_V4 {
 const adaptivePeerConfTemplateChain = `filter v6_in { accept; }
 
 template bgp transit_base {
-  local as 197269;
+  local as 65547;
   ipv6 {
     import filter v6_in;
     export none;
@@ -158,7 +158,7 @@ protocol bgp AS702_SR3_V6 from transit {
 const adaptivePeerConfMulticastFirst = `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
 }
 
@@ -178,7 +178,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 const adaptivePeerConfDualStack = `filter v6_in { accept; }
 
 template bgp transit {
-  local as 197269;
+  local as 65547;
 }
 
 protocol bgp AS702_SR3_V6 from transit {
@@ -238,7 +238,7 @@ func TestAdaptivePeerChannelFilterOverridesAnInheritedChannel(t *testing.T) {
 	assertAdaptiveCandidateExact(t, env, draft.Changes, "bgp.d/verizon.conf", `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter verizon_in;
@@ -274,7 +274,7 @@ func TestAdaptivePeerChannelFilterEditsOnlyTheGivenDirection(t *testing.T) {
 filter verizon_out { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter verizon_in;
@@ -300,7 +300,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 			want: `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
 }
 
@@ -322,7 +322,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 			config: adaptivePeerConfLocalOverInlineTemplate,
 			form:   url.Values{"neighbor": {"10.77.3.3"}, "ipv4_import": {"none"}},
 			want: `template bgp verizon {
-  local as 197269;
+  local as 65547;
   ipv4 {
     import filter { accept; };
     export none;
@@ -469,7 +469,7 @@ func TestAdaptivePeerChannelFilterEditsTheIPv6ChannelAndLeavesIPv4Alone(t *testi
 	assertAdaptiveCandidateExact(t, env, draft.Changes, "bgp.d/verizon.conf", `filter v6_in { accept; }
 
 template bgp transit {
-  local as 197269;
+  local as 65547;
 }
 
 protocol bgp AS702_SR3_V6 from transit {

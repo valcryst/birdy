@@ -17,7 +17,7 @@ import (
 const cloneSourceConfig = `filter upstream_in { accept; }
 
 template bgp versatel {
-  local as 197269;
+  local as 65547;
   graceful restart;
   ipv4 {
     import filter upstream_in;
@@ -72,7 +72,7 @@ func TestClonePeerDraft_CopiesTheSourceBlockForANewNameAndNeighbor(t *testing.T)
 func TestClonePeerDraft_RefusesBlocksTheCopyCannotCarry(t *testing.T) {
 	peer := func(body string) string {
 		return `template bgp versatel {
-  local as 197269;
+  local as 65547;
   ipv4 { import all; export all; };
 }
 
@@ -92,13 +92,13 @@ protocol bgp AS8881_SR3_V4 from versatel {
 	}{
 		{
 			name:   "standalone block",
-			config: "protocol bgp AS8881_SR3_V4 {\n  local as 197269;\n  neighbor 10.77.1.2 as 8881;\n}\n",
+			config: "protocol bgp AS8881_SR3_V4 {\n  local as 65547;\n  neighbor 10.77.1.2 as 8881;\n}\n",
 			want:   "the block declares from no template bgp block; birdy clones only blocks that follow a template",
 		},
 		{
 			name: "template with MD5",
 			config: `template bgp versatel {
-  local as 197269;
+  local as 65547;
   authentication md5;
   ipv4 { import all; export all; };
 }
@@ -162,7 +162,7 @@ protocol bgp AS8881_SR3_V4 from versatel {
 }
 
 template bgp versatel from base {
-  local as 197269;
+  local as 65547;
   ipv4 { import all; export all; };
 }
 

@@ -21,7 +21,7 @@ import (
 const adaptivePeerConfInherited = `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   neighbor 10.77.3.3 as 702;
   ipv4 {
@@ -59,7 +59,7 @@ func peerFile(env *testEnv) string {
 const adaptivePeerConfWithPassword = `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter verizon_in;
@@ -76,7 +76,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 
 // A password must not be written beside TCP-AO keys.
 const adaptivePeerConfKeys = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
+  local as 65547;
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import none;
@@ -88,7 +88,7 @@ const adaptivePeerConfKeys = `protocol bgp AS702_SR3_V4 {
 `
 
 const adaptivePeerConfWithoutTemplate = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
+  local as 65547;
   neighbor 10.77.3.3 as 702;
   ipv4 {
     import none;
@@ -115,7 +115,7 @@ func TestAdaptivePeersListShowsPeersFromTheConfigFiles(t *testing.T) {
 	// The statements and where each comes from moved to the edit page.
 	for _, unwanted := range []string{
 		"from verizon", "from NAME", "bird.conf:", "verizon.conf:",
-		"<th>Statements</th>", "<th>Not in birdy's model</th>", "local as 197269",
+		"<th>Statements</th>", "<th>Not in birdy's model</th>", "local as 65547",
 	} {
 		if strings.Contains(page, unwanted) {
 			t.Errorf("the peers page should not contain %q", unwanted)

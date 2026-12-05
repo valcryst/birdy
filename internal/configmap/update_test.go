@@ -183,12 +183,12 @@ protocol bgp P {
 		},
 		{
 			name: "route of the other address family",
-			files: map[string]string{"bird.conf": `protocol static AS197269_PI4 {
+			files: map[string]string{"bird.conf": `protocol static AS65547_PI4 {
   ipv4;
   route 198.51.100.0/24 blackhole;
 }
 `},
-			draft:  configmap.Draft{StaticRoutes: []configmap.StaticRouteDraft{{Protocol: "AS197269_PI4", Kind: configmap.ChangeCreate, Prefix: "2001:db8:100::/48", Action: configmap.StaticRouteBlackhole}}},
+			draft:  configmap.Draft{StaticRoutes: []configmap.StaticRouteDraft{{Protocol: "AS65547_PI4", Kind: configmap.ChangeCreate, Prefix: "2001:db8:100::/48", Action: configmap.StaticRouteBlackhole}}},
 			reason: "the route's address family is not the one the protocol declares",
 		},
 		{

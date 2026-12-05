@@ -8,7 +8,7 @@ import (
 )
 
 func switchPeerConf(templateBody, peerBody string) string {
-	return "protocol device {}\ntemplate bgp verizon {\n  local as 197269;\n" + templateBody +
+	return "protocol device {}\ntemplate bgp verizon {\n  local as 65547;\n" + templateBody +
 		"}\nprotocol bgp AS702_SR3_V4 from verizon {\n  neighbor 10.77.3.3 as 702;\n" + peerBody + "}\n"
 }
 

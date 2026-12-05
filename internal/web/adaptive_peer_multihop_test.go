@@ -12,7 +12,7 @@ import (
 )
 
 const adaptivePeerConfBareMultihop = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
+  local as 65547;
   neighbor 10.77.3.3 as 702;
   multihop;
 }
@@ -21,7 +21,7 @@ const adaptivePeerConfBareMultihop = `protocol bgp AS702_SR3_V4 {
 const adaptivePeerConfDirect = `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter verizon_in;
@@ -36,7 +36,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 `
 
 const adaptivePeerConfHexMultihop = `protocol bgp AS702_SR3_V4 {
-  local as 197269;
+  local as 65547;
   neighbor 10.77.3.3 as 702;
   multihop 0x2;
 }
@@ -189,7 +189,7 @@ func assertNothingSaved(t *testing.T, env *testEnv, rec *httptest.ResponseRecord
 }
 
 func newPeerTemplateConf(statement string) string {
-	return "protocol device {}\ntemplate bgp verizon {\n  local as 197269;\n" + statement + "}\n"
+	return "protocol device {}\ntemplate bgp verizon {\n  local as 65547;\n" + statement + "}\n"
 }
 
 func postNewPeerMultihop(t *testing.T, env *testEnv, multihop string) *httptest.ResponseRecorder {
@@ -263,7 +263,7 @@ func TestAdaptivePeerCreateRefusesAMultihopTheTemplateLocks(t *testing.T) {
 	}{
 		{name: "direct template", config: newPeerTemplateConf("  direct;\n"), typed: "3", want: "The session is direct"},
 		{name: "bare multihop template", config: newPeerTemplateConf("  multihop;\n"), typed: "3", want: "The multihop statement is one birdy cannot rewrite"},
-		{name: "unresolved template chain", config: "protocol device {}\ntemplate bgp parent_t { local as 197269; }\ntemplate bgp verizon from parent_t { multihop 2; }\n", typed: "3", want: "The template&#39;s inheritance is not resolved"},
+		{name: "unresolved template chain", config: "protocol device {}\ntemplate bgp parent_t { local as 65547; }\ntemplate bgp verizon from parent_t { multihop 2; }\n", typed: "3", want: "The template&#39;s inheritance is not resolved"},
 		{name: "hex spelling of the template value", config: newPeerTemplateConf("  multihop 0x2;\n"), typed: "0x2", want: "between 1 and 255"},
 		{name: "include in the template", config: newPeerTemplateConf("  include \"extra.inc\";\n"), typed: "3", included: "direct;\n", want: "The template includes another file"},
 		{name: "compact include in the template", config: newPeerTemplateConf("  include\"extra.inc\";\n"), typed: "3", want: "The template includes another file"},

@@ -35,7 +35,7 @@ func localDrafts(t *testing.T, env *testEnv) *configdraft.InstanceDrafts {
 const adaptivePeerConf = `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   multihop 2;
   ipv4 {
     import filter verizon_in;
@@ -96,7 +96,7 @@ func newAdaptiveEnv(t *testing.T) (*testEnv, *configdraft.InstanceDrafts) {
 	writeAdaptiveFile(t, env.confPath, adaptiveBirdConf)
 	writeAdaptiveFile(t, filepath.Join(dir, "bgp.d", "verizon.conf"), adaptivePeerConf)
 	if err := env.store.SaveSettings(store.Settings{
-		RouterID: "10.99.0.1", LocalASN: nullInt(197269),
+		RouterID: "10.99.0.1", LocalASN: nullInt(65547),
 		BirdSocketPath: "/run/birdy/bird.ctl", ListenAddr: "127.0.0.1:8080",
 	}); err != nil {
 		t.Fatal(err)
@@ -677,9 +677,9 @@ func TestNativeApplyAfterSwitchSeesControlSocketInInclude(t *testing.T) {
 	dir := filepath.Dir(env.confPath)
 	writeAdaptiveFile(t, env.confPath, "router id 10.99.0.1;\ninclude \"bgp.d/*.conf\";\n")
 	writeAdaptiveFile(t, filepath.Join(dir, "bgp.d", "peers.conf"),
-		"cli \"/run/birdy/bird.ctl\";\n\nprotocol bgp edge1 {\n  local as 197269;\n  neighbor 198.51.100.1 as 64497;\n  ipv4 { import none; export none; };\n}\n")
+		"cli \"/run/birdy/bird.ctl\";\n\nprotocol bgp edge1 {\n  local as 65547;\n  neighbor 198.51.100.1 as 64497;\n  ipv4 { import none; export none; };\n}\n")
 	if err := env.store.SaveSettings(store.Settings{
-		RouterID: "10.99.0.1", LocalASN: nullInt(197269),
+		RouterID: "10.99.0.1", LocalASN: nullInt(65547),
 		BirdSocketPath: "/run/birdy/bird.ctl", ListenAddr: "127.0.0.1:8080",
 	}); err != nil {
 		t.Fatal(err)

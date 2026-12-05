@@ -39,7 +39,7 @@ template bgp base {
 }
 
 template bgp verizon from base {
-  local as 197269;
+  local as 65547;
   ipv4 {
     import filter verizon_in;
     export none;

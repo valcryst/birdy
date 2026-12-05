@@ -9,7 +9,7 @@ import (
 const adaptivePeerConfRemovableOverrides = `filter verizon_in { accept; }
 
 template bgp verizon {
-  local as 197269;
+  local as 65547;
   ipv4 {
     import filter verizon_in;
     export none;

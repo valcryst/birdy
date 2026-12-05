@@ -28,7 +28,7 @@ protocol static EMPTY_V4 {
   ipv4;
 }
 
-protocol static AS197269_PI6 {
+protocol static AS65547_PI6 {
   ipv6;
   route 2001:67c:a8::/48 via 2001:67c:a8:0:10:255:255:1;
 }
