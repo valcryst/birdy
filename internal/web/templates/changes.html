@@ -373,15 +373,16 @@
 				</summary>
 				<div class="card-body">
 					<p class="text-muted" style="margin-top:0;font-size:0.8125rem">
-						These top-level constructs have no object in birdy's model. They stay in the files untouched and no
+						birdy cannot carry these constructs in its model. They stay in the files untouched and no
 						form here edits them. Open a kind to read each construct exactly as its file writes it, passwords masked.
 					</p>
 					<div class="table-scroll">
 						<table>
-							<thead><tr><th>Construct</th><th>By subtype</th></tr></thead>
+							<thead><tr><th>Rubric</th><th>Construct</th><th>By subtype</th></tr></thead>
 							<tbody>
 								{{range $index, $category := .Structures}}
 								<tr>
+									<td>{{$category.Rubric}}</td>
 									<td>
 										<button type="button" class="structure-open" data-structure-modal="structure-modal-{{$index}}" aria-haspopup="dialog">
 											<span class="mono">{{$category.Label}}</span>

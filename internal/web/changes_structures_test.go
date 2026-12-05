@@ -70,6 +70,19 @@ ipv4 table t_extra4;
 scan time 30;
 
 log "CANARY-NOT-ON-THE-CARD" syslog;
+
+filter lab_only {
+	if net ~ [ 192.0.2.0/24 ] then accept;
+	reject;
+}
+
+protocol static lab_routes {
+	ipv4 {
+		table t_extra4;
+	};
+	route 192.0.2.0/24 blackhole;
+	route 198.51.100.0/24 unreachable;
+}
 `
 
 func structureEnv(t *testing.T) *testEnv {
@@ -100,7 +113,20 @@ func structurePlaces(findings []unmodeledStructure) []unmodeledStructure {
 	return out
 }
 
-func TestAdaptiveStructuresReportUnmodeledTopLevelConstructs(t *testing.T) {
+// Two rows can carry the same kind, so only the rubric cell tells the static
+// channel table apart from the top-level table.
+func structureRow(t *testing.T, inventory, rubric, label string) string {
+	t.Helper()
+	for _, row := range strings.Split(inventory, "<tr>") {
+		if strings.Contains(row, "<td>"+rubric+"</td>") && strings.Contains(row, `<span class="mono">`+label+`</span>`) {
+			return row
+		}
+	}
+	t.Fatalf("the structure inventory puts no %s row under %s", label, rubric)
+	return ""
+}
+
+func TestAdaptiveStructuresReportUnmodeledConstructs(t *testing.T) {
 	env := structureEnv(t)
 	// A define at the top of the entry file moves the cli line; the card must stay on disk.
 	saveTestDraft(t, env, localDrafts(t, env), configmap.Draft{PrefixSets: []configmap.SetDraft{{
@@ -110,11 +136,35 @@ func TestAdaptiveStructuresReportUnmodeledTopLevelConstructs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("readAdaptiveConfig: %v", err)
 	}
+
+	projection := configmap.ProjectConfig(source.parsed)
+	var filter *configmap.Policy
+	for at := range projection.Policies {
+		if projection.Policies[at].Name == "lab_only" {
+			filter = &projection.Policies[at]
+		}
+	}
+	if filter == nil {
+		t.Fatal("the parsed config projects no filter lab_only")
+	}
+	if filter.Body.Kind != configmap.UnsupportedBlock || filter.Body.Span.Start.Line != 56 {
+		t.Errorf("filter body = kind %v at line %d, want the unsupported body at line 56", filter.Body.Kind, filter.Body.Span.Start.Line)
+	}
+	if len(projection.StaticRoutes) != 2 {
+		t.Fatalf("static routes = %d, want the two routes of the static protocol", len(projection.StaticRoutes))
+	}
+	for _, route := range projection.StaticRoutes {
+		if route.Table.Value != "t_extra4" || route.Table.Origin != configmap.OriginUnsupported || route.Table.Span.Start.Line != 63 {
+			t.Errorf("route %s table = %+v, want the unsupported table t_extra4 at line 63", route.Prefix.Value, route.Table)
+		}
+	}
+
 	got := structurePlaces(unmodeledStructures(source.parsed, env.srv.configDir()))
 
 	const structureFile = "bgp.d/zzz-structure.conf"
 	want := []unmodeledStructure{
 		{Type: "cli", Category: "cli", File: "bird.conf", Line: 3},
+		{Type: "filter", Category: "filter", Name: "verizon_in", File: "bgp.d/verizon.conf", Line: 1},
 		{Type: "template static", Category: "template", Subtype: "static", Name: "t_static", File: structureFile, Line: 1},
 		{Type: "protocol kernel", Category: "protocol", Subtype: "kernel", Name: "learned4", File: structureFile, Line: 9},
 		{Type: "protocol kernel", Category: "protocol", Subtype: "kernel", Name: "learned6", File: structureFile, Line: 13},
@@ -127,6 +177,8 @@ func TestAdaptiveStructuresReportUnmodeledTopLevelConstructs(t *testing.T) {
 		{Type: "ipv4 table", Category: "table", Subtype: "ipv4", Name: "t_extra4", File: structureFile, Line: 50},
 		{Type: "scan time", Category: "scan time", File: structureFile, Line: 52},
 		{Type: "log", Category: "log", File: structureFile, Line: 54},
+		{Type: "filter", Category: "filter", Name: "lab_only", File: structureFile, Line: 56},
+		{Type: "table", Category: "table", Name: "t_extra4", File: structureFile, Line: 63, Rubric: rubricStatic},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("structures = %+v, want %+v", got, want)
@@ -147,27 +199,29 @@ func TestAdaptiveStructuresReportUnmodeledTopLevelConstructs(t *testing.T) {
 		inventory = inventory[:end]
 	}
 
-	// One row per kind with its counts, not one row per construct.
 	for _, want := range []string{
-		`<span class="chip">13</span>`,
+		`<span class="chip">16</span>`,
 		`class="mono">protocol</span>`,
 		`id="structure-modal-0"`,
+		`<span class="chip">1 static</span>`,
 		`<span class="chip">3 kernel</span>`,
 		`<span class="chip">1 device</span>`,
 		`<span class="chip">1 direct</span>`,
 		`<span class="chip">1 ospf</span>`,
 		`<span class="chip">1 pipe</span>`,
+		`<td>Tables</td>`,
+		`<td>Filters and functions</td>`,
 	} {
 		if !strings.Contains(inventory, want) {
 			t.Errorf("the structure inventory does not show %q", want)
 		}
 	}
-	// Every row opens the dialog it names; the script pairs the two attributes.
 	for _, target := range regexp.MustCompile(`data-structure-modal="([^"]+)"`).FindAllStringSubmatch(inventory, -1) {
 		if !strings.Contains(inventory, `id="`+target[1]+`"`) {
 			t.Errorf("the row opens %q, which the page does not render", target[1])
 		}
 	}
+	structureRow(t, inventory, rubricStatic, "table")
 
 	if !strings.Contains(page, `<details class="card collapse-card">`) {
 		t.Error("the unchanged structure inventory should start collapsed")
@@ -182,7 +236,6 @@ func TestAdaptiveStructuresReportUnmodeledTopLevelConstructs(t *testing.T) {
 		t.Error("the page should link to the per-file diff")
 	}
 
-	// A finding unfolds into the construct as its own file writes it.
 	if !strings.Contains(inventory, `<span class="mono">function is_v4_rpki_invalid</span>`) {
 		t.Error("the function dialog does not name its construct")
 	}
@@ -195,6 +248,24 @@ func TestAdaptiveStructuresReportUnmodeledTopLevelConstructs(t *testing.T) {
 	if !strings.Contains(inventory, "log &#34;CANARY-NOT-ON-THE-CARD&#34; syslog;") {
 		t.Error("the log dialog does not quote the whole statement")
 	}
+	if !strings.Contains(inventory, `<span class="mono">filter lab_only</span>`) {
+		t.Error("the filter dialog does not name the named filter")
+	}
+	if !strings.Contains(inventory, "if net ~ [ 192.0.2.0/24 ] then accept;") {
+		t.Error("the filter dialog does not quote the filter body")
+	}
+	if !strings.Contains(inventory, "bgp.d/verizon.conf:1") {
+		t.Error("the filter finding does not name its file and line")
+	}
+	if !strings.Contains(inventory, `<span class="mono">table t_extra4</span>`) {
+		t.Error("the table finding does not name the table statement")
+	}
+	if !strings.Contains(inventory, "table t_extra4;") {
+		t.Error("the table finding does not quote the table statement")
+	}
+	if !strings.Contains(inventory, "bgp.d/zzz-structure.conf:63") {
+		t.Error("the table finding does not name its file and line")
+	}
 	if !strings.Contains(inventory, `password &#34;********&#34;;`) {
 		t.Error("the OSPF dialog should quote the block with its password masked")
 	}
@@ -202,14 +273,9 @@ func TestAdaptiveStructuresReportUnmodeledTopLevelConstructs(t *testing.T) {
 		t.Error("an unmasked session password reached the page")
 	}
 
-	// The candidate anchors survive: a construct whose statement occurs once links
-	// to its line in the candidate.
-	finding := inventory[strings.Index(inventory, `<details class="structure-finding">`):]
+	finding := inventory[strings.Index(inventory, `<span class="mono">protocol kernel learned4</span>`):]
 	if end := strings.Index(finding, "</details>"); end >= 0 {
 		finding = finding[:end]
-	}
-	if !strings.Contains(finding, `<span class="mono">protocol kernel learned4</span>`) {
-		t.Fatal("the first finding is not the first protocol")
 	}
 	anchor := regexp.MustCompile(`href="\?tab=config#candidate-line-(\d+)"`).FindStringSubmatch(finding)
 	if anchor == nil {
@@ -236,13 +302,13 @@ func TestStructureInventoryGroupsConstructsByKind(t *testing.T) {
 	}
 	got := groupStructures(findings)
 	want := structureCategories{
-		{Label: "protocol", Subtypes: []structureSubtype{
+		{Rubric: rubricProtocols, Label: "protocol", Subtypes: []structureSubtype{
 			{Label: "kernel", Count: 3},
 			{Label: "device", Count: 1},
 			{Label: "direct", Count: 1},
 		}, Findings: findings[:5]},
-		{Label: "function", Findings: findings[5:6]},
-		{Label: "scan time", Findings: findings[6:]},
+		{Rubric: rubricFilters, Label: "function", Findings: findings[5:6]},
+		{Rubric: rubricSettings, Label: "scan time", Findings: findings[6:]},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("categories = %+v, want %+v", got, want)
@@ -255,6 +321,30 @@ func TestStructureInventoryGroupsConstructsByKind(t *testing.T) {
 	}
 	if !slices.Equal(got[0].Findings, findings[:5]) {
 		t.Error("the protocol findings should keep the order the files were read in")
+	}
+}
+
+func TestStructureRubricPlacesKindsByProvenType(t *testing.T) {
+	findings := []unmodeledStructure{
+		{Category: "scan time"},
+		{Category: "protocol", Subtype: "ospf"},
+		{Category: "table", Subtype: "roa4"},
+		{Category: "protocol", Subtype: "static"},
+		{Category: "table", Subtype: "ipv4"},
+		{Category: "filter"},
+		{Category: "statement"},
+	}
+	var got []string
+	for _, category := range groupStructures(findings) {
+		got = append(got, category.Rubric+"/"+category.Label)
+	}
+	want := []string{
+		"Static routes/protocol", "RPKI/table", "Routing protocols/protocol",
+		"Tables/table", "Filters and functions/filter", "Router settings/scan time",
+		"Other/statement",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rubric rows = %v, want %v", got, want)
 	}
 }
 

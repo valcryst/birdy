@@ -168,22 +168,21 @@ type unmodeledStructure struct {
 	Line int
 	// Code is the construct as the file on disk carries it, secrets masked.
 	Code string
+	// Rubric is the page the projection's anchor places the construct on; its own
+	// kind decides when the anchor names no page.
+	Rubric string
 	// CandidateLine is the line in the rendered masked candidate where the
 	// construct starts; 0 when its statement is not unique there.
 	CandidateLine int
 }
 
-// unmodeledStructures lists what configmap.ProjectConfig reports unsupported,
-// anchored in the files just read: a pending draft may add lines.
+// unmodeledStructures lists what configmap.ProjectConfig cannot carry, anchored
+// in the files just read: a pending draft may add lines.
 func unmodeledStructures(parsed *birdcfg.ParsedConfig, configDir string) []unmodeledStructure {
 	if parsed == nil {
 		return nil
 	}
-	projection := configmap.ProjectConfig(parsed)
-	unmodeled := make(map[birdcfg.Span]struct{}, len(projection.Unsupported))
-	for _, entry := range projection.Unsupported {
-		unmodeled[entry.Span] = struct{}{}
-	}
+	anchors := unmodeledAnchors(configmap.ProjectConfig(parsed))
 	var out []unmodeledStructure
 	for _, file := range parsed.Files {
 		path, err := birdcfg.ConfigRelativePath(configDir, file.Source.Path)
@@ -192,13 +191,87 @@ func unmodeledStructures(parsed *birdcfg.ParsedConfig, configDir string) []unmod
 			// path resolved then; a wrong location is worse than no card.
 			return nil
 		}
-		for _, node := range file.Nodes {
-			if _, ok := unmodeled[node.Span]; ok {
-				entry := structureEntry(node, path)
-				entry.Code = maskedStructureCode(file.Source.Text, node.Span)
-				out = append(out, entry)
-			}
+		matched := anchoredNodes(file.Nodes, anchors)
+		out = append(out, fileStructures(file.Source.Text, path, file.Nodes, matched)...)
+	}
+	return out
+}
+
+// unmodeledAnchors lists the spans the projection cannot carry: the constructs
+// it reports unsupported, the body of a named filter, and a static route's
+// table. The last two are values stamped OriginUnsupported, so Unsupported alone
+// would drop them. The static table carries its rubric, because the statement on
+// its own reads as a top-level table.
+func unmodeledAnchors(projection *configmap.Projection) []structureAnchor {
+	anchors := make([]structureAnchor, 0, len(projection.Unsupported)+len(projection.Policies)+len(projection.StaticRoutes))
+	for _, entry := range projection.Unsupported {
+		anchors = append(anchors, structureAnchor{Span: entry.Span})
+	}
+	for _, policy := range projection.Policies {
+		anchors = append(anchors, structureAnchor{Span: policy.Body.Span})
+	}
+	for _, route := range projection.StaticRoutes {
+		if route.Table.Origin == configmap.OriginUnsupported {
+			anchors = append(anchors, structureAnchor{Span: route.Table.Span, Rubric: rubricStatic})
 		}
+	}
+	return anchors
+}
+
+type structureAnchor struct {
+	Span   birdcfg.Span
+	Rubric string
+}
+
+// anchoredNodes resolves each anchor to the innermost node that holds it: a
+// projected value spans only its token, while the card quotes the statement.
+func anchoredNodes(nodes []*birdcfg.Node, anchors []structureAnchor) map[*birdcfg.Node]string {
+	matched := make(map[*birdcfg.Node]string, len(anchors))
+	for _, anchor := range anchors {
+		node := innermostNode(nodes, anchor.Span)
+		if node == nil {
+			continue
+		}
+		if _, ok := matched[node]; !ok || anchor.Rubric != "" {
+			matched[node] = anchor.Rubric
+		}
+	}
+	return matched
+}
+
+func innermostNode(nodes []*birdcfg.Node, anchor birdcfg.Span) *birdcfg.Node {
+	for _, node := range nodes {
+		if !nodeHoldsSpan(node, anchor) {
+			continue
+		}
+		if inner := innermostNode(node.Body, anchor); inner != nil {
+			return inner
+		}
+		return node
+	}
+	return nil
+}
+
+func nodeHoldsSpan(node *birdcfg.Node, span birdcfg.Span) bool {
+	return node.Span.File == span.File &&
+		node.Span.Start.Offset <= span.Start.Offset &&
+		span.End.Offset <= node.Span.End.Offset
+}
+
+// fileStructures lists the matched nodes in the order the file writes them. A
+// matched block is quoted whole, so its children need no finding of their own.
+func fileStructures(source, file string, nodes []*birdcfg.Node, matched map[*birdcfg.Node]string) []unmodeledStructure {
+	var out []unmodeledStructure
+	for _, node := range nodes {
+		rubric, ok := matched[node]
+		if !ok {
+			out = append(out, fileStructures(source, file, node.Body, matched)...)
+			continue
+		}
+		entry := structureEntry(node, file)
+		entry.Rubric = rubric
+		entry.Code = maskedStructureCode(source, node.Span)
+		out = append(out, entry)
 	}
 	return out
 }
@@ -216,7 +289,7 @@ var structureStatementTypes = map[string]struct{}{
 
 func structureEntry(node *birdcfg.Node, file string) unmodeledStructure {
 	entry := unmodeledStructure{File: file, Line: node.Span.Start.Line}
-	words := structureWords(node.Head)
+	words := structureWords(node)
 	switch {
 	case len(words) == 0:
 		entry.Type = "statement"
@@ -229,7 +302,7 @@ func structureEntry(node *birdcfg.Node, file string) unmodeledStructure {
 		entry.Category = "table"
 		entry.Subtype = words[0]
 		entry.Name = wordAt(words, 2)
-	case words[0] == "table" || words[0] == "function":
+	case words[0] == "table" || words[0] == "filter" || words[0] == "function":
 		entry.Type = words[0]
 		entry.Category = words[0]
 		entry.Name = wordAt(words, 1)
@@ -273,15 +346,18 @@ func wordAt(words []string, at int) string {
 	return words[at]
 }
 
-// structureWords reads the leading words of a statement. A string, address or
-// prefix is a value, so reading stops there.
-func structureWords(head []birdcfg.Token) []string {
+// structureWords reads the leading words of a statement across the parser's
+// key/value split, so a channel's "table T" still yields the name. A string,
+// address or prefix is a value, so reading stops there.
+func structureWords(node *birdcfg.Node) []string {
 	words := make([]string, 0, 3)
-	for _, token := range head {
-		if token.Kind != birdcfg.TokenIdentifier && token.Kind != birdcfg.TokenKeyword {
-			break
+	for _, tokens := range [][]birdcfg.Token{node.Head, node.Values} {
+		for _, token := range tokens {
+			if token.Kind != birdcfg.TokenIdentifier && token.Kind != birdcfg.TokenKeyword {
+				return words
+			}
+			words = append(words, token.Text)
 		}
-		words = append(words, token.Text)
 	}
 	return words
 }

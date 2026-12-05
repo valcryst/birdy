@@ -8,8 +8,7 @@ import (
 )
 
 // structureCategories is the inventory of what birdy's model cannot carry, one
-// entry per construct kind. Grouping keeps the card to a line per kind while the
-// modal still names every construct.
+// entry per rubric and kind.
 type structureCategories []structureCategory
 
 // Total is the number of constructs, not of kinds.
@@ -22,12 +21,11 @@ func (c structureCategories) Total() int {
 }
 
 type structureCategory struct {
-	// Label is the kind the row names: protocol, function, scan time.
-	Label string
-	// Subtypes counts the kind's own spellings, so a protocol row reads
-	// "3 kernel, 1 device" instead of listing every protocol.
+	// Rubric is the page the kind belongs to; one construct kind can span
+	// rubrics, so a protocol kind is split per rubric.
+	Rubric   string
+	Label    string
 	Subtypes []structureSubtype
-	// Findings are the constructs the modal unfolds, each with its own code.
 	Findings []unmodeledStructure
 }
 
@@ -36,8 +34,6 @@ type structureSubtype struct {
 	Count int
 }
 
-// Label names one finding the way the modal lists it, for example
-// `function is_v4_rpki_invalid`.
 func (s unmodeledStructure) Label() string {
 	if s.Name == "" {
 		return s.Type
@@ -45,18 +41,25 @@ func (s unmodeledStructure) Label() string {
 	return s.Type + " " + s.Name
 }
 
-// groupStructures collects findings by kind. The biggest kind leads, so the
-// largest gap in the model is the first row; equal sizes fall back to the label
-// because the inventory must not reshuffle between renders.
+type rubricKey struct{ rubric, label string }
+
+// groupStructures keeps rubrics in their fixed order; within one the biggest
+// kind leads and equal sizes fall back to the label, so the inventory does not
+// reshuffle between renders.
 func groupStructures(findings []unmodeledStructure) structureCategories {
-	byLabel := make(map[string]int, len(findings))
+	byKey := make(map[rubricKey]int, len(findings))
 	categories := make(structureCategories, 0, len(findings))
 	for _, finding := range findings {
-		at, ok := byLabel[finding.Category]
+		rubric := finding.Rubric
+		if rubric == "" {
+			rubric = structureRubric(finding)
+		}
+		key := rubricKey{rubric: rubric, label: finding.Category}
+		at, ok := byKey[key]
 		if !ok {
 			at = len(categories)
-			byLabel[finding.Category] = at
-			categories = append(categories, structureCategory{Label: finding.Category})
+			byKey[key] = at
+			categories = append(categories, structureCategory{Rubric: key.rubric, Label: key.label})
 		}
 		category := &categories[at]
 		category.Findings = append(category.Findings, finding)
@@ -68,6 +71,9 @@ func groupStructures(findings []unmodeledStructure) structureCategories {
 		categories[i].sortSubtypes()
 	}
 	slices.SortStableFunc(categories, func(a, b structureCategory) int {
+		if order := slices.Index(structureRubricOrder, a.Rubric) - slices.Index(structureRubricOrder, b.Rubric); order != 0 {
+			return order
+		}
 		if len(a.Findings) != len(b.Findings) {
 			return len(b.Findings) - len(a.Findings)
 		}
