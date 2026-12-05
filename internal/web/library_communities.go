@@ -53,6 +53,12 @@ func (s *Server) selectedCommunitiesView(r *http.Request) (communitiesView, erro
 }
 
 func (s *Server) handleCommunitiesList(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveCommunitiesList(w, r)
+		return
+	}
 	v, err := s.selectedCommunitiesView(r)
 	if err != nil {
 		s.serverError(w, "read the community page", err)
@@ -79,10 +85,22 @@ func (s *Server) apiModelCommunities(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCommunityNew(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveCommunityForm(w, r)
+		return
+	}
 	s.renderCommunityForm(w, communityFormView{Active: "library", ReadOnly: s.readOnly, IsNew: true})
 }
 
 func (s *Server) handleCommunityEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveCommunityForm(w, r)
+		return
+	}
 	cd, ok := namedEntity(s, w, r, s.store.GetCommunityDefByName, "community")
 	if !ok {
 		return
@@ -111,6 +129,12 @@ func communityFromForm(r *http.Request) (store.CommunityDef, string) {
 }
 
 func (s *Server) handleCommunitySave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveCommunitySave(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -171,6 +195,12 @@ func (s *Server) handleCommunitySave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCommunityDelete(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveCommunityDelete(w, r)
+		return
+	}
 	cd, ok := namedEntity(s, w, r, s.store.GetCommunityDefByName, "community")
 	if !ok {
 		return
