@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"net/http"
 	"path/filepath"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/floreabogdan/birdy/internal/birdcfg"
 	"github.com/floreabogdan/birdy/internal/configmap"
+	"github.com/floreabogdan/birdy/internal/store"
 )
 
 // structureConfig holds one construct per model gap the card reports, enough
@@ -407,5 +409,28 @@ func TestRemoteChangesPageHasNoStructureCard(t *testing.T) {
 	}
 	if strings.Contains(page, "Config structure") {
 		t.Error("the remote page draws a structure card the target never sent")
+	}
+}
+
+func TestStructureInventoryStartsCollapsedWithNothingChanged(t *testing.T) {
+	view := changesView{
+		Active:     "changes",
+		ConfigMode: store.ConfigModeAdaptive,
+		Structures: structureCategories{{
+			Rubric:   rubricStatic,
+			Label:    "table",
+			Findings: []unmodeledStructure{{Type: "table", Name: "t_static", File: "bgp.d/zzz-structure.conf", Line: 3}},
+		}},
+	}
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "changes.html", view); err != nil {
+		t.Fatalf("render the changes page: %v", err)
+	}
+	page := buf.String()
+	if !strings.Contains(page, `<details class="card collapse-card">`) {
+		t.Fatal("the structure inventory should start collapsed")
+	}
+	if strings.Contains(page, `<details class="card collapse-card" open>`) {
+		t.Error("the structure inventory opens by default when nothing changed")
 	}
 }
