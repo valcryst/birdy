@@ -5,11 +5,9 @@
   <img src="docs/brand/birdy-ng-logo-light.png" alt="birdy-ng" width="335">
 </picture>
 
-_A fork of [birdy](https://github.com/floreabogdan/birdy), aimed at BIRD 3.3.x. BIRD 2.x no longer gets any love here._
+A web UI for BGP sessions, routing policy and RPKI on BIRD 3.3.x.
 
-Manage BGP sessions, routing policy and RPKI on BIRD 3.3.x. Generate a BIRD
-configuration in Native mode, or parse and edit an existing one in Adaptive mode.
-Both modes show live session state from BIRD.
+_Forked from [birdy](https://github.com/floreabogdan/birdy). BIRD 2.x is no longer maintained in this fork._
 
 [![License: 0BSD](https://img.shields.io/badge/license-0BSD-blue.svg)](LICENSE)
 
@@ -19,31 +17,20 @@ Both modes show live session state from BIRD.
 
 </div>
 
----
+[Overview](#what-it-is) · [Install](#install) · [Security](#security) · [Development](#development)
 
 ## What it is
 
-birdy-ng is a single Go binary you run on a BIRD router, under systemd or in a container.
-It reads live state from BIRD's control socket and has two configuration modes:
+birdy-ng runs on the router as a single Go binary or in a container. The dashboard
+reads live session and route data from BIRD's control socket.
 
-- **Native:** The database is the source of truth. birdy-ng renders a complete
-  BIRD configuration from its model of peers, policies, sets and other objects.
-- **Adaptive:** Your `bird.conf` and its includes are the source of truth. birdy-ng
-  parses the files and stages targeted edits for supported objects, such as BGP
-  peers, named filters, static routes and RTR servers. It leaves unsupported
-  statements in place rather than regenerating the configuration.
-
-Review the diff under **Changes** before applying. Both modes support a syntax
-check, a backup and automatic rollback if an apply is not confirmed.
-
-**It works the moment you install it.** No flags to discover, no unit to edit: birdy-ng detects what
-the router can do (`bgpq4` for IRR expansion, `ping`/`traceroute` for diagnostics) and enables it.
-Writing `bird.conf` is still a deliberate act you take in the UI, not something it does on install.
+- **Native** generates the complete BIRD configuration from birdy-ng's database.
+- **Adaptive** makes targeted edits to your existing `bird.conf` and its includes.
 
 <table>
 <tr>
 <td width="50%"><img src="docs/screenshots/peer-form.png" alt="Peer editor with live BIRD-code preview"><br><sub><b>Edit a peer, watch the generated BIRD code update as you type.</b></sub></td>
-<td width="50%"><img src="docs/screenshots/changes-dark.png" alt="Review and apply a candidate config"><br><sub><b>Syntax-check, lint, diff, then apply with an armed auto-revert.</b></sub></td>
+<td width="50%"><img src="docs/screenshots/changes-dark.png" alt="Review and apply a candidate config"><br><sub><b>Review the diff before applying. Unconfirmed changes roll back automatically.</b></sub></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/peer-templates.png" alt="Peer templates: the shape of a session, kept once and linked from many peers"><br><sub><b>Peer templates: thirty IX peers change in one edit.</b></sub></td>
@@ -68,32 +55,16 @@ Writing `bird.conf` is still a deliberate act you take in the UI, not something 
 </tr>
 </table>
 
-**What works today** is listed in full in [`docs/FEATURES.md`](docs/FEATURES.md).
+[Full feature list](docs/FEATURES.md) · [Usage guide](docs/USAGE.md)
 
 ## Read this before you install it
 
 > [!WARNING]
-> **birdy-ng is beta software. Expect bugs.** It is a personal project released in the hope it is
-> useful to someone else. Nothing here has been through the kind of testing a piece of routing
-> infrastructure deserves.
+> **birdy-ng is beta software.** Test it in a lab before using it on a production router.
 
 > [!CAUTION]
-> **Native mode replaces the configuration on apply.** Use it for a new router
-> or when you intend to rebuild the configuration from the model. For an existing
-> hand-written configuration, use **Adaptive mode**. It edits the files on disk
-> without an adoption step. Back up the files and review the diff before applying.
-
-**Native mode is opinionated.** It does not expose every knob BIRD has. It renders what its authors believe
-is good practice (RFC 8212 default-deny on export, bogon prefix and ASN filtering, large communities
-to tag route origin, enforce-first-AS on eBGP, next-hop-self on iBGP, RPKI invalid drop) and it will
-happily refuse to render a config it thinks is a route leak. Anything it does not model goes in a raw
-block, appended verbatim. If you prefer to keep your own BIRD configuration, use Adaptive mode
-and edit unsupported statements directly in the files.
-
-**There is no support.** No warranty, no SLA, no guarantee of fitness for anything. Issues and pull
-requests are welcome and may be ignored. If you run this and it breaks your BGP session, your transit,
-your customers, or your night's sleep, that is entirely your responsibility. You accepted that the
-moment you ran it. See [LICENSE](LICENSE).
+> **Native mode replaces the BIRD configuration on apply.** To keep a hand-written
+> configuration, choose Adaptive. Back up your configuration before the first apply.
 
 ## Install
 
@@ -171,56 +142,11 @@ it hands the database it creates to that account, so the service can write its o
 the unit with `sudo cp deploy/birdy.service /etc/systemd/system/`, then enable it with
 `sudo systemctl enable --now birdy`.
 
-birdy-ng then **listens on port 8080 on every interface**, and enables whatever the router can do. Two
-things follow from that, and both are one setting away:
-
-- **Set the access list.** Settings → Access control takes the IPs allowed to reach birdy-ng at all;
-  anything else has its connection closed with no response. Until you do, birdy-ng accepts connections
-  from anywhere and says so on the dashboard. **There is no TLS by default.** On a public address the
-  login crosses the network in the clear, so either terminate TLS in birdy-ng itself
-  (`--tls-cert`/`--tls-key`), restrict it to a management range you trust, or run it closed with
-  `birdy server --bird-mode=3 --listen 127.0.0.1:8080` and an SSH tunnel.
-- **Run it as a viewer, if you prefer.** Add `--read-only` to the unit and birdy-ng never writes
-  `bird.conf` or issues a write command to BIRD. Out of the box it *can* write, but only when you
-  press Adopt and then Apply, both deliberate acts with a diff, a backup and an armed auto-revert.
-
 ## Security
 
-**birdy-ng listens on every interface, and serves plaintext HTTP by default.** It ships that way on
-purpose (a router UI that needs a config file edited before it answers is a UI nobody sets up), but
-it means the first thing to do after logging in is narrow who can reach it.
-
-The **IP allow-list** (Settings → Access control) is that control: every request from an address you
-did not list has its connection closed with no response at all. Loopback is always allowed, so an SSH
-tunnel can never lock you out. While the list still allows everything, birdy-ng says so once in its
-startup log and flags it on that settings page. The unauthenticated `/metrics` endpoint is gated on it
-too: no cookie can protect a Prometheus scrape, so
-it stays closed until the list is narrowed, and starts serving the moment it is.
-
-birdy-ng answers a browser only when it is addressed by **IP, `localhost`, or a host name listed under
-Settings → Access control → Allowed host names**, a defence against DNS rebinding, where a hostile
-page points its own name at birdy-ng to reach it from your trusted address. If you browse to birdy-ng by
-name, add that name (reach it by IP or SSH tunnel first; the refusal page explains how).
-
-That is not encryption. On a public address the login and session cookie cross the network in the
-clear, and an allow-list does nothing about interception, only about who may connect. Either
-terminate TLS in birdy-ng itself with a PEM certificate and key (`--tls-cert`/`--tls-key`, TLS 1.2+)
-and it serves native HTTPS, or, if the router is on the public internet, restrict it to a
-management range you control, or run it closed:
-
-```sh
-birdy server --bird-mode=3 --listen 127.0.0.1:8080     # then: ssh -L 8080:127.0.0.1:8080 router
-```
-
-An **audit log** on the timeline records every operator action, attributed to the user who made it.
-
-BGP MD5 session passwords are stored **in the clear** in birdy-ng's SQLite database, because that is the
-form BIRD needs them in. The database file is therefore as sensitive as `bird.conf` itself. Passwords
-are never rendered into the browser: the peer form shows a blank field meaning "unchanged", and both
-sides of the config diff are masked.
-
-If you want a pure viewer, add `--read-only` to the unit: birdy-ng then never writes `bird.conf` and never
-issues a write command to BIRD.
+birdy-ng serves HTTP on all interfaces by default. Before exposing the UI, follow
+[Secure deployment](docs/SECURITY.md) to restrict access and configure HTTPS or
+an SSH tunnel. See [SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## Development
 

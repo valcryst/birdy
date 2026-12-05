@@ -9,10 +9,9 @@ This guide covers installing the dependencies, installing birdy-ng, first run, e
 command-line flag, and what each knob on every screen does.
 
 > [!CAUTION]
-> birdy-ng renders the **entire** `bird.conf` from its own database. It does not
-> merge with or preserve a hand-written config. Read the warnings in the
-> [README](../README.md#read-this-before-you-install-it) before pointing it at a
-> router you care about.
+> Native mode replaces the entire BIRD configuration on apply. Use Adaptive to
+> edit an existing hand-written configuration. See the
+> [README](../README.md#read-this-before-you-install-it) before installing.
 
 All addresses and AS numbers in this guide are from the documentation ranges of
 [RFC 5398](https://www.rfc-editor.org/rfc/rfc5398) (AS64496–64511, AS65536–65551),
@@ -339,7 +338,13 @@ Prints the build version and exits.
 
 ## 6. How birdy-ng works: model → preview → apply
 
-birdy-ng keeps two separate things:
+In **Adaptive** mode, birdy-ng stages edits to supported objects in `bird.conf`
+and its includes, such as peers, named filters, static routes and RTR servers.
+Review the file diff under **Changes** before applying. Adaptive does not require
+**Adopt**. If the files change after a draft is staged, discard the stale draft
+and start from the current files.
+
+In **Native** mode, birdy-ng keeps two separate things:
 
 - **What BIRD is actually doing**: read live from the control socket. This is the
   dashboard, per-peer detail, the looking glass, and the timeline. Available in
@@ -897,33 +902,8 @@ Reach it from the avatar menu at the top right → **Profile**.
 
 ## 15. Security
 
-birdy-ng is a thin, single-user admin panel. Treat it as sensitive as `bird.conf`
-itself.
-
-- **Bind it to loopback and reach it over SSH, or terminate TLS.** It listens on
-  `0.0.0.0:8080` (every interface) by default and serves plaintext HTTP, so a session
-  cookie and a bcrypt password hash are the login's only defence on the wire, unless
-  you enable native HTTPS by passing a certificate and key (`--tls-cert`/`--tls-key`,
-  TLS 1.2+). Every write action is recorded regardless (see the audit trail below).
-  Prefer the tunnel (`--listen 127.0.0.1:8080`); if you must bind to a LAN or public
-  address in the clear, understand exactly what you are exposing.
-- **Restrict access by IP** with the allow-list under Settings → Access control
-  (§13). It refuses every request from an address you did not list: the connection
-  is closed with **no response at all**, and it covers the unauthenticated
-  `/metrics` too. Loopback is always allowed, so an SSH tunnel can never lock you
-  out, and the page shows your connecting IP so you can add it before restricting.
-- **Every operator action is audited.** Peer, policy, community and settings
-  changes, config applies and reverts are written to the event timeline attributed
-  to the user who made them: a record of who changed what, and when.
-- **BGP MD5 passwords are stored in the clear** in birdy-ng's SQLite database, because
-  that is the form BIRD needs them in. The database file is therefore as sensitive
-  as `bird.conf`. Passwords are never rendered back into the browser: the peer form
-  shows a blank "unchanged" field, and both sides of the config diff are masked.
-- **The `/metrics` endpoint is unauthenticated** when enabled. Put it behind your
-  own network controls, or the access allow-list above.
-- **Run with `--read-only`** until you have a specific reason to let birdy-ng write
-  `bird.conf`. Applying is gated behind the authorship guard and the armed
-  auto-revert, but read-only removes the possibility entirely.
+See [Secure deployment](SECURITY.md) for network access, HTTPS, and how to
+protect the database.
 
 ---
 
