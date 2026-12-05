@@ -65,6 +65,12 @@ func (s *Server) selectedASSetsView(r *http.Request) (asSetsView, error) {
 }
 
 func (s *Server) handleASSetsList(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveASSetsList(w, r)
+		return
+	}
 	v, err := s.selectedASSetsView(r)
 	if err != nil {
 		s.serverError(w, "read the AS set page", err)
@@ -91,10 +97,22 @@ func (s *Server) apiModelASSets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleASSetNew(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveASSetForm(w, r)
+		return
+	}
 	s.renderASSetForm(w, asSetFormView{Active: "library", ReadOnly: s.readOnly, IsNew: true})
 }
 
 func (s *Server) handleASSetEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveASSetForm(w, r)
+		return
+	}
 	as, ok := namedEntity(s, w, r, s.store.GetASSetByName, "AS set")
 	if !ok {
 		return
@@ -109,6 +127,12 @@ func (s *Server) handleASSetEdit(w http.ResponseWriter, r *http.Request) {
 // operator does not have to wait for the timer (or open the form) after a
 // customer adds a downstream. Like the timer, it updates the model only.
 func (s *Server) handleASSetRefresh(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveASSetRefresh(w, r)
+		return
+	}
 	as, ok := namedEntity(s, w, r, s.store.GetASSetByName, "AS set")
 	if !ok {
 		return
@@ -131,6 +155,12 @@ func (s *Server) handleASSetRefresh(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleASSetSave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveASSetSave(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -193,6 +223,12 @@ func (s *Server) handleASSetSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleASSetDelete(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveASSetDelete(w, r)
+		return
+	}
 	as, ok := namedEntity(s, w, r, s.store.GetASSetByName, "AS set")
 	if !ok {
 		return

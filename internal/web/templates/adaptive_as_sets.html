@@ -1,0 +1,94 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - AS sets</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">AS sets</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><span class="current">Library</span></div>
+			</div>
+
+			{{template "library-nav" (libraryNav . "as-sets")}}
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+
+			<div class="card">
+				<div class="card-header">
+					<h1 class="card-title">{{template "icon-library"}}AS sets in your config files {{template "help-button" "adaptive-as-sets-help"}}</h1>
+					<div class="card-header-actions">
+						{{if .CanEdit}}<a class="btn btn-success" href="/library/as-sets/new" title="Stage a new define as a pending draft">{{template "icon-plus"}}Add AS set</a>{{end}}
+						<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
+					</div>
+				</div>
+				<div popover id="adaptive-as-sets-help" class="section-help" aria-label="About AS sets">
+					{{template "help-close" "adaptive-as-sets-help"}}
+					<p>
+						These are the <span class="mono">define</span> statements of your config files whose value is a list of AS numbers.
+						An import policy filters a customer's origins with <span class="mono">bgp_path.last ~ NAME</span>.
+						Saving or removing one stores a <strong>pending edit</strong>; the files and BIRD see nothing until you apply it under
+						<a href="/changes">Changes</a>. A set that a filter or another statement still names cannot be removed.
+					</p>
+				</div>
+
+				{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
+				{{if and (not .Err) (ne .Ownership "owned")}}
+				<div class="card-body">
+					<span class="badge badge-warning">{{.Ownership}}</span>
+					These files are not the ones birdy adopted, so birdy will not rewrite them. Editing stays read-only until the files are adopted again.
+				</div>
+				{{end}}
+				{{with .Draft}}
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}An apply still has to write this draft.
+					{{if .Stale}}<span class="badge badge-warning">written against other files</span> An apply refuses it until the files are back to the state the draft describes.{{end}}
+					{{else}}This draft was applied and waits for a confirm or a rollback under <a href="/changes">Changes</a>.{{end}}
+				</div>
+				{{end}}
+				{{if .DraftErr}}<div class="card-body error-text">{{.DraftErr}}</div>{{end}}
+
+				{{if not .Err}}
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Declared at</th><th class="num">Members</th><th class="num">Actions</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Sets}}
+						<tr>
+							<td class="mono">
+								<a href="/library/as-sets/{{.Name}}/edit">{{.Name}}</a>
+								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this AS set">pending removal</span></div>
+								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this AS set">pending edit</span></div>{{end}}
+							</td>
+							<td class="mono">{{.Where}}</td>
+							<td class="num mono">{{.Members}}</td>
+							<td class="row-actions">
+								{{if $.CanEdit}}
+								<a class="icon-action a-primary" href="/library/as-sets/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
+								<form method="post" action="/library/as-sets/{{.Name}}/delete" data-confirm="Stage the removal of AS set {{.Name}}?">
+									<input type="hidden" name="draftView" value="{{$.DraftView}}">
+									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>
+								</form>
+								{{else}}<a class="badge" href="/library/as-sets/{{.Name}}/edit" title="birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
+							</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="4" class="empty">No <span class="mono">define</span> of the config files is a list of AS numbers.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+				{{template "pager" .Pager}}
+				{{end}}
+			</div>
+		</div>
+	</div>
+</div>
+</body>
+</html>
