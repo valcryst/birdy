@@ -1,10 +1,9 @@
 # birdy-ng: usage & configuration guide
 
-birdy-ng is a single Go binary you run **on a BIRD 2.x router** (BIRD 3.3.x is
-opt-in). It reads BIRD's control socket to show you what every BGP session is
-doing, and it keeps a database model of your intended config (peers, policies,
-prefix/AS sets) that it renders into a complete `bird.conf` and applies with an
-armed auto-revert.
+birdy-ng is a single Go binary you run **on a BIRD 3.3.x router**. It reads
+BIRD's control socket to show you what every BGP session is doing, and it keeps a
+database model of your intended config (peers, policies, prefix/AS sets) that it
+renders into a complete `bird.conf` and applies with an armed auto-revert.
 
 This guide covers installing the dependencies, installing birdy-ng, first run, every
 command-line flag, and what each knob on every screen does.
@@ -49,13 +48,12 @@ over a local Unix control socket. It is not a controller for a fleet.
 
 **Runtime (on the router):**
 
-- **BIRD 2.x**, running, with its control socket reachable. Tested against
-  BIRD 2.17.1. The RFC 9234 role feature and per-session BFD timers need BIRD
-  2.0.8 or later; everything else works on any 2.x.
-- **BIRD 3.3.x** is opt-in. Start with `birdy server --bird-mode=3 --read-only`.
-  For local writes, omit `--read-only`; both the running daemon and the local
-  syntax checker must be stable 3.3.x releases. Use `birdy doctor --bird-mode=3`
-  to check them separately. Tests use BIRD 3.3.4.
+- **BIRD 3.3.x**, running, with its control socket reachable. Tested against
+  BIRD 3.3.4. Both the running daemon and the local syntax checker must be stable
+  3.3.x releases; `birdy doctor --bird-mode=3` checks them separately.
+- Pass `--bird-mode=3` to `birdy server` and `birdy doctor`. Without it they
+  assume the BIRD 2 socket dialect, and local writes are refused. BIRD 2.x still
+  answers, but this fork does not test or maintain that path.
 - The **`bird` binary** on `PATH` (or point `--bird-binary` at it). birdy-ng shells
   out to `bird -p` to syntax-check a candidate config before it is ever applied.
   This is the same binary as the daemon: installing BIRD gives you both.
@@ -82,20 +80,26 @@ over a local Unix control socket. It is not a controller for a fleet.
 
 ## 2. Installing the dependencies
 
-### BIRD 2.x
+### BIRD 3.3.x
 
-Debian / Ubuntu:
+The distributions ship BIRD 2 as `bird2`. BIRD 3 comes from the CZ.NIC Labs
+repository as the `bird3` package. Debian 12:
 
 ```sh
 sudo apt update
-sudo apt install bird2
+sudo apt install -y apt-transport-https ca-certificates wget lsb-release
+wget -O /usr/share/keyrings/cznic-labs-pkg.gpg https://pkg.labs.nic.cz/gpg
+echo "deb [signed-by=/usr/share/keyrings/cznic-labs-pkg.gpg] https://pkg.labs.nic.cz/bird3 bookworm main" \
+  | sudo tee /etc/apt/sources.list.d/cznic-labs-bird3.list
+sudo apt update
+sudo apt install bird3
 ```
 
-The daemon runs as user `bird`, group `bird`, and its control socket is usually
-`/run/bird/bird.ctl`. Confirm it is up:
+Replace `bookworm` with your distribution's suite. The daemon runs as user `bird`,
+group `bird`, and its control socket is usually `/run/bird/bird.ctl`. Confirm it
+is up:
 
 ```sh
-systemctl status bird
 sudo birdc show status          # birdc is BIRD's own client
 ```
 
@@ -183,7 +187,7 @@ it as an unprivileged user in that group, not as root. The sample unit in
 [Service]
 User=birdy
 Group=bird
-ExecStart=/usr/local/bin/birdy server --db /var/lib/birdy/birdy.db
+ExecStart=/usr/local/bin/birdy server --bird-mode=3 --db /var/lib/birdy/birdy.db
 ProtectSystem=strict
 ReadWritePaths=/var/lib/birdy /etc/bird
 ```
@@ -228,7 +232,7 @@ both can be changed later under **Settings**.
 `bird -p`, and reach the config paths:
 
 ```sh
-sudo birdy doctor
+sudo birdy doctor --bird-mode=3
 ```
 
 It checks the control socket, `bird -p`, that `--bird-conf` is the file BIRD really
@@ -238,7 +242,7 @@ can read the files birdy-ng writes.
 **3. Run the server.** For a quick look, run it directly:
 
 ```sh
-sudo -u birdy birdy server
+sudo -u birdy birdy server --bird-mode=3
 ```
 
 For production, install the systemd unit (the packages already did):
@@ -260,7 +264,7 @@ closed with no response (this also switches on the unauthenticated `/metrics`).
 Prefer it closed? Run it on loopback and tunnel in:
 
 ```sh
-birdy server --listen 127.0.0.1:8080
+birdy server --bird-mode=3 --listen 127.0.0.1:8080
 ssh -L 8080:127.0.0.1:8080 user@router   # then browse to http://localhost:8080
 ```
 
@@ -487,7 +491,7 @@ apply to the role you pick.
 | **Policy chains** | all | An **iBGP** session with no chains carries everything in both directions (`import all; export all;`): the conventional full-mesh config. That includes any default route the far router learned from *its* upstream, which is a trap when the session runs over a **tunnel**: the far end installs your default, then tries to reach the tunnel's own endpoint *through the tunnel*, and the tunnel dies (the kernel calls this a dead loop and counts it under `collisions`). Attach chains and the internal session filters like any other, e.g. an import policy that rejects the default and accepts only your internal prefix set. Unlike eBGP, an internal import filter **never strips your own large communities**: on that session they are the origin tags the route was stamped with at the edge, and every export policy downstream reads them. (The other half of the tunnel fix lives in the OS, not in BIRD: pin the tunnel endpoint with a host route through the underlay, `ip route add <peer>/32 via <underlay-gw>`.) |
 | **iBGP export fallback** | iBGP | With no export chain attached, choose whether the session announces **everything** (`export all`, the full-mesh default) or **nothing** (`export none`): the same default-deny posture eBGP has under RFC 8212, without inventing a reject-all policy. It governs only the empty-chain case and is ignored the moment you attach an export policy. |
 | **BFD** | all | Bidirectional Forwarding Detection: tear the session down within a second of a link failure instead of waiting out the hold timer. Needs a BFD-capable path. |
-| **BFD interval / multiplier** | all | This session's BFD timers: how often packets are sent and expected (ms), and how many intervals may go unheard before the session is declared down. Their product is the detection time. 0 keeps BIRD's defaults. 100 ms × 5 = 0.5 s is right for a direct link, but a session over a tunnel across the internet will flap on every half-second blip; 300 ms × 10 (3 s) rides those out. BFD negotiates between the two ends, so set the same on both routers. Rendered as `bfd { interval …; multiplier …; };` on the session alone (BIRD 2.0.8+), so other peers keep the defaults. BIRD runs one BFD session per neighbor address, so two sessions to the same address share the timers of whichever asked first. |
+| **BFD interval / multiplier** | all | This session's BFD timers: how often packets are sent and expected (ms), and how many intervals may go unheard before the session is declared down. Their product is the detection time. 0 keeps BIRD's defaults. 100 ms × 5 = 0.5 s is right for a direct link, but a session over a tunnel across the internet will flap on every half-second blip; 300 ms × 10 (3 s) rides those out. BFD negotiates between the two ends, so set the same on both routers. Rendered as `bfd { interval …; multiplier …; };` on the session alone, so other peers keep the defaults. BIRD runs one BFD session per neighbor address, so two sessions to the same address share the timers of whichever asked first. |
 | **GTSM** | eBGP | Generalized TTL Security Mechanism (RFC 5082): send with a maximal TTL and drop received packets whose TTL is lower than expected, so an off-path attacker cannot spoof the session. For a multihop peer, set **Multihop TTL** correctly so BIRD computes the right expected TTL. |
 | **Graceful restart** | all | Negotiate BGP graceful restart so forwarding continues across a control-plane restart on either end: **aware** (help a restarting neighbour, BIRD's default), **on** (negotiate in both directions), or **off** (drop routes immediately). |
 | **Import / export policy chains** | eBGP | Ordered lists of policies. **Imports compose with AND** (a route must survive every import policy); **exports compose with OR** (a route is announced if any export policy permits it). With no export policy the session is receive-only (RFC 8212 default-deny). |
@@ -650,11 +654,11 @@ usual production answer; a public RTR endpoint is fine to start with. Timers lef
 at `0` mean "leave BIRD's default alone". Validation itself is turned on per
 import policy via the **RPKI ROV** knob (log-only or drop-invalid).
 
-**Highest RTR version** is normally left to BIRD. BIRD 2.16 and later offer RTR
-version 2 first and step down when the cache answers that it does not support it.
+**Highest RTR version** is normally left to BIRD. BIRD offers RTR version 2
+first and steps down when the cache answers that it does not support it.
 A cache that does not answer that way keeps the session from ever coming up; it has
 been seen with Cloudflare's public RTR. Pin `1` for such a cache (rendered as
-`max version 1;`, BIRD 2.16+ only).
+`max version 1;`).
 
 **Is the data moving?** Each running RTR session's row shows its session ID,
 serial, RTR version, the ROAs it holds (IPv4 + IPv6), and how long birdy-ng has seen
@@ -799,8 +803,8 @@ button.
     of route changes (typical when full tables go into the kernel), and the FIB was
     out of step with BIRD until the next scan. Raise it: 16–64 MiB is a common fix.
     `0` keeps BIRD's default (the host's `net.core.rmem_default`, a few hundred KiB).
-    Rendered as `netlink rx buffer` on both kernel protocols; Linux and BIRD 2.0.9+
-    only. BIRD sets it with `SO_RCVBUFFORCE`, so `net.core.rmem_max` does not cap it.
+    Rendered as `netlink rx buffer` on both kernel protocols; Linux only. BIRD sets
+    it with `SO_RCVBUFFORCE`, so `net.core.rmem_max` does not cap it.
   - For a BGP session carried over GRE, WireGuard, or IPsec, set **Tunnel
     endpoint** on the peer to the remote outer address. birdy-ng then rejects every
     imported BGP route covering that address from kernel export. Keep an OS-level

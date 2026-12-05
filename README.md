@@ -95,7 +95,7 @@ moment you ran it. See [LICENSE](LICENSE).
 > 📖 **Full guide:** [`docs/USAGE.md`](docs/USAGE.md) walks through installing every
 > dependency, each command-line flag, and what every peer and policy knob does.
 
-birdy-ng runs on the router, next to BIRD. Pick one of these.
+birdy-ng runs on the router, next to BIRD 3.3.x. Pick one of these.
 
 <details open>
 <summary><b>Download a binary</b></summary>
@@ -189,7 +189,7 @@ The image bundles the `bird` binary so `bird -p` syntax checks work inside the c
 Then, on the router:
 
 ```sh
-birdy doctor                       # preflight: can it reach BIRD? can it write what it needs?
+birdy doctor --bird-mode=3         # preflight: can it reach BIRD? can it write what it needs?
 birdy init --asn 64496 --router-id 192.0.2.1 --label rtr1
 sudo systemctl enable --now birdy  # the package installs the unit; no flags to add
 ```
@@ -208,7 +208,7 @@ things follow from that, and both are one setting away:
   from anywhere and says so on the dashboard. **There is no TLS by default.** On a public address the
   login crosses the network in the clear, so either terminate TLS in birdy-ng itself
   (`--tls-cert`/`--tls-key`), restrict it to a management range you trust, or run it closed with
-  `birdy server --listen 127.0.0.1:8080` and an SSH tunnel.
+  `birdy server --bird-mode=3 --listen 127.0.0.1:8080` and an SSH tunnel.
 - **Run it as a viewer, if you prefer.** Add `--read-only` to the unit and birdy-ng never writes
   `bird.conf` or issues a write command to BIRD. Out of the box it *can* write, but only when you
   press Adopt and then Apply, both deliberate acts with a diff, a backup and an armed auto-revert.
@@ -238,7 +238,7 @@ and it serves native HTTPS, or, if the router is on the public internet, restric
 management range you control, or run it closed:
 
 ```sh
-birdy server --listen 127.0.0.1:8080     # then: ssh -L 8080:127.0.0.1:8080 router
+birdy server --bird-mode=3 --listen 127.0.0.1:8080     # then: ssh -L 8080:127.0.0.1:8080 router
 ```
 
 An **audit log** on the timeline records every operator action, attributed to the user who made it.

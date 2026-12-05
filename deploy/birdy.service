@@ -1,5 +1,5 @@
 [Unit]
-Description=birdy - BIRD 2.x web manager
+Description=birdy-ng - BIRD 3.3.x web manager
 After=network.target bird.service
 Wants=bird.service
 
@@ -10,7 +10,7 @@ Group=bird
 # No feature flags: birdy detects what this router can do (bgpq4, ping/traceroute)
 # and enables what is there. Everything else is a setting in the UI, not a unit
 # edit. To run birdy as a pure viewer instead, add --read-only here.
-ExecStart=/usr/local/bin/birdy server --db /var/lib/birdy/birdy.db
+ExecStart=/usr/local/bin/birdy server --bird-mode=3 --db /var/lib/birdy/birdy.db
 Restart=on-failure
 RestartSec=5
 
