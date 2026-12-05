@@ -76,11 +76,13 @@ func TestAdaptiveStaticRouteEditStagesAndKeepsTheRest(t *testing.T) {
 			t.Errorf("the row does not show %q: %s", want, row)
 		}
 	}
-	for _, readOnly := range []string{"91.217.86.0/23", "198.18.0.0/15"} {
-		row := tableRowNaming(t, page, readOnly)
-		if !strings.Contains(row, "read-only") || strings.Contains(row, "/delete") {
-			t.Errorf("the route %s must stay read-only: %s", readOnly, row)
-		}
+	rejectRow := tableRowNaming(t, page, "91.217.86.0/23")
+	if strings.Contains(rejectRow, "read-only") || !strings.Contains(rejectRow, "/edit") {
+		t.Errorf("the reject route must be editable: %s", rejectRow)
+	}
+	row = tableRowNaming(t, page, "198.18.0.0/15")
+	if !strings.Contains(row, "read-only") || strings.Contains(row, "/delete") {
+		t.Errorf("the route with per-route attributes must stay read-only: %s", row)
 	}
 
 	editPath := staticRouteEditPath(t, env, "149.227.0.55/32")
@@ -124,13 +126,69 @@ func TestAdaptiveStaticRouteEditStagesAndKeepsTheRest(t *testing.T) {
 	if rec := postAdaptiveForm(t, env, editPath, url.Values{"action": {"blackhole"}}); !strings.Contains(flashOf(rec), "changed nothing") {
 		t.Errorf("flash = %q, want the unchanged refusal", flashOf(rec))
 	}
-	rec = postAdaptiveForm(t, env, editPath, url.Values{"action": {"reject"}})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Choose via, blackhole, unreachable or prohibit.") {
-		t.Errorf("a reject action was not refused: code=%d", rec.Code)
+	rec = postAdaptiveForm(t, env, editPath, url.Values{"action": {"discard"}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Choose via, blackhole, drop, unreachable, reject or prohibit.") {
+		t.Errorf("an unknown action was not refused: code=%d", rec.Code)
 	}
 	if draft := storedDraft(t, env); draft.Revision != 1 || len(draft.Changes.StaticRoutes) != 1 ||
 		draft.Changes.StaticRoutes[0].Action != configmap.StaticRouteBlackhole {
 		t.Fatalf("a refused save changed the draft: %+v", draft.Changes.StaticRoutes)
+	}
+}
+
+func TestAdaptiveStaticRejectRouteEditKeepsItsVerb(t *testing.T) {
+	env := staticRouteEnv(t)
+	list := env.do(t, "GET", adaptiveStaticRoutesPath, nil).Body.String()
+	if strings.Contains(list, "Declared at") {
+		t.Error("the static route list still shows a Declared at column")
+	}
+	editPath := staticRouteEditPath(t, env, "91.217.86.0/23")
+	form := env.do(t, "GET", editPath, nil).Body.String()
+	for _, gone := range []string{"Declared at", "Saving stages"} {
+		if strings.Contains(form, gone) {
+			t.Errorf("the static route form still shows %q", gone)
+		}
+	}
+	if !strings.Contains(form, `<option value="reject" selected>`) {
+		t.Fatal("the form does not show the route's reject action")
+	}
+
+	if rec := postAdaptiveForm(t, env, editPath, url.Values{"action": {"reject"}}); !strings.Contains(flashOf(rec), "changed nothing") {
+		t.Errorf("flash = %q, want the unchanged refusal", flashOf(rec))
+	}
+	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("an unchanged reject save left a draft: ok=%v err=%v", ok, err)
+	}
+
+	assertSeeOther(t, postAdaptiveForm(t, env, editPath, url.Values{"action": {"unreachable"}}), "edit reject")
+	draft := storedDraft(t, env)
+	if len(draft.Changes.StaticRoutes) != 1 {
+		t.Fatalf("staged routes = %+v, want one change", draft.Changes.StaticRoutes)
+	}
+	change := draft.Changes.StaticRoutes[0]
+	if change.Protocol != "AS702_BGP_NH" || change.Kind != configmap.ChangeUpdate ||
+		change.Prefix != "91.217.86.0/23" || change.Action != configmap.StaticRouteUnreachable || change.NextHop != "" {
+		t.Fatalf("staged change = %+v", change)
+	}
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf", strings.Replace(adaptiveStaticRouteConf,
+		"route 91.217.86.0/23 reject;", "route 91.217.86.0/23 unreachable;", 1))
+}
+
+func TestAdaptiveStaticActionAliasesRoundTrip(t *testing.T) {
+	for _, want := range []struct {
+		form   string
+		action configmap.StaticAction
+	}{
+		{"drop", configmap.StaticRouteDrop},
+		{"reject", configmap.StaticRouteReject},
+	} {
+		action, ok := adaptiveStaticAction(want.form)
+		if !ok || action != want.action {
+			t.Errorf("adaptiveStaticAction(%q) = %v, %v", want.form, action, ok)
+		}
+		if got := adaptiveStaticActionValue(want.action); got != want.form {
+			t.Errorf("adaptiveStaticActionValue(%v) = %q, want %q", want.action, got, want.form)
+		}
 	}
 }
 
@@ -177,22 +235,23 @@ func TestAdaptiveStaticRouteCreateAndDeleteStayInTheExistingProtocol(t *testing.
 
 	rejectDelete := adaptiveStaticRoutesPath + "/" +
 		adaptiveStaticRouteID("AS702_BGP_NH", "91.217.86.0/23") + "/delete"
-	rec = env.do(t, "POST", rejectDelete, url.Values{"draftView": {staticRouteDraftView(t, env)}})
-	if !strings.Contains(flashOf(rec), "has no reject action") {
-		t.Errorf("the removal of a reject route was not refused: flash=%q", flashOf(rec))
+	assertSeeOther(t, env.do(t, "POST", rejectDelete, url.Values{"draftView": {staticRouteDraftView(t, env)}}), "delete reject")
+	draft = storedDraft(t, env)
+	if len(draft.Changes.StaticRoutes) != 2 || draft.Changes.StaticRoutes[1].Kind != configmap.ChangeDelete ||
+		draft.Changes.StaticRoutes[1].Prefix != "91.217.86.0/23" {
+		t.Fatalf("staged routes = %+v, want the create and the reject removal", draft.Changes.StaticRoutes)
 	}
+	withoutReject := strings.Replace(created, "  route 91.217.86.0/23 reject;\n", "", 1)
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf", withoutReject)
 
 	deletePath := strings.TrimSuffix(staticRouteEditPath(t, env, "149.227.0.55/32"), "/edit") + "/delete"
 	assertSeeOther(t, env.do(t, "POST", deletePath, url.Values{"draftView": {staticRouteDraftView(t, env)}}), "delete")
 	draft = storedDraft(t, env)
-	if len(draft.Changes.StaticRoutes) != 2 || draft.Changes.StaticRoutes[1].Kind != configmap.ChangeDelete ||
-		draft.Changes.StaticRoutes[1].Prefix != "149.227.0.55/32" {
-		t.Fatalf("staged routes = %+v, want the create and the removal", draft.Changes.StaticRoutes)
+	if len(draft.Changes.StaticRoutes) != 3 || draft.Changes.StaticRoutes[2].Kind != configmap.ChangeDelete ||
+		draft.Changes.StaticRoutes[2].Prefix != "149.227.0.55/32" {
+		t.Fatalf("staged routes = %+v, want the create and both removals", draft.Changes.StaticRoutes)
 	}
-	deleted := strings.Replace(created, "  route 149.227.0.55/32 via 213.68.195.37;\n", "", 1)
-	if !strings.Contains(deleted, "route 91.217.86.0/23 reject;") {
-		t.Fatalf("the fixture no longer carries the route the removal must keep: %s", deleted)
-	}
+	deleted := strings.Replace(withoutReject, "  route 149.227.0.55/32 via 213.68.195.37;\n", "", 1)
 	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf", deleted)
 }
 

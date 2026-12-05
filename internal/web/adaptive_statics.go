@@ -14,6 +14,13 @@ import (
 
 const adaptiveStaticRoutesPath = "/library/static-routes"
 
+// BIRD spells blackhole and unreachable as drop and reject. The form carries the
+// verb, so an edit keeps the spelling the config uses.
+const (
+	staticRouteDrop   = "drop"
+	staticRouteReject = "reject"
+)
+
 var errAdaptiveStaticRouteMissing = errors.New("adaptive static route not found")
 
 // adaptiveStaticProtocol is one protocol static block; Problem names why no
@@ -33,7 +40,6 @@ type adaptiveStaticRouteRow struct {
 	Prefix         string
 	Action         string
 	NextHop        string
-	Where          string
 	ReadOnlyReason string
 	// Pending changes; the route shown is still the one the files declare.
 	PendingEdit    bool
@@ -63,7 +69,6 @@ type adaptiveStaticRouteFormView struct {
 	Protocol       string
 	Family         string
 	Table          string
-	Where          string
 	Prefix         string
 	Action         string
 	NextHop        string
@@ -115,7 +120,6 @@ func (s *Server) handleAdaptiveStaticRoutesList(w http.ResponseWriter, r *http.R
 			Prefix:         route.Prefix.Value,
 			Action:         route.Action.Value,
 			NextHop:        route.NextHop.Value,
-			Where:          route.Span.String(),
 			ReadOnlyReason: adaptiveStaticRouteReason(route, protocols, existing[key]),
 		}
 		if change, changed := staged[key]; changed {
@@ -235,8 +239,7 @@ func (s *Server) handleAdaptiveStaticRouteDelete(w http.ResponseWriter, r *http.
 			" was not staged: "+adaptiveOutcomeText(outcome), true)
 		return
 	}
-	s.flashRedirect(w, r, adaptiveStaticRoutesPath, fmt.Sprintf("Staged the removal of %s from %s (draft revision %d). "+
-		"The config files and BIRD stay as they are until you apply it under Changes.",
+	s.flashRedirect(w, r, adaptiveStaticRoutesPath, fmt.Sprintf("Staged the removal of %s from %s (draft revision %d).",
 		prefix, change.Protocol, outcome.Revision), false)
 }
 
@@ -276,7 +279,6 @@ func adaptiveStaticRouteEditForm(v *adaptiveStaticRouteFormView, source adaptive
 	}
 	v.Protocol = target.Route.Protocol
 	v.Family, v.Table = target.Protocol.Family, target.Protocol.Table
-	v.Where = target.Route.Span.String()
 	v.Prefix = target.Route.Prefix.Value
 	v.Action = target.Route.Action.Value
 	v.NextHop = target.Route.NextHop.Value
@@ -317,7 +319,7 @@ func adaptiveStaticRouteCreateForm(v *adaptiveStaticRouteFormView) {
 // unchanged reports an edit that posts the values the form showed.
 func adaptiveStaticRouteChangeFromForm(r *http.Request, v *adaptiveStaticRouteFormView) (change configmap.StaticRouteDraft, unchanged, valid bool) {
 	shownAction, shownNextHop := v.Action, v.NextHop
-	probe, loaded := adaptiveStaticRouteProbeFromForm(r, v)
+	probe, action, loaded := adaptiveStaticRouteProbeFromForm(r, v)
 	if !loaded {
 		return change, false, false
 	}
@@ -325,11 +327,6 @@ func adaptiveStaticRouteChangeFromForm(r *http.Request, v *adaptiveStaticRouteFo
 		adaptiveStaticCreateProblems(v, probe)
 	}
 	if len(v.Errs) != 0 {
-		return change, false, false
-	}
-	action, ok := adaptiveStaticAction(v.Action)
-	if !ok {
-		v.Errs["action"] = "Choose via, blackhole, unreachable or prohibit."
 		return change, false, false
 	}
 	if v.IsNew {
@@ -346,7 +343,7 @@ func adaptiveStaticRouteChangeFromForm(r *http.Request, v *adaptiveStaticRouteFo
 
 // The probe is the native model, so the form reports the same errors a native
 // route form does.
-func adaptiveStaticRouteProbeFromForm(r *http.Request, v *adaptiveStaticRouteFormView) (probe store.StaticRoute, loaded bool) {
+func adaptiveStaticRouteProbeFromForm(r *http.Request, v *adaptiveStaticRouteFormView) (probe store.StaticRoute, action configmap.StaticAction, loaded bool) {
 	v.Action = r.FormValue("action")
 	v.NextHop = strings.TrimSpace(r.FormValue("nextHop"))
 	if v.IsNew {
@@ -365,15 +362,20 @@ func adaptiveStaticRouteProbeFromForm(r *http.Request, v *adaptiveStaticRouteFor
 		prefix, err := netip.ParsePrefix(v.Prefix)
 		if err != nil {
 			v.Errs["prefix"] = "birdy cannot read this route's prefix."
-			return probe, false
+			return probe, 0, false
 		}
 		probePrefix = prefix.Masked().String()
 	}
-	probe = store.StaticRoute{Prefix: probePrefix, Action: v.Action, NextHop: v.NextHop, Enabled: true}
+	action, ok := adaptiveStaticAction(v.Action)
+	if !ok {
+		v.Errs["action"] = "Choose via, blackhole, drop, unreachable, reject or prohibit."
+		return probe, 0, false
+	}
+	probe = store.StaticRoute{Prefix: probePrefix, Action: staticProbeAction(action), NextHop: v.NextHop, Enabled: true}
 	for field, message := range probe.Validate() {
 		v.Errs[field] = message
 	}
-	return probe, true
+	return probe, action, true
 }
 
 func adaptiveStaticCreateProblems(v *adaptiveStaticRouteFormView, probe store.StaticRoute) {
@@ -593,8 +595,12 @@ func adaptiveStaticAction(value string) (configmap.StaticAction, bool) {
 		return configmap.StaticRouteVia, true
 	case store.OriginateBlackhole:
 		return configmap.StaticRouteBlackhole, true
+	case staticRouteDrop:
+		return configmap.StaticRouteDrop, true
 	case store.OriginateUnreachable:
 		return configmap.StaticRouteUnreachable, true
+	case staticRouteReject:
+		return configmap.StaticRouteReject, true
 	case store.OriginateProhibit:
 		return configmap.StaticRouteProhibit, true
 	}
@@ -607,7 +613,28 @@ func adaptiveStaticActionValue(action configmap.StaticAction) string {
 		return store.StaticVia
 	case configmap.StaticRouteBlackhole:
 		return store.OriginateBlackhole
+	case configmap.StaticRouteDrop:
+		return staticRouteDrop
 	case configmap.StaticRouteUnreachable:
+		return store.OriginateUnreachable
+	case configmap.StaticRouteReject:
+		return staticRouteReject
+	case configmap.StaticRouteProhibit:
+		return store.OriginateProhibit
+	}
+	return ""
+}
+
+// staticProbeAction maps a modelled verb to the native action with the same
+// decision. The native validator predates BIRD's aliases and knows only the
+// canonical four.
+func staticProbeAction(action configmap.StaticAction) string {
+	switch action {
+	case configmap.StaticRouteVia:
+		return store.StaticVia
+	case configmap.StaticRouteBlackhole, configmap.StaticRouteDrop:
+		return store.OriginateBlackhole
+	case configmap.StaticRouteUnreachable, configmap.StaticRouteReject:
 		return store.OriginateUnreachable
 	case configmap.StaticRouteProhibit:
 		return store.OriginateProhibit

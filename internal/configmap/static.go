@@ -92,10 +92,8 @@ func projectStaticAction(src string, node *birdcfg.Node, tokens []birdcfg.Token,
 		if len(tokens) > 3 && (tokens[3].Kind == birdcfg.TokenIPv4 || tokens[3].Kind == birdcfg.TokenIPv6) {
 			route.NextHop = ModelValue{Value: tokens[3].Text, Origin: OriginLocal, Span: tokens[3].Span}
 		}
-	case "blackhole", "unreachable", "prohibit":
+	case "blackhole", "drop", "unreachable", "reject", "prohibit":
 		route.Action = ModelValue{Value: action.Text, Origin: OriginLocal, Span: action.Span}
-	case "reject":
-		route.Action = ModelValue{Value: action.Text, Origin: OriginUnsupported, Reason: reasonStaticReject, Span: action.Span}
 	default:
 		route.Action = ModelValue{Value: action.Text, Origin: OriginUnsupported, Reason: reasonStaticAction, Span: action.Span}
 	}

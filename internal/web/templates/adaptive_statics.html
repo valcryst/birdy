@@ -31,7 +31,6 @@
 					{{template "help-close" "adaptive-static-routes-help"}}
 					<p>
 						These are the <span class="mono">route</span> statements of your <span class="mono">protocol static</span> blocks.
-						Saving stages a change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
 						birdy adds routes only to a protocol the files already declare, and rewrites only the route statement. The
 						protocol's channel and its explicit table stay as they are.
 					</p>
@@ -57,7 +56,7 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Prefix</th><th>Protocol</th><th>AFI</th><th>Channel table</th><th>Action</th><th>Next hop</th><th>Declared at</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Prefix</th><th>Protocol</th><th>AFI</th><th>Channel table</th><th>Action</th><th>Next hop</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Routes}}
 						<tr>
@@ -75,7 +74,6 @@
 								{{else}}<span class="badge badge-secondary">{{.Action}}</span>{{end}}
 							</td>
 							<td class="mono">{{if .NextHop}}{{.NextHop}}{{else}}<span class="text-muted">-</span>{{end}}</td>
-							<td class="mono">{{.Where}}</td>
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnlyReason)}}
 								<a class="icon-action a-primary" href="/library/static-routes/{{.ID}}/edit" title="Edit {{.Prefix}} in {{.Protocol}}" aria-label="Edit {{.Prefix}} in {{.Protocol}}">{{template "icon-edit"}}</a>
@@ -87,7 +85,7 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="8" class="empty">No <span class="mono">route</span> statement of a <span class="mono">protocol static</span> block is modelled here.</td></tr>
+						<tr><td colspan="7" class="empty">No <span class="mono">route</span> statement of a <span class="mono">protocol static</span> block is modelled here.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

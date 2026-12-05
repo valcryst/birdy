@@ -127,6 +127,32 @@ func TestProjectRubricsAndUnsupportedConstructs(t *testing.T) {
 	assertTopLevelUnsupported(t, projection)
 }
 
+func TestProjectStaticRouteAliasesAreModelled(t *testing.T) {
+	const src = `protocol static ALIASES4 {
+  ipv4;
+  route 192.0.2.0/24 drop;
+  route 198.51.100.0/24 reject;
+}
+`
+
+	projection := projectSingleFile(t, src)
+	requireEqual(t, "static routes", len(projection.StaticRoutes), 2)
+	for at, want := range []struct{ prefix, action string }{
+		{"192.0.2.0/24", "drop"},
+		{"198.51.100.0/24", "reject"},
+	} {
+		route := projection.StaticRoutes[at]
+		assertEqual(t, "route prefix", route.Prefix.Value, want.prefix)
+		assertEqual(t, "route action", route.Action.Value, want.action)
+		if route.Action.Origin != configmap.OriginLocal {
+			t.Errorf("%s action origin = %v, want OriginLocal", want.action, route.Action.Origin)
+		}
+		if len(route.Unsupported) != 0 {
+			t.Errorf("%s unsupported = %+v, want none", want.action, route.Unsupported)
+		}
+	}
+}
+
 func assertPeerIdentity(t *testing.T, peer configmap.BGPSession) {
 	t.Helper()
 	if peer.Name != "AS702_SR3_V4" || peer.Template != "verizon" {
@@ -233,10 +259,13 @@ func assertStaticRoutes(t *testing.T, projection *configmap.Projection) {
 		t.Errorf("route table origin = %v, want OriginUnsupported", via.Table.Origin)
 	}
 	reject := projection.StaticRoutes[1]
-	if reject.Action.Origin != configmap.OriginUnsupported {
-		t.Errorf("reject action origin = %v, want OriginUnsupported", reject.Action.Origin)
+	assertEqual(t, "reject action", reject.Action.Value, "reject")
+	if reject.Action.Origin != configmap.OriginLocal {
+		t.Errorf("reject action origin = %v, want OriginLocal", reject.Action.Origin)
 	}
-	assertEqual(t, "reject reason", reject.Action.Reason, "birdy's static route model has no reject action; use blackhole, unreachable or prohibit")
+	if len(reject.Unsupported) != 0 {
+		t.Errorf("reject unsupported = %+v, want none", reject.Unsupported)
+	}
 }
 
 func assertRPKIServer(t *testing.T, projection *configmap.Projection) {

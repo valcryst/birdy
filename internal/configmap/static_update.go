@@ -121,8 +121,12 @@ func staticRouteStatement(draft StaticRouteDraft) (string, string) {
 		return "route " + draft.Prefix + " via " + draft.NextHop + ";", ""
 	case StaticRouteBlackhole:
 		return staticActionStatement(draft, "blackhole")
+	case StaticRouteDrop:
+		return staticActionStatement(draft, "drop")
 	case StaticRouteUnreachable:
 		return staticActionStatement(draft, "unreachable")
+	case StaticRouteReject:
+		return staticActionStatement(draft, "reject")
 	case StaticRouteProhibit:
 		return staticActionStatement(draft, "prohibit")
 	}

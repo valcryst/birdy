@@ -178,6 +178,17 @@ func updateWriteCases() []writeCase {
 				"  route 198.51.100.0/25 blackhole;\n", "  route 198.51.100.0/25 blackhole;\n  route 203.0.113.0/24 via 10.77.3.2;\n")),
 		},
 		{
+			name:  "static route aliases keep the verb",
+			files: birdConf(defineConfig),
+			draft: configmap.Draft{StaticRoutes: []configmap.StaticRouteDraft{
+				{Protocol: "AS197269_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/24", Action: configmap.StaticRouteReject},
+				{Protocol: "AS197269_PI4", Kind: configmap.ChangeUpdate, Prefix: "198.51.100.0/25", Action: configmap.StaticRouteDrop},
+			}},
+			want: birdConf(with(defineConfig,
+				"198.51.100.0/24 blackhole;", "198.51.100.0/24 reject;",
+				"198.51.100.0/25 blackhole;", "198.51.100.0/25 drop;")),
+		},
+		{
 			name:  "rpki and bmp values",
 			files: birdConf(serverConfig),
 			draft: configmap.Draft{

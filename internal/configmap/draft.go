@@ -117,6 +117,12 @@ const (
 	StaticRouteBlackhole
 	StaticRouteUnreachable
 	StaticRouteProhibit
+
+	// StaticRouteReject and StaticRouteDrop are BIRD's aliases for unreachable
+	// and blackhole. They stand last because a pending draft stores the value,
+	// so a new action must not renumber an existing one.
+	StaticRouteReject
+	StaticRouteDrop
 )
 
 // StaticRouteDraft is a requested change to one route of a protocol static

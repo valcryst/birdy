@@ -17,10 +17,6 @@
 			<div class="page-header">
 				<div>
 					<h1>{{if .IsNew}}Add static route{{else}}Edit {{.Prefix}}{{end}}</h1>
-					<div class="page-sub">
-						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
-						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
-					</div>
 				</div>
 			</div>
 
@@ -89,7 +85,9 @@
 						<select id="action" name="action">
 							<option value="via" {{if eq .Action "via"}}selected{{end}}>via: forward to a next hop</option>
 							<option value="blackhole" {{if eq .Action "blackhole"}}selected{{end}}>blackhole: drop it silently</option>
+							<option value="drop" {{if eq .Action "drop"}}selected{{end}}>drop: drop it silently (BIRD's name for blackhole)</option>
 							<option value="unreachable" {{if eq .Action "unreachable"}}selected{{end}}>unreachable: drop it, send ICMP unreachable</option>
+							<option value="reject" {{if eq .Action "reject"}}selected{{end}}>reject: drop it, send ICMP unreachable (BIRD's name for unreachable)</option>
 							<option value="prohibit" {{if eq .Action "prohibit"}}selected{{end}}>prohibit: drop it, send ICMP admin-prohibited</option>
 						</select>
 						{{with index .Errs "action"}}<div class="field-error">{{.}}</div>{{end}}
