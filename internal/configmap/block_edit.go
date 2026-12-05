@@ -41,8 +41,9 @@ func deleteStatement(ref blockRef) birdcfg.Edit {
 
 // deleteSpan is the byte range that removing one statement takes. When nothing but
 // blanks stands on the statement's first and last line, those lines and their line break
-// go too, so deleting a block does not leave an empty line behind. A comment on the
-// statement's line is not part of it and stays.
+// go too, so deleting a block does not leave an empty line behind. A comment or another
+// statement on either line is not part of this one, so those bytes stay: widening the
+// range to whole lines would drop bytes the draft never asked about.
 func deleteSpan(src string, span birdcfg.Span) (int, int) {
 	start, end := span.Start.Offset, span.End.Offset
 	lineStart, lineEnd := lineStartOffset(src, start), lineEndOffset(src, end)
@@ -50,7 +51,7 @@ func deleteSpan(src string, span birdcfg.Span) (int, int) {
 		return start, end
 	}
 	if strings.TrimSpace(src[end:lineEnd]) != "" {
-		return lineStart, lineEnd
+		return start, skipLineBlanks(src, end)
 	}
 	if followsBlankLine(src, lineStart) {
 		// The blank line that separated the statement from its neighbor would
@@ -219,6 +220,16 @@ func lineEndOffset(src string, offset int) int {
 		return offset + at + 1
 	}
 	return len(src)
+}
+
+// skipLineBlanks is where the first byte of the same line stands that is neither a
+// space nor a tab, so what follows a removed statement takes its place instead of
+// keeping the blank that separated the two.
+func skipLineBlanks(src string, offset int) int {
+	for offset < len(src) && (src[offset] == ' ' || src[offset] == '\t') {
+		offset++
+	}
+	return offset
 }
 
 func lineIndent(src string, offset int) string {
