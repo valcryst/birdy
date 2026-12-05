@@ -100,11 +100,35 @@ func setEntriesText(kind setKind, entries []string) (string, string) {
 }
 
 func setEntryKind(kind setKind, entry string) bool {
-	tokens := lexDraftValue(entry)
+	tokens, ok := setEntryTokens(entry)
+	if !ok {
+		return false
+	}
 	if kind == setPrefixes {
 		return isPrefixEntry(tokens)
 	}
 	return isASNEntry(tokens)
+}
+
+// setEntryTokens reads one draft entry the way BIRD reads the list it lands in,
+// refusing a comment or a lexer diagnostic: the entry is copied verbatim, so
+// either would break the set.
+func setEntryTokens(entry string) ([]birdcfg.Token, bool) {
+	tokens, diagnostics := birdcfg.LexConfigText("draft value", entry)
+	if len(diagnostics) != 0 {
+		return nil, false
+	}
+	for _, token := range tokens {
+		for _, trivia := range token.Leading {
+			if trivia.Kind != birdcfg.TriviaWhitespace {
+				return nil, false
+			}
+		}
+	}
+	if len(tokens) != 0 && tokens[len(tokens)-1].Kind == birdcfg.TokenEOF {
+		tokens = tokens[:len(tokens)-1]
+	}
+	return tokens, true
 }
 
 func (u *draftBuilder) applyCommunities(communities []CommunityDraft) {
