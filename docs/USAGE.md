@@ -57,8 +57,8 @@ over a local Unix control socket. It is not a controller for a fleet.
 - The **`bird` binary** on `PATH` (or point `--bird-binary` at it). birdy-ng shells
   out to `bird -p` to syntax-check a candidate config before it is ever applied.
   This is the same binary as the daemon: installing BIRD gives you both.
-- Linux or FreeBSD. A 64-bit or 32-bit CPU; the release ships `linux/amd64`,
-  `linux/arm64`, `linux/arm`, `freebsd/amd64`, and macOS builds.
+- Linux or FreeBSD. A 64-bit or 32-bit CPU; `linux/amd64`, `linux/arm64`,
+  `linux/arm`, `freebsd/amd64` and macOS are all build targets.
 
 **Optional runtime extras:**
 
@@ -120,43 +120,25 @@ begin with a public endpoint. birdy-ng never dials RTR itself: it configures BIR
 
 ### Go (only to build from source)
 
-Install Go 1.26+ from [go.dev/dl](https://go.dev/dl/). Not needed if you download a
-prebuilt binary or use Docker.
+Install Go 1.26+ from [go.dev/dl](https://go.dev/dl/). Not needed if you use Docker.
 
 ---
 
 ## 3. Installing birdy-ng
 
-Pick one. All three put a single binary on the router.
+Build the binary from this repository. `ng` is the default branch, so a plain
+clone lands on it.
 
-### Option A: download a release binary
+### Option A: build from source
 
-Grab the archive for your platform from the
-[latest release](https://github.com/floreabogdan/birdy/releases/latest), verify it
-against `SHA256SUMS.txt`, and install it:
+Requires Go 1.26+:
 
 ```sh
-sha256sum -c --ignore-missing SHA256SUMS.txt
-tar -xzf birdy_*_linux_amd64.tar.gz
+git clone https://github.com/valcryst/birdy.git
+cd birdy
+CGO_ENABLED=0 go build -trimpath -o birdy ./cmd/birdy
 sudo install birdy /usr/local/bin/birdy
 birdy version
-```
-
-`SHA256SUMS.txt` comes from the same release page, so it catches a damaged download,
-not a tampered release. From 0.7.1 on every release asset (and the container image)
-also carries signed build provenance, which proves it was built by this repository's
-release workflow from the tagged commit. Check it with the GitHub CLI:
-
-```sh
-gh attestation verify birdy_*_linux_amd64.tar.gz -R floreabogdan/birdy
-gh attestation verify oci://ghcr.io/floreabogdan/birdy:0.7.1 -R floreabogdan/birdy
-```
-
-### Option B: `go install`
-
-```sh
-go install github.com/floreabogdan/birdy/cmd/birdy@latest
-sudo install "$(go env GOPATH)/bin/birdy" /usr/local/bin/birdy
 ```
 
 Or cross-compile from your workstation and copy one file to the router:
@@ -170,10 +152,10 @@ scp birdy user@router:/tmp/birdy
 ssh user@router 'sudo install /tmp/birdy /usr/local/bin/birdy'
 ```
 
-### Option C: Docker
+### Option B: Docker
 
-A multi-arch image is published to the GitHub Container Registry. Share BIRD's
-control socket into the container and publish the UI only to the host loopback.
+Build the image from the repository. Share BIRD's control socket into the
+container and publish the UI only to the host loopback.
 See [`docker-compose.yml`](../docker-compose.yml) and the README's Docker section
 for the full setup.
 
@@ -206,8 +188,8 @@ sudo install -d -m 0750 -o birdy -g bird /var/lib/birdy
 ```
 
 For **apply** to work, the `birdy` user also needs write access to the `/etc/bird`
-directory itself (birdy-ng writes atomically: a temp file, then a rename). The
-packages do this for you: `chgrp bird /etc/bird && chmod g+w /etc/bird`.
+directory itself (birdy-ng writes atomically: a temp file, then a rename). Give it
+that access: `chgrp bird /etc/bird && chmod g+w /etc/bird`.
 
 ---
 
@@ -245,7 +227,7 @@ can read the files birdy-ng writes.
 sudo -u birdy birdy server --bird-mode=3
 ```
 
-For production, install the systemd unit (the packages already did):
+For production, install the systemd unit:
 
 ```sh
 sudo cp deploy/birdy.service /etc/systemd/system/birdy.service

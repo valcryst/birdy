@@ -95,59 +95,23 @@ moment you ran it. See [LICENSE](LICENSE).
 > 📖 **Full guide:** [`docs/USAGE.md`](docs/USAGE.md) walks through installing every
 > dependency, each command-line flag, and what every peer and policy knob does.
 
-birdy-ng runs on the router, next to BIRD 3.3.x. Pick one of these.
+birdy-ng runs on the router, next to BIRD 3.3.x. Build it from this repository.
 
 <details open>
-<summary><b>Download a binary</b></summary>
-
-Grab the archive for your platform from the [latest release](https://github.com/floreabogdan/birdy/releases/latest)
-(linux amd64/arm64/arm, freebsd, macOS), verify it, and drop the binary on the router:
-
-```sh
-sha256sum -c --ignore-missing SHA256SUMS.txt
-# from 0.7.1 on, releases also carry signed build provenance:
-gh attestation verify birdy_*_linux_amd64.tar.gz -R floreabogdan/birdy
-tar -xzf birdy_*_linux_amd64.tar.gz
-sudo install birdy /usr/local/bin/birdy
-```
-</details>
-
-<details>
-<summary><b>Linux package (.deb / .rpm / .apk)</b></summary>
-
-Each release ships packages for amd64, arm64 and armhf. They install the binary to
-`/usr/bin/birdy`, a systemd unit, and create a `birdy` system user in the `bird` group:
-
-```sh
-# Debian / Ubuntu
-sudo apt install ./birdy_*_amd64.deb
-# RHEL / Fedora
-sudo dnf install ./birdy-*.x86_64.rpm
-```
-
-The package does **not** start birdy-ng. Set it up first, as the post-install message explains:
-
-```sh
-sudo birdy init --db /var/lib/birdy/birdy.db --asn 64496 --router-id 192.0.2.1
-sudo systemctl enable --now birdy
-```
-
-It recommends `bird2` but does not force it. `apt purge` removes the database (which holds
-BGP passwords); a plain `apt remove` keeps it. (The `.apk` is provided for convenience; Alpine
-uses OpenRC, so you supply your own service under it.)
-</details>
-
-<details>
-<summary><b>go install</b></summary>
+<summary><b>Build from source</b></summary>
 
 Requires Go 1.26+. The binary is static (`CGO_ENABLED=0`); SQLite is
 [modernc.org/sqlite](https://modernc.org/sqlite), so there is nothing to link against.
+`ng` is the default branch, so a plain clone lands on it:
 
 ```sh
-go install github.com/floreabogdan/birdy/cmd/birdy@latest
+git clone https://github.com/valcryst/birdy.git
+cd birdy
+CGO_ENABLED=0 go build -trimpath -o birdy ./cmd/birdy
+sudo install birdy /usr/local/bin/birdy
 ```
 
-Or cross-compile from anywhere and copy one file to the router:
+Or cross-compile from your workstation and copy one file to the router:
 
 ```sh
 COMMIT=$(git rev-parse HEAD)
@@ -161,13 +125,15 @@ scp birdy root@router:/usr/local/bin/birdy
 <details>
 <summary><b>Docker</b></summary>
 
-Run it on the same host as BIRD, sharing BIRD's control socket into the container. A prebuilt
-multi-arch image is published to the GitHub Container Registry:
+Build the image from the repository and run it on the same host as BIRD, sharing BIRD's
+control socket into the container:
 
 ```sh
+docker build -t birdy-ng .
+
 # one-time: create the database and admin account
 docker run --rm -it -v birdy-data:/var/lib/birdy \
-  ghcr.io/floreabogdan/birdy:latest \
+  birdy-ng \
   init --asn 64496 --router-id 192.0.2.1 --label rtr1
 
 # run the viewer, reachable only on the host's loopback
@@ -175,14 +141,13 @@ docker run -d --name birdy --restart unless-stopped \
   -p 127.0.0.1:8080:8080 \
   -v birdy-data:/var/lib/birdy \
   -v /run/bird:/run/bird:ro \
-  ghcr.io/floreabogdan/birdy:latest \
-  server --read-only --listen 0.0.0.0:8080
+  birdy-ng \
+  server --bird-mode=3 --read-only --listen 0.0.0.0:8080
 ```
 
 It is `--read-only` that makes this a viewer: the `:ro` on the socket mount does not stop a
-process connecting to the socket.
-
-The image bundles the `bird` binary so `bird -p` syntax checks work inside the container. See
+process connecting to the socket. The image bundles a `bird` binary for the `bird -p` syntax
+check, so make sure it matches the daemon version on the host. See
 [`docker-compose.yml`](docker-compose.yml) for a Compose setup and the notes on enabling apply.
 </details>
 
@@ -191,14 +156,15 @@ Then, on the router:
 ```sh
 birdy doctor --bird-mode=3         # preflight: can it reach BIRD? can it write what it needs?
 birdy init --asn 64496 --router-id 192.0.2.1 --label rtr1
-sudo systemctl enable --now birdy  # the package installs the unit; no flags to add
 ```
 
 `birdy init` prompts for an admin password. It reads BIRD's control socket (`/run/bird/bird.ctl` by
-default), so it needs to run as a user in BIRD's group: the packaged unit
+default), so it needs to run as a user in BIRD's group: the sample unit
 ([`deploy/birdy.service`](deploy/birdy.service)) runs it as an unprivileged `birdy` user in group
-`bird`, with `ProtectSystem=strict`. Run `init` under `sudo` if you like: it hands the database it
-creates to that account, so the service can write its own state.
+`bird`, with `ProtectSystem=strict`, and passes `--bird-mode=3`. Run `init` under `sudo` if you like:
+it hands the database it creates to that account, so the service can write its own state. Install
+the unit with `sudo cp deploy/birdy.service /etc/systemd/system/`, then enable it with
+`sudo systemctl enable --now birdy`.
 
 birdy-ng then **listens on port 8080 on every interface**, and enables whatever the router can do. Two
 things follow from that, and both are one setting away:

@@ -9,7 +9,7 @@ a security report here as you would for any infrastructure tool.
 **Please report privately. Do not open a public issue for a security problem.**
 
 Use GitHub's private vulnerability reporting: on the repository's **Security** tab, click
-**Report a vulnerability** ([Security Advisories](https://github.com/floreabogdan/birdy/security/advisories/new)).
+**Report a vulnerability** ([Security Advisories](https://github.com/valcryst/birdy/security/advisories/new)).
 This opens a private channel with the maintainer.
 
 Please include:
