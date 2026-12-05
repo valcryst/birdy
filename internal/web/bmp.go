@@ -85,6 +85,12 @@ func (s *Server) remoteBMP(r *http.Request, id int64, v *bmpView) error {
 }
 
 func (s *Server) handleBMPPage(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveBMPList(w, r)
+		return
+	}
 	v, err := s.selectedBMPView(r)
 	if err != nil {
 		s.serverError(w, "read the BMP page", err)
@@ -125,6 +131,12 @@ type bmpFormView struct {
 }
 
 func (s *Server) handleBMPNew(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveBMPNew(w, r)
+		return
+	}
 	// Defaults matching the common case: the well-known BMP port, both RIB views
 	// on, and BIRD's default send buffer.
 	st := store.BMPStation{Port: 1790, Enabled: true, PrePolicy: true, PostPolicy: true}
@@ -132,6 +144,12 @@ func (s *Server) handleBMPNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleBMPEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveBMPForm(w, r)
+		return
+	}
 	st, ok := namedEntity(s, w, r, s.store.GetBMPStationByName, "BMP station")
 	if !ok {
 		return
@@ -153,6 +171,12 @@ func bmpFromForm(r *http.Request) store.BMPStation {
 }
 
 func (s *Server) handleBMPSave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveBMPSave(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -199,6 +223,12 @@ func (s *Server) handleBMPSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleBMPDelete(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptiveBMPDelete(w, r)
+		return
+	}
 	st, ok := namedEntity(s, w, r, s.store.GetBMPStationByName, "BMP station")
 	if !ok {
 		return

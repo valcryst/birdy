@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - BMP</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">BMP</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><span class="current">BMP</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>BMP monitoring</h1>
+					<div class="page-sub">The <span class="mono">protocol bmp</span> blocks of your config files and where they stream session data.</div>
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+
+			<div class="card">
+				<div class="card-header">
+					<h1 class="card-title">{{template "icon-activity"}}Stations in your config files {{template "help-button" "adaptive-bmp-help"}}</h1>
+					<div class="card-header-actions">
+						<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
+					</div>
+				</div>
+				<div popover id="adaptive-bmp-help" class="section-help" aria-label="About BMP stations">
+					{{template "help-close" "adaptive-bmp-help"}}
+					<p>
+						These are the <span class="mono">protocol bmp</span> blocks of your config files. Saving stages a change;
+						the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
+						birdy rewrites an existing station's address, port and tx buffer limit only. It never adds a block,
+						and the monitoring RIB options stay as written.
+					</p>
+				</div>
+
+				<div class="card-body preview-note">
+					<strong>Adding a station stays in the config files.</strong>
+					The updater does not add a <span class="mono">protocol bmp</span> block. Add the block to your files,
+					then adopt them; it appears here for address, port and send buffer edits.
+				</div>
+
+				{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
+				{{if and (not .Err) (ne .Ownership "owned")}}
+				<div class="card-body">
+					<span class="badge badge-warning">{{.Ownership}}</span>
+					These files are not the ones birdy adopted, so birdy will not rewrite them. Editing stays read-only until the files are adopted again.
+				</div>
+				{{end}}
+				{{with .Draft}}
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}An apply still has to write this draft.
+					{{if .Stale}}<span class="badge badge-warning">written against other files</span> An apply refuses it until the files are back to the state the draft describes.{{end}}
+					{{else}}This draft was applied and waits for a confirm or a rollback under <a href="/changes">Changes</a>.{{end}}
+				</div>
+				{{end}}
+				{{if .DraftErr}}<div class="card-body error-text">{{.DraftErr}}</div>{{end}}
+
+				{{if not .Err}}
+				<div class="table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Station</th><th>RIB views</th><th>Send buffer</th><th>Declared at</th><th>In BIRD</th><th class="num">Actions</th></tr></thead>
+					<tbody data-search-target>
+						{{range .Stations}}
+						<tr>
+							<td class="mono">
+								{{if and $.CanEdit (not .EditReason)}}<a href="/bmp/{{.PathName}}/edit">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</a>
+								{{else if .Name}}{{.Name}}{{else}}<span class="text-muted">unnamed</span>{{end}}
+								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this station">pending removal</span></div>
+								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this station">pending edit</span></div>{{end}}
+							</td>
+							<td class="mono">
+								{{if .Address}}{{.Address}}{{if .Port}}<span class="text-muted">:{{.Port}}</span>{{else}}<span class="text-muted"> (no port)</span>{{end}}
+								{{else}}<span class="text-muted">no station statement</span>{{end}}
+							</td>
+							<td>
+								{{if .PrePolicy}}<span class="chip">pre-policy</span> {{end}}
+								{{if .PostPolicy}}<span class="chip">post-policy</span>{{end}}
+								{{if and (not .PrePolicy) (not .PostPolicy)}}<span class="text-muted">state only</span>{{end}}
+							</td>
+							<td class="mono">{{if .TxBufferLimit}}{{.TxBufferLimit}} MB{{else}}<span class="text-muted">BIRD default</span>{{end}}</td>
+							<td class="mono">{{.Where}}</td>
+							<td>
+								{{if .Name}}
+									{{$live := index $.Live .Name}}
+									{{if $live.Name}}{{sessionBadge $live.Up $live.BGPState}}
+									{{else}}<span class="badge" title="birdy has not seen this protocol in BIRD's running config.">not running</span>{{end}}
+								{{else}}<span class="badge" title="BIRD assigns its own name to an unnamed block, so birdy cannot match its live state.">name assigned by BIRD</span>{{end}}
+							</td>
+							<td class="row-actions">
+								{{if $.CanEdit}}
+									{{if not .EditReason}}<a class="icon-action a-primary" href="/bmp/{{.PathName}}/edit" title="Edit {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}" aria-label="Edit {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}">{{template "icon-edit"}}</a>
+									{{else}}<span class="badge" title="{{.EditReason}}">read-only</span>{{end}}
+									{{if and (not .DeleteReason) (not .PendingRemoval)}}
+									<form method="post" action="/bmp/{{.PathName}}/delete" data-confirm="Stage the removal of {{if .Name}}BMP station {{.Name}}{{else}}the unnamed protocol bmp block{{end}}? The config files and BIRD stay as they are until you apply the draft.">
+										<input type="hidden" name="draftView" value="{{$.DraftView}}">
+										<button type="submit" class="icon-action a-danger" title="Stage the removal of {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}" aria-label="Stage the removal of {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}">{{template "icon-trash"}}</button>
+									</form>
+									{{end}}
+								{{else}}<span class="badge">read-only</span>{{end}}
+							</td>
+						</tr>
+						{{else}}
+						<tr><td colspan="7" class="empty">
+							No <span class="mono">protocol bmp</span> block is declared in your config files.
+							birdy cannot add one from this page; add it in the files and adopt them.
+						</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+				</div>
+				{{template "pager" .Pager}}
+				{{end}}
+			</div>
+		</div>
+	</div>
+</div>
+</body>
+</html>

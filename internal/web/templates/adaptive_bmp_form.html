@@ -1,0 +1,125 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{if .Name}}{{.Name}}{{else}}unnamed BMP station{{end}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">Edit BMP station</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/bmp">BMP</a><span class="sep">/</span><span class="current mono">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>Edit {{if .Name}}{{.Name}}{{else}}unnamed BMP station{{end}}</h1>
+					<div class="page-sub">
+						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
+						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
+					</div>
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+			{{with .Draft}}
+			<div class="card">
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}A pending draft exists; this change is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
+				</div>
+			</div>
+			{{end}}
+			{{if .Blockers}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="card-body">
+					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
+				</div>
+			</div>
+			{{end}}
+
+			{{if not .Err}}
+			{{if .CanSave}}<form method="post" action="/bmp/{{.PathName}}/edit">
+			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			{{end}}
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-activity"}}Station</span></div>
+				<div class="card-body">
+					<div class="field">
+						<label>Name</label>
+						<div class="mono">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</div>
+						{{if .Name}}<div class="hint">The protocol name addresses this block and cannot be changed here.</div>
+						{{else}}<div class="hint">This block has no protocol name. birdy addresses it because it is the only <span class="mono">protocol bmp</span> block.</div>{{end}}
+					</div>
+					<div class="field-row">
+						<div class="field">
+							<label for="address">Station address</label>
+							<input type="text" id="address" name="address" class="mono" value="{{.Address}}" placeholder="198.51.100.10" autocomplete="off" required{{if or (not .CanSave) .AddressReadOnly}} disabled{{end}}>
+							<div class="hint">BIRD's BMP station takes an IP address, not a hostname.</div>
+							{{with index .Errs "address"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
+						<div class="field">
+							<label for="port">Port</label>
+							<input type="number" id="port" name="port" class="mono" value="{{.Port}}" min="1" max="65535" required{{if or (not .CanSave) .PortReadOnly}} disabled{{end}}>
+							{{if .PortReason}}<div class="hint">{{.PortReason}}</div>{{else}}<div class="hint">BMP is 1790 by convention.</div>{{end}}
+							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
+					</div>
+					<div class="field">
+						<label for="txBufferLimit">Send buffer limit (MB)</label>
+						<input type="number" id="txBufferLimit" name="txBufferLimit" class="mono" value="{{.TxBufferLimit}}" min="{{if .TxPresent}}1{{else}}0{{end}}" max="65535"{{if or (not .CanSave) .TxReadOnly}} disabled{{end}}>
+						{{if .TxReason}}<div class="hint">{{.TxReason}}</div>
+						{{else if .TxPresent}}<div class="hint">How much data may queue for a slow collector before BIRD restarts the station. birdy cannot remove this statement here.</div>
+						{{else}}<div class="hint">Leave empty or 0 to keep BIRD's default (1024 MB). A value adds the statement.</div>{{end}}
+						{{with index .Errs "txBufferLimit"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+
+					<div class="checks">
+						<label class="check"><input type="checkbox" {{if .PrePolicy}}checked{{end}} disabled> Monitor pre-policy RIB</label>
+						<label class="check"><input type="checkbox" {{if .PostPolicy}}checked{{end}} disabled> Monitor post-policy RIB</label>
+					</div>
+					<div class="hint">
+						Read-only here: birdy stages no monitoring change. Edit the <span class="mono">monitoring rib in</span>
+						statements in the config files to change what the collector receives.
+					</div>
+				</div>
+			</div>
+
+			{{if .CanSave}}
+			<div class="form-actions">
+				<button type="submit" class="btn btn-primary">Stage change</button>
+				<a class="btn" href="/bmp">Cancel</a>
+			</div>
+			</form>
+			{{else}}
+			<div class="form-actions"><a class="btn" href="/bmp">Back to BMP</a></div>
+			{{end}}
+
+			{{end}}
+
+			{{if .Err}}<div class="form-actions"><a class="btn" href="/bmp">Back to BMP</a></div>{{end}}
+
+			{{if .CanDelete}}
+			<form method="post" action="/bmp/{{.PathName}}/delete" data-confirm="Stage the removal of {{if .Name}}BMP station {{.Name}}{{else}}the unnamed protocol bmp block{{end}}? The config files and BIRD stay as they are until you apply the draft.">
+			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			<div class="form-actions">
+				<button type="submit" class="btn btn-danger">{{template "icon-trash"}}Stage removal</button>
+			</div>
+			</form>
+			{{end}}
+		</div>
+	</div>
+</div>
+</body>
+</html>
