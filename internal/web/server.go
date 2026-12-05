@@ -524,7 +524,7 @@ func (s *Server) routes() {
 	// literal routes below beat the {name} wildcard, whatever the order here.
 	s.mux.Handle("GET /peers", s.requireAuth(s.handlePeersList))
 	s.mux.Handle("GET /peers/new", s.requireAuth(s.handlePeerNew))
-	s.mux.Handle("POST /peers/new", s.requireAuth(s.handlePeerSave))
+	s.mux.Handle("POST /peers/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerSave)))
 	// Seed the model from the sessions BIRD is already running — the adoption
 	// warm start. Model-only, so it is allowed in read-only mode.
 	s.mux.Handle("GET /peers/seed", s.requireAuth(s.handleSeedPage))
@@ -553,8 +553,8 @@ func (s *Server) routes() {
 	// list links those through the singular path.
 	s.mux.Handle("GET /peer/{name}", s.requireAuth(s.handlePeerDetail))
 	s.mux.Handle("GET /peers/{name}/edit", s.requireAuth(s.handlePeerEdit))
-	s.mux.Handle("POST /peers/{name}/edit", s.requireAuth(s.handlePeerSave))
-	s.mux.Handle("POST /peers/{name}/delete", s.requireAuth(s.handlePeerDelete))
+	s.mux.Handle("POST /peers/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerSave)))
+	s.mux.Handle("POST /peers/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerDelete)))
 	s.mux.Handle("POST /peers/{name}/toggle", s.requireAuth(s.handlePeerToggle))
 	// The enable/disable levers act on the running session, not on a model row or
 	// a config file, so they are adaptive mode's answer to the model toggle above.
@@ -570,59 +570,59 @@ func (s *Server) routes() {
 	// Policies
 	s.mux.Handle("GET /policies", s.requireAuth(s.handlePoliciesList))
 	s.mux.Handle("GET /policies/new", s.requireAuth(s.handlePolicyNew))
-	s.mux.Handle("POST /policies/new", s.requireAuth(s.handlePolicySave))
+	s.mux.Handle("POST /policies/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePolicySave)))
 	s.mux.Handle("GET /policies/{name}/edit", s.requireAuth(s.handlePolicyEdit))
-	s.mux.Handle("POST /policies/{name}/edit", s.requireAuth(s.handlePolicySave))
-	s.mux.Handle("POST /policies/{name}/delete", s.requireAuth(s.handlePolicyDelete))
+	s.mux.Handle("POST /policies/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePolicySave)))
+	s.mux.Handle("POST /policies/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePolicyDelete)))
 
 	// Library
 	s.mux.Handle("GET /library/prefix-sets", s.requireAuth(s.handlePrefixSetsList))
 	s.mux.Handle("GET /library/prefix-sets/new", s.requireAuth(s.handlePrefixSetNew))
-	s.mux.Handle("POST /library/prefix-sets/new", s.requireAuth(s.handlePrefixSetSave))
+	s.mux.Handle("POST /library/prefix-sets/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePrefixSetSave)))
 	s.mux.Handle("GET /library/prefix-sets/{name}/edit", s.requireAuth(s.handlePrefixSetEdit))
-	s.mux.Handle("POST /library/prefix-sets/{name}/edit", s.requireAuth(s.handlePrefixSetSave))
-	s.mux.Handle("POST /library/prefix-sets/{name}/delete", s.requireAuth(s.handlePrefixSetDelete))
+	s.mux.Handle("POST /library/prefix-sets/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePrefixSetSave)))
+	s.mux.Handle("POST /library/prefix-sets/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePrefixSetDelete)))
 	s.mux.Handle("POST /library/prefix-sets/{name}/toggle", s.requireAuth(s.handlePrefixSetToggle))
 	s.mux.Handle("GET /library/as-sets", s.requireAuth(s.handleASSetsList))
 	s.mux.Handle("GET /library/as-sets/new", s.requireAuth(s.handleASSetNew))
-	s.mux.Handle("POST /library/as-sets/new", s.requireAuth(s.handleASSetSave))
+	s.mux.Handle("POST /library/as-sets/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handleASSetSave)))
 	s.mux.Handle("GET /library/as-sets/{name}/edit", s.requireAuth(s.handleASSetEdit))
-	s.mux.Handle("POST /library/as-sets/{name}/edit", s.requireAuth(s.handleASSetSave))
-	s.mux.Handle("POST /library/as-sets/{name}/delete", s.requireAuth(s.handleASSetDelete))
+	s.mux.Handle("POST /library/as-sets/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleASSetSave)))
+	s.mux.Handle("POST /library/as-sets/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handleASSetDelete)))
 	if s.bgpq4Bin != "" {
 		s.mux.Handle("POST /library/as-sets/{name}/refresh", s.requireAuth(s.handleASSetRefresh))
 	}
 	s.mux.Handle("GET /library/communities", s.requireAuth(s.handleCommunitiesList))
 	s.mux.Handle("GET /library/communities/new", s.requireAuth(s.handleCommunityNew))
-	s.mux.Handle("POST /library/communities/new", s.requireAuth(s.handleCommunitySave))
+	s.mux.Handle("POST /library/communities/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handleCommunitySave)))
 	s.mux.Handle("GET /library/communities/{name}/edit", s.requireAuth(s.handleCommunityEdit))
-	s.mux.Handle("POST /library/communities/{name}/edit", s.requireAuth(s.handleCommunitySave))
-	s.mux.Handle("POST /library/communities/{name}/delete", s.requireAuth(s.handleCommunityDelete))
+	s.mux.Handle("POST /library/communities/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleCommunitySave)))
+	s.mux.Handle("POST /library/communities/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handleCommunityDelete)))
 	s.mux.Handle("GET /library/static-routes", s.requireAuth(s.handleStaticRoutesList))
 	s.mux.Handle("GET /library/static-routes/new", s.requireAuth(s.handleStaticRouteNew))
-	s.mux.Handle("POST /library/static-routes/new", s.requireAuth(s.handleStaticRouteSave))
+	s.mux.Handle("POST /library/static-routes/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handleStaticRouteSave)))
 	s.mux.Handle("GET /library/static-routes/{id}/edit", s.requireAuth(s.handleStaticRouteEdit))
-	s.mux.Handle("POST /library/static-routes/{id}/edit", s.requireAuth(s.handleStaticRouteSave))
-	s.mux.Handle("POST /library/static-routes/{id}/delete", s.requireAuth(s.handleStaticRouteDelete))
+	s.mux.Handle("POST /library/static-routes/{id}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleStaticRouteSave)))
+	s.mux.Handle("POST /library/static-routes/{id}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handleStaticRouteDelete)))
 
 	// RPKI
 	s.mux.Handle("GET /rpki", s.requireAuth(s.handleRPKIPage))
 	s.mux.Handle("GET /rpki/new", s.requireAuth(s.handleRPKINew))
-	s.mux.Handle("POST /rpki/new", s.requireAuth(s.handleRPKISave))
+	s.mux.Handle("POST /rpki/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handleRPKISave)))
 	s.mux.Handle("GET /rpki/seed", s.requireAuth(s.handleRPKISeedPage))
 	s.mux.Handle("POST /rpki/seed", s.requireAuth(s.handleRPKISeedSave))
 	s.mux.Handle("GET /rpki/{name}/edit", s.requireAuth(s.handleRPKIEdit))
-	s.mux.Handle("POST /rpki/{name}/edit", s.requireAuth(s.handleRPKISave))
-	s.mux.Handle("POST /rpki/{name}/delete", s.requireAuth(s.handleRPKIDelete))
+	s.mux.Handle("POST /rpki/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleRPKISave)))
+	s.mux.Handle("POST /rpki/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handleRPKIDelete)))
 	s.mux.Handle("POST /rpki/{name}/restart", s.requireAuth(s.handleRPKIRestart))
 
 	// BMP monitoring stations
 	s.mux.Handle("GET /bmp", s.requireAuth(s.handleBMPPage))
 	s.mux.Handle("GET /bmp/new", s.requireAuth(s.handleBMPNew))
-	s.mux.Handle("POST /bmp/new", s.requireAuth(s.handleBMPSave))
+	s.mux.Handle("POST /bmp/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handleBMPSave)))
 	s.mux.Handle("GET /bmp/{name}/edit", s.requireAuth(s.handleBMPEdit))
-	s.mux.Handle("POST /bmp/{name}/edit", s.requireAuth(s.handleBMPSave))
-	s.mux.Handle("POST /bmp/{name}/delete", s.requireAuth(s.handleBMPDelete))
+	s.mux.Handle("POST /bmp/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handleBMPSave)))
+	s.mux.Handle("POST /bmp/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handleBMPDelete)))
 
 	s.mux.Handle("GET /changes", s.requireAuth(s.handleChanges))
 	// Discarding a draft destroys only the operator's staged changes: no file is

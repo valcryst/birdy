@@ -305,7 +305,7 @@ func (s *Server) handlePeerSave(w http.ResponseWriter, r *http.Request) {
 	}
 	// A peer save in adaptive mode is a draft against the operator's files, whether it
 	// edits an existing block or stages a new one.
-	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
 		s.handleAdaptivePeerSave(w, r)
@@ -512,7 +512,7 @@ func (s *Server) checkChains(importIDs, exportIDs []int64, errs map[string]strin
 
 func (s *Server) handlePeerDelete(w http.ResponseWriter, r *http.Request) {
 	// Adaptive mode stages the removal as a draft: the block stays until an apply writes it.
-	if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
 		s.handleAdaptivePeerDelete(w, r)

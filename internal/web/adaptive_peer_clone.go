@@ -59,28 +59,11 @@ func (s *Server) handleAdaptivePeerClone(w http.ResponseWriter, r *http.Request)
 // draft. It writes no config file and no model row: the copy becomes a block when an
 // apply under Changes writes the draft.
 func (s *Server) handleAdaptivePeerCloneSave(w http.ResponseWriter, r *http.Request) {
-	s.applyMu.Lock()
-	defer s.applyMu.Unlock()
-	release, ok := s.lockConfigOperation(w, r)
+	finish, shown, ok := s.beginAdaptiveObjectWrite(w, r, "the peers page")
 	if !ok {
 		return
 	}
-	defer release()
-	if adaptive, modeRead := s.adaptiveConfigMode(w); !modeRead {
-		return
-	} else if !adaptive {
-		http.Error(w, "The config mode changed. Reload the peers page.", http.StatusConflict)
-		return
-	}
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad form", http.StatusBadRequest)
-		return
-	}
-	shown, valid := adaptiveShownView(r)
-	if !valid {
-		http.Error(w, "The form does not name the draft view it was loaded with. Reload the peers page.", http.StatusBadRequest)
-		return
-	}
+	defer finish()
 	s.saveAdaptivePeerClone(w, r, shown)
 }
 
