@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/floreabogdan/birdy/internal/configmap"
 	birdconf "github.com/floreabogdan/birdy/internal/render"
 	"github.com/floreabogdan/birdy/internal/store"
 )
@@ -25,6 +26,11 @@ type SettingsView struct {
 	Msg            string
 	Err            string
 	IdentityErrs   map[string]string
+	// ConfigIdentity is what the adaptive config files state, not birdy's
+	// database. It is nil outside adaptive mode or when the files cannot be read;
+	// ConfigIdentityErr then carries the failure.
+	ConfigIdentity    *configmap.RouterIdentity
+	ConfigIdentityErr string
 	// ConfigMode is the mode this instance runs. The page shows it and offers no
 	// switch: changing it is a local admin command. AdaptiveMode gates the raw
 	// config editor, which has nothing to write in adaptive mode.
@@ -97,6 +103,7 @@ func (s *Server) renderSettings(w http.ResponseWriter, v SettingsView) {
 	}
 	s.loadStoredSettings(&v)
 	s.loadSettingsPanels(&v)
+	s.loadConfigIdentity(&v)
 	render(w, s.log, "settings.html", v)
 }
 
@@ -133,6 +140,22 @@ func (s *Server) loadStoredSettings(v *SettingsView) {
 	if v.HostsErr == "" {
 		v.AllowedHosts = settings.AllowedHosts
 	}
+}
+
+// loadConfigIdentity shows the identity the operator's own files state. Only the
+// adaptive general tab needs it: native keeps its database-backed form, and a
+// failure to read the files must not fail the page.
+func (s *Server) loadConfigIdentity(v *SettingsView) {
+	if !v.AdaptiveMode || v.Tab != "general" {
+		return
+	}
+	source, err := s.readAdaptiveConfig()
+	if err != nil {
+		v.ConfigIdentityErr = err.Error()
+		return
+	}
+	identity := configmap.ReadRouterIdentity(source.parsed)
+	v.ConfigIdentity = &identity
 }
 
 // loadSettingsPanels fills the read-only panels: the snapshot list, the exposure

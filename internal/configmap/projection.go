@@ -1,6 +1,8 @@
-// Package configmap projects a parsed BIRD config onto birdy's model. Values
-// are copied as written and never resolved; what the model cannot carry is
-// reported with its file and line instead of dropped.
+// Package configmap projects a parsed BIRD config onto birdy's model.
+// ProjectConfig copies values as written and never resolves them; what the
+// model cannot carry is reported with its file and line instead of dropped.
+// ReadRouterIdentity resolves the local AS a symbol stands for, because a page
+// must show that value rather than the name.
 package configmap
 
 import "github.com/floreabogdan/birdy/internal/birdcfg"

@@ -37,7 +37,25 @@
 				<div class="card settings-router-identity">
 					<div class="card-header"><span class="card-title">{{template "icon-settings"}}Router identity</span></div>
 					<div class="card-body">
+						{{if .AdaptiveMode}}
+						<div>
+							<p class="text-muted" style="margin-top:0"><strong>From your config files</strong></p>
+							{{if .ConfigIdentityErr}}
+							<div class="error-text">{{.ConfigIdentityErr}}</div>
+							{{else if .ConfigIdentity}}
+							<dl class="kv">
+								<dt>Router ID</dt><dd>{{if .ConfigIdentity.RouterID}}{{.ConfigIdentity.RouterID}}{{else}}<span class="text-muted">not proven</span>{{end}}</dd>
+								<dt>Local ASN</dt><dd>{{if .ConfigIdentity.LocalASN}}{{.ConfigIdentity.LocalASN}}{{else}}<span class="text-muted">not proven</span>{{end}}</dd>
+							</dl>
+							{{if .ConfigIdentity.RouterIDReason}}<div class="hint">{{.ConfigIdentity.RouterIDReason}}</div>{{end}}
+							{{if .ConfigIdentity.LocalASNReason}}<div class="hint">{{.ConfigIdentity.LocalASNReason}}</div>{{end}}
+							<p class="hint" style="margin-bottom:0">Read from your config files. birdy never writes these values into its database.</p>
+							{{end}}
+						</div>
+						<p class="text-muted" style="margin-top:18px">birdy's own settings. Your config files are the source of truth in adaptive mode, so changing these values does not change what BIRD loads.</p>
+						{{else}}
 						<p class="text-muted" style="margin-top:0">The router ID and ASN open every rendered config. BIRD will not start without a router ID.</p>
+						{{end}}
 						<form method="post" action="/settings/identity">
 							<div class="field-row">
 								<div class="field">
@@ -55,7 +73,7 @@
 								<div class="field">
 									<label for="localAsn">Local ASN</label>
 									<input type="number" id="localAsn" name="localAsn" class="mono" value="{{if .Settings.LocalASN.Valid}}{{.Settings.LocalASN.Int64}}{{end}}" min="1" max="4294967295">
-									<div class="hint">Rendered as <code class="mono">define LOCAL_ASN</code> and used in the AS-path loop guard.</div>
+									<div class="hint">{{if .AdaptiveMode}}birdy's own value; it does not change the <code class="mono">local as</code> in your files.{{else}}Rendered as <code class="mono">define LOCAL_ASN</code> and used in the AS-path loop guard.{{end}}</div>
 									{{with index .IdentityErrs "localAsn"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
