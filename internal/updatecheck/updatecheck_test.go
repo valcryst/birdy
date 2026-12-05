@@ -16,7 +16,7 @@ func TestStableAndDevelopmentChecks(t *testing.T) {
 		switch r.URL.Path {
 		case "/releases/latest":
 			w.Write([]byte(`{"tag_name":"v0.3.8","html_url":"https://example/release"}`))
-		case "/commits/main":
+		case "/commits/ng":
 			w.Write([]byte(`{"sha":"abcdef1234567890","html_url":"https://example/commit"}`))
 		default:
 			http.NotFound(w, r)
@@ -91,17 +91,17 @@ func TestStableAvailable(t *testing.T) {
 // taken from the API response when it points into birdy's own repository; any
 // other value falls back to the fixed releases page.
 func TestResultURLIsPinnedToTheRepository(t *testing.T) {
-	const good = "https://github.com/floreabogdan/birdy/releases/tag/v0.3.8"
+	const good = "https://github.com/valcryst/birdy/releases/tag/v0.3.8"
 	for _, tc := range []struct{ name, htmlURL, want string }{
 		{"release in the repo", good, good},
-		{"commit in the repo", "https://github.com/floreabogdan/birdy/commit/abcdef1234567890", "https://github.com/floreabogdan/birdy/commit/abcdef1234567890"},
+		{"commit in the repo", "https://github.com/valcryst/birdy/commit/abcdef1234567890", "https://github.com/valcryst/birdy/commit/abcdef1234567890"},
 		{"another site", "https://example/release", releasesURL},
 		{"another repository", "https://github.com/someone/else/releases/tag/v9", releasesURL},
-		{"prefix without the slash", "https://github.com/floreabogdan/birdy-evil/releases", releasesURL},
-		{"lookalike host", "https://github.com.evil.example/floreabogdan/birdy/", releasesURL},
-		{"climbs out of the repo", "https://github.com/floreabogdan/birdy/../../evil/repo", releasesURL},
+		{"prefix without the slash", "https://github.com/valcryst/birdy-evil/releases", releasesURL},
+		{"lookalike host", "https://github.com.evil.example/valcryst/birdy/", releasesURL},
+		{"climbs out of the repo", "https://github.com/valcryst/birdy/../../evil/repo", releasesURL},
 		{"script URL", "javascript:alert(1)", releasesURL},
-		{"plain http", "http://github.com/floreabogdan/birdy/releases", releasesURL},
+		{"plain http", "http://github.com/valcryst/birdy/releases", releasesURL},
 		{"missing", "", releasesURL},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

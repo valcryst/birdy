@@ -17,7 +17,7 @@ import (
 const (
 	ChannelStable      = "stable"
 	ChannelDevelopment = "development"
-	defaultAPIBase     = "https://api.github.com/repos/floreabogdan/birdy"
+	defaultAPIBase     = "https://api.github.com/repos/valcryst/birdy"
 	maxResponseBytes   = 1 << 20
 )
 
@@ -131,7 +131,7 @@ func (c *Client) check(ctx context.Context, channel, currentVersion, currentComm
 		SHA     string `json:"sha"`
 		HTMLURL string `json:"html_url"`
 	}
-	if err := c.getJSON(ctx, "/commits/main", &commit); err != nil {
+	if err := c.getJSON(ctx, "/commits/ng", &commit); err != nil {
 		return result, err
 	}
 	result.LatestCommit = commit.SHA
@@ -144,7 +144,7 @@ func (c *Client) check(ctx context.Context, channel, currentVersion, currentComm
 // repoURLPrefix is where every link birdy shows for an update must lead, and
 // releasesURL is what it shows when the API response offers anything else.
 const (
-	repoURLPrefix = "https://github.com/floreabogdan/birdy/"
+	repoURLPrefix = "https://github.com/valcryst/birdy/"
 	releasesURL   = repoURLPrefix + "releases"
 )
 
