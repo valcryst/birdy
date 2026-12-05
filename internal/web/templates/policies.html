@@ -36,7 +36,6 @@
 					<span class="card-title">{{template "icon-filter"}}Import policies</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=import">{{template "icon-plus"}}Add import policy</a>{{end}}
 				</div>
-				<p class="card-intro">What this router will accept from a peer. Applied top to bottom; the first rejection wins.</p>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Default route</th><th>Prefix guards</th><th>AS path</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
@@ -87,7 +86,6 @@
 					<span class="card-title">{{template "icon-filter"}}Export policies</span>
 					{{if not (remoteView .)}}<a class="btn btn-success" href="/policies/new?direction=export">{{template "icon-plus"}}Add export policy</a>{{end}}
 				</div>
-				<p class="card-intro">What this router will announce to a peer. A route is announced if any policy in the chain permits it; otherwise it is dropped.</p>
 				<div class="table-scroll">
 				<table>
 					<thead><tr><th>Name</th><th>Announces</th><th>Used by</th>{{if not (remoteView .)}}<th class="num">Actions</th>{{end}}</tr></thead>
