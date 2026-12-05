@@ -94,6 +94,9 @@ func projectSessionOption(src string, node *birdcfg.Node, session *BGPSession) {
 		construct := unsupportedOption(src, node, reasonPolicyInclude)
 		session.policyHidden = &construct
 	}
+	if statement, ok := classifyPeerSwitch(src, node); ok {
+		session.SwitchStatements = append(session.SwitchStatements, statement)
+	}
 	key := headKey(node)
 	if key == "ipv4" || key == "ipv6" {
 		projectPeerChannel(src, node, session)
@@ -308,6 +311,9 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	merged.GTSM = inheritValue(peer.GTSM, template.GTSM, name)
 	merged.RRClient = inheritValue(peer.RRClient, template.RRClient, name)
 	merged.Channels = mergeChannels(peer.Channels, template.Channels, name)
+	merged.SwitchStatements = make([]PeerSwitchStatement, 0, len(peer.SwitchStatements)+len(template.SwitchStatements))
+	merged.SwitchStatements = append(merged.SwitchStatements, peer.SwitchStatements...)
+	merged.SwitchStatements = append(merged.SwitchStatements, inheritedSwitchStatements(template.SwitchStatements, name)...)
 	if merged.policyHidden == nil && template.policyHidden != nil {
 		inherited := *template.policyHidden
 		inherited.Origin = OriginInherited

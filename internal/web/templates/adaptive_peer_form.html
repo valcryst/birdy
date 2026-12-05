@@ -84,6 +84,19 @@
 						</div>
 					</div>
 
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-activity"}}Session switches</span></div>
+						<div class="card-body">
+							{{range .Switches}}
+							<div class="field">
+								<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .On}} checked{{end}}{{if not .Editable}} disabled{{end}}> {{.Label}}</label>
+								<div class="hint">{{.Origin}}</div>
+								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							{{end}}
+						</div>
+					</div>
+
 					{{if .ChannelFilters}}
 					<div class="card">
 						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></div>

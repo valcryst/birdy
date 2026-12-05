@@ -100,6 +100,13 @@
 								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
 								<div class="hint">Optional. Leave it empty to start without one; the value is never sent back to the browser.</div>
 							</div>
+							{{range .SwitchRows}}
+							<div class="field">
+								<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .Checked}} checked{{end}}{{if not $.CanSave}} disabled{{end}}> {{.Label}}</label>
+								{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							{{end}}
+							<div class="hint">Optional switches. Unticked inherits the template; a switch the template already sets needs no statement, and a template whose switch birdy cannot read refuses a tick here.</div>
 						</div>
 					</details>
 

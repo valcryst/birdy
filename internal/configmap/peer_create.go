@@ -76,7 +76,7 @@ func (u *draftBuilder) newPeerStatements(draft PeerDraft) ([]string, bool) {
 	}
 	for _, option := range peerSwitchOptions(draft) {
 		if option.value != nil && *option.value {
-			statements = append(statements, statementFromWords(option.key...)+";")
+			statements = append(statements, statementFromWords(option.kind.Key()...)+";")
 		}
 	}
 	return statements, true

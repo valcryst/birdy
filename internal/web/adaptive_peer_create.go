@@ -34,6 +34,9 @@ type adaptivePeerNewView struct {
 	Neighbor string
 	RemoteAS string
 	Multihop string
+	// Switched holds the switch inputs the body posted; the decoder refuses any
+	// value other than the checkbox's own "1".
+	Switched map[string]bool
 	// Channels are the address families the new block declares itself, in form order.
 	Channels []string
 	// Filters are the typed filter fields keyed family_direction, as the edit form names them.
@@ -137,15 +140,21 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Neighbor = strings.TrimSpace(r.FormValue("neighbor"))
 	v.RemoteAS = strings.TrimSpace(r.FormValue("remoteAS"))
 	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
+	switched, switchesValid := adaptiveSwitchValues(r, v.Errs)
+	v.Switched = switched
 	v.Channels = adaptiveChannelsFromForm(r)
 	v.Filters = adaptiveNewPeerFilterInputs(r)
-	return adaptivePeerCreateFromForm(v, r.FormValue("password"))
+	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"))
+	return change, valid && switchesValid
 }
 
 // adaptiveNewPeerFirstFieldError names the refusal of the field the form asks first.
 // The pane shows one sentence, so the order here has to be the form's, not a map's.
 func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 	fields := []string{"name", "template", "neighbor", "remoteAS", "multihop"}
+	for _, spec := range adaptiveSwitchSpecs {
+		fields = append(fields, spec.input)
+	}
 	for _, family := range adaptiveNewPeerFamilies {
 		for _, direction := range adaptiveFilterDirections {
 			fields = append(fields, family+"_"+direction)
@@ -171,6 +180,9 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	change.Neighbor = adaptivePeerNeighborInput(v.Neighbor, v.Errs)
 	change.RemoteAS = adaptiveNewPeerRemoteAS(v)
 	change.Multihop = adaptiveNewPeerMultihop(v)
+	for _, spec := range adaptiveSwitchSpecs {
+		*spec.draft(&change) = adaptiveNewPeerSwitch(v, spec)
+	}
 	if password != "" {
 		change.Password = &password
 	}

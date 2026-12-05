@@ -191,6 +191,7 @@ type adaptivePeerFormView struct {
 	Multihop         string
 	MultihopOrigin   string
 	MultihopEditable bool
+	Switches         []adaptivePeerSwitch
 	ChannelFilters   []adaptiveChannelFilterField
 	ChannelLimits    []adaptiveChannelLimitField
 	ChannelOptions   []adaptiveChannelOptions
@@ -320,7 +321,7 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
 	return change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
-		change.Multihop == nil && change.Password == nil && len(change.Channels) == 0
+		change.Multihop == nil && adaptivePeerSwitchesUnchanged(change) && change.Password == nil && len(change.Channels) == 0
 }
 
 // adaptivePeerChangeFromForm reads the fields one edit may write into the change
@@ -366,6 +367,11 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 		}
 		change.Multihop = multihop
 	}
+	switched, switchesValid := adaptiveSwitchValues(r, v.Errs)
+	if !switchesValid {
+		return change, false
+	}
+	adaptivePeerSwitchChanges(switched, v.Switches, &change)
 	channels, valid := adaptiveChannelFilterChanges(r, v)
 	if !valid {
 		return change, false
@@ -474,6 +480,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	if change.Multihop != nil {
 		message += fmt.Sprintf(" multihop %d", *change.Multihop)
 	}
+	message += adaptiveSwitchAudit(change)
 	message += adaptiveChannelAudit(change.Channels)
 	if change.CloneSource != nil {
 		message += " cloned from " + *change.CloneSource
@@ -563,6 +570,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.RemoteASEditable = v.CanSave && remoteAS
 	v.SourceAddressEditable = v.CanSave && sourceAddress
 	v.MultihopEditable = v.CanSave && multihop
+	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	return v, nil
@@ -886,7 +894,7 @@ func adaptiveFieldsOf(peer configmap.BGPSession) []adaptiveField {
 // A bare switch has no text of its own, so its presence is its value.
 func adaptiveFieldOf(label string, value configmap.ModelValue, isFlag bool) adaptiveField {
 	field := adaptiveField{Label: label, Value: value.Value, Where: value.Span.String()}
-	if isFlag && value.Origin != 0 {
+	if isFlag && value.Origin != 0 && value.Value == "" {
 		field.Value = "on"
 	}
 	switch value.Origin {
