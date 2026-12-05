@@ -112,6 +112,12 @@ func (s *Server) selectedPoliciesView(r *http.Request) (policiesView, error) {
 }
 
 func (s *Server) handlePoliciesList(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePoliciesList(w, r)
+		return
+	}
 	v, err := s.selectedPoliciesView(r)
 	if err != nil {
 		s.serverError(w, "read the policy page", err)
@@ -141,6 +147,12 @@ func (s *Server) apiModelPolicies(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePolicyCreateRefusal(w, r)
+		return
+	}
 	dir := r.URL.Query().Get("direction")
 	if dir != store.DirExport {
 		dir = store.DirImport
@@ -158,6 +170,12 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePolicyEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePolicyEditRefusal(w, r)
+		return
+	}
 	p, ok := namedEntity(s, w, r, s.store.GetPolicyByName, "policy")
 	if !ok {
 		return
@@ -224,6 +242,14 @@ func idList(values []string) []int64 {
 }
 
 func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
+	// The create form and the edit form both post here. Adaptive mode stages neither,
+	// so one refusal answers both before any form value is read.
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePolicyCreateRefusal(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -276,6 +302,14 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePolicyDelete(w http.ResponseWriter, r *http.Request) {
+	// Adaptive mode stages the removal as a draft: the filter block stays until an
+	// apply writes it, and the model row is never touched.
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePolicyDelete(w, r)
+		return
+	}
 	p, ok := namedEntity(s, w, r, s.store.GetPolicyByName, "policy")
 	if !ok {
 		return
