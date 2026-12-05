@@ -18,6 +18,9 @@ func (u *draftBuilder) applyRPKIServers(servers []RPKIServerDraft) {
 		}
 		switch draft.Kind {
 		case ChangeUpdate:
+			if !u.nameRPKIServer(draft, ref, object) {
+				continue
+			}
 			u.updateRPKIServer(draft, ref, object)
 		case ChangeDelete:
 			u.edits = append(u.edits, deleteStatement(ref))

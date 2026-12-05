@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy - {{.Display}}</title>
+	<title>birdy - {{.Title}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -12,16 +12,11 @@
 		<div class="page">
 			<div class="page-top">
 				<span class="page-eyebrow">Edit RTR server</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/rpki">RPKI</a><span class="sep">/</span><span class="current mono">{{.Display}}</span></div>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/rpki">RPKI</a><span class="sep">/</span><span class="current mono">{{.Title}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>
-					<h1>Edit {{.Display}}</h1>
-					<div class="page-sub">
-						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
-						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
-						A save rewrites the values this block states and leaves its ROA channels as they are.
-					</div>
+					<h1>Edit {{.Title}}</h1>
 				</div>
 			</div>
 
@@ -57,8 +52,13 @@
 				<div class="card-body">
 					<div class="field">
 						<label>Name</label>
+						{{if .NameEditable}}
+						<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="{{.Display}}" autocomplete="off">
+						{{else}}
 						<div class="mono">{{.Display}}</div>
-						<div class="hint">The protocol name addresses this block and cannot be changed here.</div>
+						{{end}}
+						{{if .NameOrigin}}<div class="hint">{{.NameOrigin}}</div>{{end}}
+						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 					<div class="field">
 						<label for="host">Remote host</label>

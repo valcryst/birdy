@@ -232,6 +232,13 @@ func adaptiveRPKIChangeFromForm(r *http.Request, v *adaptiveRPKIFormView) (chang
 	unchanged, valid bool) {
 	change = configmap.RPKIServerDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
 	changed := false
+	if v.NameEditable {
+		name, problem := adaptiveRPKINameDraft(v.NameInput, r.FormValue("name"))
+		recordFieldProblem(v.Errs, "name", problem)
+		if name != nil {
+			change.NewName, changed = name, true
+		}
+	}
 	if v.HostEditable {
 		host, problem := adaptiveHostDraft(v.Host, r.FormValue("host"))
 		recordFieldProblem(v.Errs, "host", problem)
@@ -400,6 +407,9 @@ func combineRPKIServerDrafts(staged, change configmap.RPKIServerDraft) configmap
 	}
 	if change.Expire == nil {
 		change.Expire = staged.Expire
+	}
+	if change.NewName == nil {
+		change.NewName = staged.NewName
 	}
 	return change
 }

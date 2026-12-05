@@ -143,10 +143,13 @@ type StaticRouteDraft struct {
 
 // RPKIServerDraft is a requested change to a protocol rpki block and its RTR
 // endpoint. An unnamed block, which BIRD accepts, is addressed by an empty name
-// when it is the only rpki protocol of the config.
+// when it is the only rpki protocol of the config. NewName adds a name to such a
+// block; a block that already states one is not renamed.
 type RPKIServerDraft struct {
 	Name string
 	Kind ChangeKind
+
+	NewName *string
 
 	Host    *string
 	Port    *int64

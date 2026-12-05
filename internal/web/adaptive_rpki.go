@@ -42,17 +42,15 @@ const (
 var errAdaptiveRPKIServerMissing = errors.New("adaptive rpki server not found")
 
 type adaptiveRPKIRow struct {
-	Name    string
-	Segment string
-	// Display is the name as the page writes it: an unnamed block has no name of its
-	// own, and an empty cell would read like a missing row.
+	Name     string
+	Segment  string
 	Display  string
+	Subject  string
 	Remote   string
 	Retry    string
 	Refresh  string
 	Expire   string
 	Channels string
-	Where    string
 	// EditRefusal names what keeps one row read-only: an address no draft can single
 	// out.
 	EditRefusal string
@@ -70,6 +68,8 @@ type adaptiveRPKIView struct {
 	Ownership string
 	CanEdit   bool
 	Servers   []adaptiveRPKIRow
+	// Policies are the filters and functions the files tie to a ROA check.
+	Policies  []adaptiveRPKIPolicyRow
 	Pager     Pager
 	Draft     *adaptiveDraftStatus
 	DraftErr  string
@@ -100,7 +100,13 @@ type adaptiveRPKIFormView struct {
 	Name    string
 	Segment string
 	Display string
-	Where   string
+	Title   string
+
+	// NameInput is the value of the name field; NameEditable is true only for a block
+	// the files leave unnamed. NameOrigin explains what an empty field does.
+	NameInput    string
+	NameOrigin   string
+	NameEditable bool
 
 	Host         string
 	HostOrigin   string
@@ -150,14 +156,16 @@ func (s *Server) handleAdaptiveRPKIList(w http.ResponseWriter, r *http.Request) 
 	v.DraftView = held.Status.ViewToken
 	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(state, v.Draft, "RTR server") == ""
 	servers := configmap.ProjectConfig(source.parsed).RPKIServers
+	liveNames := adaptiveRPKILiveNames(servers, s.poller.RPKIState().Protocols)
 	staged := stagedRPKIServers(held.Pending)
 	var rows []adaptiveRPKIRow
 	for _, server := range servers {
-		row := adaptiveRPKIRowOf(server, staged[server.Name])
+		row := adaptiveRPKIRowOf(server, staged[server.Name], liveNames[server.Span.String()])
 		row.EditRefusal = adaptiveRPKIAddressProblem(servers, server)
 		rows = append(rows, row)
 	}
 	v.Servers = pageModelRows(r, rows, &v.Pager)
+	v.Policies = adaptiveRPKIPolicyRows(source, held.Pending)
 	render(w, s.log, "adaptive_rpki.html", v)
 }
 
@@ -220,7 +228,7 @@ func (s *Server) handleAdaptiveRPKISave(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if unchanged {
-		s.flashRedirect(w, r, adaptiveRPKIPath, "The form changed nothing on "+v.Display+"; nothing was saved.", false)
+		s.flashRedirect(w, r, adaptiveRPKIPath, "The form changed nothing on "+v.Title+"; nothing was saved.", false)
 		return
 	}
 	outcome, err := s.saveAdaptiveObjectChange(r, configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{change}},
@@ -236,9 +244,13 @@ func (s *Server) handleAdaptiveRPKISave(w http.ResponseWriter, r *http.Request) 
 		render(w, s.log, "adaptive_rpki_form.html", v)
 		return
 	}
+	subject := v.Title
+	if change.NewName != nil {
+		subject = *change.NewName
+	}
 	s.flashRedirect(w, r, adaptiveRPKIPath, fmt.Sprintf(
 		"Saved a pending change to %s (draft revision %d). Review it under Changes and apply it there.",
-		v.Display, outcome.Revision), false)
+		subject, outcome.Revision), false)
 }
 
 // handleAdaptiveRPKIDelete answers the adaptive removal path. birdy cannot prove which
@@ -252,8 +264,7 @@ func (s *Server) handleAdaptiveRPKIDelete(w http.ResponseWriter, r *http.Request
 // files do not declare is errAdaptiveRPKIServerMissing; everything else that stops an
 // edit is a sentence on the page, so the form still shows what it read.
 func (s *Server) adaptiveRPKIForm(segment string) (adaptiveRPKIFormView, error) {
-	v := adaptiveRPKIFormView{Active: "rpki", ReadOnly: s.readOnly, Segment: segment, Display: segment,
-		Errs: map[string]string{}}
+	v := adaptiveRPKIFormShell(segment, s.readOnly)
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -268,10 +279,36 @@ func (s *Server) adaptiveRPKIForm(segment string) (adaptiveRPKIFormView, error) 
 	case !found:
 		return v, errAdaptiveRPKIServerMissing
 	}
-	v.Name, v.Where = server.Name, server.Span.String()
+	birdName := adaptiveRPKILiveNames(servers, s.poller.RPKIState().Protocols)[server.Span.String()]
+	adaptiveRPKIFormServer(&v, server, birdName)
+	adaptiveRPKIFormDraft(s, &v, source, server)
+	return v, nil
+}
+
+// adaptiveRPKIFormShell is the page before the files are read. The segment names the
+// block a caller asked for, not the name BIRD gave an unnamed one.
+func adaptiveRPKIFormShell(segment string, readOnly bool) adaptiveRPKIFormView {
+	display, title := adaptiveRPKIUnnamedName, adaptiveRPKISubject("", "")
+	if segment != unnamedRPKISegment {
+		display, title = segment, segment
+	}
+	return adaptiveRPKIFormView{Active: "rpki", ReadOnly: readOnly, Segment: segment, Display: display, Title: title,
+		Errs: map[string]string{}}
+}
+
+func adaptiveRPKIFormServer(v *adaptiveRPKIFormView, server configmap.RPKIServer, birdName string) {
+	v.Name = server.Name
+	v.Display = adaptiveRPKIDisplayName(server.Name, birdName)
+	v.Title = adaptiveRPKISubject(server.Name, birdName)
 	v.server = server
 	channels, rest := rpkiROAChannels(server.Unsupported)
 	v.ROAChannels, v.Unsupported = adaptiveConstructsOf(channels), adaptiveConstructsOf(rest)
+}
+
+// adaptiveRPKIFormDraft fills what the pending draft and the files let the form show
+// and edit. A draft that cannot be read leaves the reason on the page.
+func adaptiveRPKIFormDraft(s *Server, v *adaptiveRPKIFormView, source adaptiveConfig,
+	server configmap.RPKIServer) {
 	held, draftErr := s.readAdaptiveObjectDraft(source)
 	if draftErr != nil {
 		v.Why = "The pending config draft cannot be read: " + draftErr.Error()
@@ -283,8 +320,13 @@ func (s *Server) adaptiveRPKIForm(segment string) (adaptiveRPKIFormView, error) 
 	staged := stagedRPKIServers(held.Pending)[server.Name]
 	stagedFields := pendingRPKIFields(staged)
 	v.stagedServer = staged
-	hostEditable := adaptiveRPKIHostValue(&v, server, stagedFields)
-	portEditable := adaptiveRPKIPortValue(&v, server, stagedFields)
+	if stagedFields.NewName != nil {
+		v.Display = *stagedFields.NewName
+		v.NameInput = *stagedFields.NewName
+	}
+	v.NameOrigin = adaptiveRPKINameOrigin(server.Name, stagedFields.NewName)
+	hostEditable := adaptiveRPKIHostValue(v, server, stagedFields)
+	portEditable := adaptiveRPKIPortValue(v, server, stagedFields)
 	v.Timers = adaptiveRPKITimerFields(server, stagedFields)
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(adaptiveAuthorship(source), v.Draft, "RTR server")
@@ -293,12 +335,12 @@ func (s *Server) adaptiveRPKIForm(segment string) (adaptiveRPKIFormView, error) 
 		v.Why = adaptiveRPKIPendingRemoval
 	}
 	v.CanSave = v.Why == ""
+	v.NameEditable = v.CanSave && server.Name == ""
 	v.HostEditable = v.CanSave && hostEditable
 	v.PortEditable = v.CanSave && portEditable
 	for at := range v.Timers {
 		v.Timers[at].Editable = v.CanSave && v.Timers[at].Editable
 	}
-	return v, nil
 }
 
 // adaptiveRPKIServerBySegment resolves the path segment of a block's page. A duplicated
@@ -353,15 +395,6 @@ func rpkiServersNamed(servers []configmap.RPKIServer, name string) int {
 	return count
 }
 
-// adaptiveRPKIDisplayName is the block as the page writes it. BIRD prints no name for an
-// unnamed protocol, and an empty cell would read like a missing row.
-func adaptiveRPKIDisplayName(name string) string {
-	if name == "" {
-		return "unnamed"
-	}
-	return name
-}
-
 // adaptiveRPKIServerSegment is the path segment a block's pages use; an empty segment
 // addresses nothing.
 func adaptiveRPKIServerSegment(name string) string {
@@ -372,18 +405,24 @@ func adaptiveRPKIServerSegment(name string) string {
 }
 
 // adaptiveRPKIRowOf is one block as the list shows it. Values read as the files write
-// them; what the block does not state is BIRD's default rather than a zero.
-func adaptiveRPKIRowOf(server configmap.RPKIServer, staged configmap.RPKIServerDraft) adaptiveRPKIRow {
+// them; what the block does not state is BIRD's default rather than a zero. birdName
+// is the name BIRD was observed running an unnamed block under, empty when unverified.
+func adaptiveRPKIRowOf(server configmap.RPKIServer, staged configmap.RPKIServerDraft, birdName string) adaptiveRPKIRow {
+	display := adaptiveRPKIDisplayName(server.Name, birdName)
+	subject := adaptiveRPKISubject(server.Name, birdName)
+	if staged.Kind == configmap.ChangeUpdate && staged.NewName != nil {
+		display, subject = *staged.NewName, *staged.NewName
+	}
 	row := adaptiveRPKIRow{
 		Name:     server.Name,
 		Segment:  adaptiveRPKIServerSegment(server.Name),
-		Display:  adaptiveRPKIDisplayName(server.Name),
+		Display:  display,
+		Subject:  subject,
 		Remote:   adaptiveRPKIRemoteText(server),
 		Retry:    adaptiveRPKITimerText(server.Retry),
 		Refresh:  adaptiveRPKITimerText(server.Refresh),
 		Expire:   adaptiveRPKITimerText(server.Expire),
 		Channels: rpkiChannelText(server),
-		Where:    server.Span.String(),
 	}
 	if staged.Kind != 0 {
 		row.PendingEdit = staged.Kind == configmap.ChangeUpdate
@@ -454,11 +493,17 @@ func mergeRPKIDraft(pending configmap.Draft, change configmap.RPKIServerDraft) c
 	return merged
 }
 
-// adaptiveRPKIAudit names what a save staged. The display name keeps an unnamed block
-// readable as the subject of the event.
+// adaptiveRPKIAudit names what a save staged. An unnamed block stays readable as the
+// subject, and an added name appears in the row the operator reads.
 func adaptiveRPKIAudit(revision int64, change configmap.RPKIServerDraft) string {
-	message := fmt.Sprintf("saved pending config draft revision %d: rpki server %s",
-		revision, adaptiveRPKIDisplayName(change.Name))
+	subject := change.Name
+	if subject == "" {
+		subject = "unnamed"
+	}
+	message := fmt.Sprintf("saved pending config draft revision %d: rpki server %s", revision, subject)
+	if change.NewName != nil {
+		message += " named " + *change.NewName
+	}
 	if change.Host != nil {
 		message += " remote " + *change.Host
 	}
