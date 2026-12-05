@@ -1644,6 +1644,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 	font-size: var(--fs-2xs); color: var(--text-muted); min-width: 3.1rem; text-align: center;
 }
 .trace-graph-wrap {
+	position: relative;
 	border-bottom: 1px solid var(--border);
 	background-color: var(--surface);
 	background-image: radial-gradient(color-mix(in srgb, var(--border) 80%, transparent) 0.6px, transparent 0.7px);
@@ -1651,7 +1652,11 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 }
 .trace-graph { display: block; width: 100%; height: clamp(280px, 40vw, 480px); touch-action: none; cursor: grab; }
 .trace-graph.is-panning { cursor: grabbing; }
-.trace-graph-note { font-size: var(--fs-xs); fill: var(--text-muted); }
+.trace-graph-note {
+	position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+	padding: 0 var(--card-gutter); text-align: center; pointer-events: none;
+	font-size: var(--fs-xs); color: var(--text-muted);
+}
 .trace-column-label, .trace-axis {
 	font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; fill: var(--text-muted);
 }

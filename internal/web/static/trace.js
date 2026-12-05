@@ -18,6 +18,11 @@
 		return;
 	}
 	if (!graph || !graph.nodes || !graph.nodes.length) return;
+	// Go marshals a nil slice as null, and a path that occupies one column states
+	// no adjacency: graph.edges and every route's edges arrive as null, and both
+	// are walked below.
+	graph.edges = graph.edges || [];
+	graph.routes.forEach(function (route) { route.edges = route.edges || []; });
 
 	var content = document.getElementById("trace-content");
 	var viewport = document.getElementById("trace-viewport");
