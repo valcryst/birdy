@@ -196,7 +196,7 @@ func TestTraceReadsTheSelectedRouterThroughTheLookingGlass(t *testing.T) {
 	default:
 		t.Fatal("the trace never asked the target for the routes")
 	}
-	want := url.Values{"type": {"for"}, "target": {"203.0.113.0/24"}, "all": {"1"}, "offset": {"0"}, "limit": {"50"}}
+	want := url.Values{"type": {"for"}, "target": {"203.0.113.0/24"}, "all": {"1"}, "offset": {"0"}, "limit": {"50"}, "sessions": {"1"}}
 	if encoded := got.Encode(); encoded != want.Encode() {
 		t.Errorf("the target was asked %q, want %q", encoded, want.Encode())
 	}
@@ -253,5 +253,113 @@ func TestTraceRefusesARemoteThatDoesNotEchoTheTable(t *testing.T) {
 	rec := env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24&table=vrf_b")
 	if page := rec.Body.String(); !strings.Contains(page, errRemoteLGView.Error()) || strings.Contains(page, "data-trace-route=") {
 		t.Error("the page showed default-table routes for a chosen table")
+	}
+}
+
+// traceNodesLabelled returns the graph nodes with one label and role.
+func traceNodesLabelled(graph traceGraph, label, role string) []traceNode {
+	var found []traceNode
+	for _, node := range graph.Nodes {
+		if node.Label == label && node.Role == role {
+			found = append(found, node)
+		}
+	}
+	return found
+}
+
+// TestTraceGroupsByRoleWithoutInventingSessionLinks guards three claims: paths of
+// unequal length with prepends share one confirmed origin, a path that ends in an
+// AS_SET names none, and a session whose neighbor AS does not start the path
+// (route server, iBGP) is not drawn as an adjacency to the path.
+func TestTraceGroupsByRoleWithoutInventingSessionLinks(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.fc.protocols = []birdc.ProtocolSummary{
+		{Name: "edge_v4", Proto: "BGP", State: "up", Info: "Established"},
+		{Name: "rs_v4", Proto: "BGP", State: "up", Info: "Established"},
+		{Name: "core_v4", Proto: "BGP", State: "up", Info: "Established"},
+	}
+	for name, detail := range map[string]birdc.ProtocolDetail{
+		"edge_v4": {SessionType: "external AS4", NeighborAS: "64500", LocalAS: "64511"},
+		"rs_v4":   {SessionType: "external AS4", NeighborAS: "64700", LocalAS: "64511"},
+		"core_v4": {SessionType: "internal AS4", NeighborAS: "64511", LocalAS: "64511"},
+	} {
+		detail.BGPState = "Established"
+		env.fc.details[name] = detail
+	}
+	env.srv.poller.Run(cancelledCtx())
+	env.fc.routes["for:203.0.113.0/24"] = []birdc.RouteTable{{Name: "master4", Routes: []birdc.RouteEntry{
+		{Network: "203.0.113.0/24", Protocol: "edge_v4", Primary: true, Attrs: []string{"bgp_path: 64500 64501 64496"}},
+		{Network: "203.0.113.0/24", Protocol: "rs_v4", Attrs: []string{"bgp_path: 64500 64496 64496"}},
+		{Network: "203.0.113.0/24", Protocol: "core_v4", Attrs: []string{"bgp_path: 64500 {64501 64502}"}},
+	}}}
+
+	graph := traceData(t, env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24", nil).Body.String())
+
+	origin := traceNodesLabelled(graph, "AS64496", "origin")
+	if len(origin) != 1 || len(origin[0].Routes) != 2 {
+		t.Fatalf("origin nodes = %+v, want one AS64496 shared by routes 1 and 2", origin)
+	}
+	if prepend := traceNodesLabelled(graph, "AS64496", "path"); len(prepend) != 1 {
+		t.Errorf("prepend nodes = %+v, want the first AS64496 kept as its own hop", prepend)
+	}
+	if local := traceNodesLabelled(graph, "AS64511", "local"); len(local) != 1 || len(local[0].Routes) != 3 {
+		t.Errorf("local nodes = %+v, want one shared by all three routes", local)
+	}
+	if matched := traceNodesLabelled(graph, "AS64500", "neighbor"); len(matched) != 1 || matched[0].Protocol != "" {
+		t.Errorf("neighbor AS64500 = %+v, want the eBGP session merged into the path", matched)
+	}
+	for _, label := range []string{"AS64700", "AS64511"} {
+		unmatched := traceNodesLabelled(graph, label, "neighbor")
+		if len(unmatched) != 1 || unmatched[0].Protocol == "" {
+			t.Fatalf("neighbor %s = %+v, want one node kept per session", label, unmatched)
+		}
+		for _, edge := range graph.Edges {
+			if edge.From == unmatched[0].ID {
+				t.Errorf("edge %+v joins the %s session to a path it does not start", edge, label)
+			}
+		}
+	}
+	for _, node := range graph.Nodes {
+		if node.Kind == "set" && (node.Role != "path" || node.Column >= origin[0].Column) {
+			t.Errorf("AS_SET node %+v claims the origin column", node)
+		}
+	}
+}
+
+// TestTraceRemoteSessionContextIsOptInAndOptional guards the federated read: the
+// session state is requested with one extra parameter and, from a target that
+// ignores it, the path still draws without a local or neighbor node.
+func TestTraceRemoteSessionContextIsOptInAndOptional(t *testing.T) {
+	const route = `{"Network":"203.0.113.0/24","Protocol":"remote_v4","Primary":true,"Attrs":["bgp_path: 64500 64496"]}`
+	answer := func(sessions string) string {
+		return `{"type":"for","target":"203.0.113.0/24","all":true,"ran":true,"offset":0,"limit":50,"hasMore":false,` + sessions +
+			`"tables":[{"Name":"master4","Routes":[` + route + `]}]}`
+	}
+	withSession := newRemoteSelectionEnv(t, newAnsweringLookingGlassTarget(t,
+		answer(`"sessions":{"remote_v4":{"localAs":"64511","neighborAs":"64500","sessionType":"external AS4"},"unrelated":{"localAs":"1","neighborAs":"2"}},`)))
+	graph := traceData(t, withSession.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24").Body.String())
+	if len(traceNodesLabelled(graph, "AS64511", "local")) != 1 || len(traceNodesLabelled(graph, "AS64500", "neighbor")) != 1 {
+		t.Errorf("nodes = %+v, want the target's local AS and neighbor", graph.Nodes)
+	}
+
+	without := newRemoteSelectionEnv(t, newAnsweringLookingGlassTarget(t, answer("")))
+	graph = traceData(t, without.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24").Body.String())
+	for _, node := range graph.Nodes {
+		if node.Role == "local" || node.Role == "neighbor" {
+			t.Errorf("node %+v invents session context the target never sent", node)
+		}
+	}
+}
+
+func TestPathSpecsNamesNoOriginForATruncatedPath(t *testing.T) {
+	positions := tracePathPositions([]birdc.ASPathSegment{{Kind: birdc.ASPathSequence, ASNs: []int64{64496, 64500}}})
+	for _, tt := range []struct {
+		complete bool
+		want     string
+	}{{true, traceRoleOrigin}, {false, traceRolePath}} {
+		specs := pathSpecs(positions, 0, tt.complete)
+		if got := specs[len(specs)-1].Role; got != tt.want {
+			t.Errorf("complete=%t: last role = %q, want %q", tt.complete, got, tt.want)
+		}
 	}
 }

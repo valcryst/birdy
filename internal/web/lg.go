@@ -47,6 +47,11 @@ type LGView struct {
 	Offset     int       `json:"offset"`
 	Limit      int       `json:"limit"`
 	HasMore    bool      `json:"hasMore"`
+	// Sessions is the BIRD session state of the protocols the routes came from.
+	// A caller opts in with sessions=1, and an older Birdy that does not know the
+	// parameter answers without it.
+	Sessions     map[string]lgSession `json:"sessions,omitempty"`
+	WantSessions bool                 `json:"-"`
 	// Pager draws the page controls, the same ones every other table in birdy has.
 	Pager Pager `json:"-"`
 }
@@ -69,6 +74,8 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 		Table:    strings.TrimSpace(r.URL.Query().Get("table")),
 		Offset:   offset,
 		Limit:    limit,
+		// Opt-in, so a caller that never asks pays for no snapshot read.
+		WantSessions: r.URL.Query().Get("sessions") == "1",
 	}
 	if v.Type == "" {
 		v.Type = "for"
@@ -132,6 +139,9 @@ func (s *Server) localLookingGlass(r *http.Request, v LGView) LGView {
 		return v
 	}
 	v.Tables = s.decorateRoutes(page.Tables)
+	if v.WantSessions {
+		v.Sessions = s.localSessionContexts(v.Tables)
+	}
 	v.HasMore = page.HasMore
 	v.Pager = lookingGlassPager(r, v)
 	return v
@@ -160,6 +170,9 @@ type remoteLGAnswer struct {
 	HasMore *bool            `json:"hasMore"`
 	Err     string           `json:"err"`
 	Tables  []*remoteLGTable `json:"tables"`
+	// Sessions is absent from an older Birdy, which leaves the graph without
+	// session context.
+	Sessions map[string]lgSession `json:"sessions"`
 }
 
 // remoteLGTable is one table of a remote answer.
@@ -199,6 +212,12 @@ func (s *Server) remoteLookingGlass(r *http.Request, id int64, v LGView) LGView 
 		return v
 	}
 	v.Tables = answer.tables()
+	if v.WantSessions {
+		v.Sessions = collectSessions(v.Tables, func(protocol string) (lgSession, bool) {
+			session, ok := answer.Sessions[protocol]
+			return session, ok
+		})
+	}
 	v.HasMore = *answer.HasMore
 	v.Ran = true
 	v.Pager = lookingGlassPager(r, v)
@@ -271,6 +290,9 @@ func lookingGlassQuery(v LGView) url.Values {
 	q.Set("limit", strconv.Itoa(v.Limit))
 	if v.Table != "" {
 		q.Set("table", v.Table)
+	}
+	if v.WantSessions {
+		q.Set("sessions", "1")
 	}
 	return q
 }

@@ -1669,6 +1669,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .trace-edge-group.is-best .trace-edge {
 	stroke: var(--success-deep); stroke-dasharray: none; marker-end: url(#trace-arrow-best);
 }
+.trace-edge-group.is-session .trace-edge { stroke-dasharray: 1 4; stroke-linecap: round; }
 .trace-edge-group.is-selected .trace-edge {
 	stroke: var(--primary-deep); stroke-width: 2.6; marker-end: url(#trace-arrow-selected);
 }
@@ -1676,6 +1677,8 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .trace-edge-hit { fill: none; stroke: transparent; stroke-width: 14; }
 .trace-node { cursor: pointer; }
 .trace-node rect { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.trace-node.is-local rect { fill: var(--surface-alt); stroke: var(--secondary); }
+.trace-node.is-origin rect { stroke: color-mix(in srgb, var(--primary) 45%, var(--border)); }
 .trace-node.is-best rect { stroke: color-mix(in srgb, var(--success) 55%, var(--border)); }
 .trace-node.is-grouped rect {
 	stroke: color-mix(in srgb, var(--info) 65%, var(--border)); stroke-dasharray: 4 3;
@@ -1707,6 +1710,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
 .trace-legend-line.is-alt { background: repeating-linear-gradient(90deg, var(--secondary) 0 4px, transparent 4px 7px); }
 .trace-legend-line.is-selected { background: var(--primary-deep); }
 .trace-legend-line.is-group { border-top: 2px dashed color-mix(in srgb, var(--info) 65%, var(--border)); background: none; }
+.trace-legend-line.is-session { border-top: 2px dotted var(--secondary); background: none; }
 .trace-legend-hint { margin-left: auto; }
 .trace-layout {
 	display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);

@@ -63,9 +63,10 @@ type traceRoute struct {
 	Drawn bool
 }
 
-// traceGraph is the topology the path panel draws: one column per AS_PATH
-// position, one node per distinct segment element at that position, and one edge
-// per adjacency the paths state.
+// traceGraph is the topology the path panel draws. Path nodes and the edges
+// between them come from AS_PATH only. Local AS and neighbor nodes come from the
+// BIRD session state of the route's protocol and are joined to the path only
+// where the two name the same AS.
 type traceGraph struct {
 	Nodes  []traceNode       `json:"nodes"`
 	Edges  []traceEdge       `json:"edges"`
@@ -73,23 +74,32 @@ type traceGraph struct {
 }
 
 // traceNode is one path position: a single ASN, or one grouped AS_SET or
-// confederation segment whose internal order the path does not state.
+// confederation segment whose internal order the path does not state. A local
+// or neighbor node is session context instead and has no path position.
 type traceNode struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	Kind   string `json:"kind"` // asn, set, confed-sequence, confed-set
-	Column int    `json:"column"`
-	Routes []int  `json:"routes"`
+	Role   string `json:"role"` // local, neighbor, path, origin
+	Detail string `json:"detail,omitempty"`
+	// Protocol names the session of a neighbor that is not on the path, so two
+	// sessions to the same AS stay two nodes.
+	Protocol string `json:"protocol,omitempty"`
+	Column   int    `json:"column"`
+	Routes   []int  `json:"routes"`
 }
 
 // traceEdge is one AS adjacency. Group marks an end that is an AS_SET or a
 // confederation segment: the path then names no single member for that hop.
+// Session marks the link from the local AS to a neighbor, which BIRD's session
+// state states and no AS_PATH does.
 type traceEdge struct {
-	ID     string `json:"id"`
-	From   string `json:"from"`
-	To     string `json:"to"`
-	Group  bool   `json:"group,omitempty"`
-	Routes []int  `json:"routes"`
+	ID      string `json:"id"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Group   bool   `json:"group,omitempty"`
+	Session bool   `json:"session,omitempty"`
+	Routes  []int  `json:"routes"`
 }
 
 // traceGraphRoute ties one route to the topology elements it occupies, so a
@@ -105,6 +115,8 @@ type traceGraphRoute struct {
 	// LocalPref stays empty when BIRD printed none, so a printed "0" survives.
 	LocalPref string `json:"localPref,omitempty"`
 	PathLen   *int   `json:"pathLen,omitempty"`
+	// Session stays empty when the route's protocol has no usable session state.
+	Session string `json:"session,omitempty"`
 }
 
 // traceASNRefusal answers an ASN typed into the trace form. The tab does not run
@@ -139,13 +151,13 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 		v.Err = traceASNRefusal
 		return v
 	}
-	lg := s.answerLookingGlass(r, LGView{Type: "for", Target: v.Target, Table: v.Table, All: true, Offset: offset, Limit: limit})
+	lg := s.answerLookingGlass(r, LGView{Type: "for", Target: v.Target, Table: v.Table, All: true, WantSessions: true, Offset: offset, Limit: limit})
 	v.Remote, v.Err = lg.Remote, lg.Err
 	if v.Err != "" {
 		return v
 	}
 	v.Ran = true
-	v.Tables, v.Graph = buildTrace(lg.Tables)
+	v.Tables, v.Graph = buildTrace(lg.Tables, lg.Sessions)
 	for _, table := range v.Tables {
 		v.Routes += len(table.Routes)
 	}
@@ -164,8 +176,9 @@ func asnShapedTarget(target string) bool {
 	return !strings.ContainsFunc(digits, func(r rune) bool { return r < '0' || r > '9' })
 }
 
-func buildTrace(tables []lgTable) ([]traceTable, traceGraph) {
-	builder := traceBuilder{nodeIndex: map[string]int{}, edgeIndex: map[string]int{}}
+func buildTrace(tables []lgTable, sessions map[string]lgSession) ([]traceTable, traceGraph) {
+	builder := traceBuilder{nodeIndex: map[string]int{}, edgeIndex: map[string]int{}, sessions: sessions}
+	builder.sessionColumns = builder.anySession(tables)
 	traced := make([]traceTable, 0, len(tables))
 	for _, table := range tables {
 		tt := traceTable{Name: table.Name}
@@ -174,6 +187,7 @@ func buildTrace(tables []lgTable) ([]traceTable, traceGraph) {
 		}
 		traced = append(traced, tt)
 	}
+	builder.placeOrigins()
 	return traced, builder.graph
 }
 
@@ -181,9 +195,14 @@ func buildTrace(tables []lgTable) ([]traceTable, traceGraph) {
 // node or edge several paths share is added once.
 type traceBuilder struct {
 	graph     traceGraph
-	nodeIndex map[string]int // position key -> index in graph.Nodes
+	nodeIndex map[string]int // traceNodeSpec.key -> index in graph.Nodes
 	edgeIndex map[string]int // "from>to" -> index in graph.Edges
 	routes    int
+	sessions  map[string]lgSession
+	// sessionColumns reserves the local and neighbor columns for every route once
+	// any route has session state, so a route without it does not draw its first
+	// AS under the local AS header.
+	sessionColumns bool
 }
 
 func (b *traceBuilder) add(table string, r lgRoute) traceRoute {
@@ -203,19 +222,12 @@ func (b *traceBuilder) add(table string, r lgRoute) traceRoute {
 		route.PathLen, route.PathLenKnown = length, true
 		drawn.PathLen = &length
 	}
-	previous, previousGrouped := "", false
-	for _, position := range tracePathPositions(path.Segments) {
-		index := b.node(position)
-		b.graph.Nodes[index].Routes = appendRoute(b.graph.Nodes[index].Routes, route.ID)
-		nodeID := b.graph.Nodes[index].ID
-		drawn.Nodes = append(drawn.Nodes, nodeID)
-		if previous != "" {
-			edge := b.edge(previous, nodeID, previousGrouped || position.Group)
-			b.graph.Edges[edge].Routes = appendRoute(b.graph.Edges[edge].Routes, route.ID)
-			drawn.Edges = append(drawn.Edges, b.graph.Edges[edge].ID)
-		}
-		previous, previousGrouped = nodeID, position.Group
+	session, hasSession := b.sessionOf(r.Protocol)
+	specs := b.routeSpecs(r.Protocol, session, hasSession, tracePathPositions(path.Segments), !path.Truncated)
+	if hasSession && len(specs) > 0 {
+		drawn.Session = session.String()
 	}
+	b.fold(route.ID, specs, &drawn)
 	if len(drawn.Nodes) > 0 {
 		route.Drawn = true
 		b.graph.Routes = append(b.graph.Routes, drawn)
@@ -223,29 +235,44 @@ func (b *traceBuilder) add(table string, r lgRoute) traceRoute {
 	return route
 }
 
-// node returns the index of the node for one position, adding it on first use.
-func (b *traceBuilder) node(p tracePosition) int {
-	key := fmt.Sprintf("%d|%s|%s", p.Column, p.Kind, p.Label)
+func (b *traceBuilder) fold(routeID int, specs []traceNodeSpec, drawn *traceGraphRoute) {
+	previous, previousGrouped := "", false
+	for _, spec := range specs {
+		index := b.node(spec)
+		b.graph.Nodes[index].Routes = appendRoute(b.graph.Nodes[index].Routes, routeID)
+		nodeID := b.graph.Nodes[index].ID
+		drawn.Nodes = append(drawn.Nodes, nodeID)
+		if previous != "" && spec.Linked {
+			edge := b.edge(previous, nodeID, previousGrouped || spec.Group, spec.Session)
+			b.graph.Edges[edge].Routes = appendRoute(b.graph.Edges[edge].Routes, routeID)
+			drawn.Edges = append(drawn.Edges, b.graph.Edges[edge].ID)
+		}
+		previous, previousGrouped = nodeID, spec.Group
+	}
+}
+
+func (b *traceBuilder) node(spec traceNodeSpec) int {
+	key := spec.key()
 	if index, ok := b.nodeIndex[key]; ok {
 		return index
 	}
 	b.graph.Nodes = append(b.graph.Nodes, traceNode{
-		ID: fmt.Sprintf("n%d", len(b.graph.Nodes)+1), Label: p.Label,
-		Kind: p.Kind, Column: p.Column,
+		ID: fmt.Sprintf("n%d", len(b.graph.Nodes)+1), Label: spec.Label, Kind: spec.Kind,
+		Role: spec.Role, Detail: spec.Detail, Protocol: spec.Protocol, Column: spec.Column,
 	})
 	b.nodeIndex[key] = len(b.graph.Nodes) - 1
 	return len(b.graph.Nodes) - 1
 }
 
 // edge returns the index of the edge between two positions, adding it on first
-// use. Node ids carry the column, so the pair names one adjacency only.
-func (b *traceBuilder) edge(from, to string, grouped bool) int {
+// use. Node ids are unique, so the pair names one adjacency only.
+func (b *traceBuilder) edge(from, to string, grouped, session bool) int {
 	key := from + ">" + to
 	if index, ok := b.edgeIndex[key]; ok {
 		return index
 	}
 	b.graph.Edges = append(b.graph.Edges, traceEdge{
-		ID: fmt.Sprintf("e%d", len(b.graph.Edges)+1), From: from, To: to, Group: grouped,
+		ID: fmt.Sprintf("e%d", len(b.graph.Edges)+1), From: from, To: to, Group: grouped, Session: session,
 	})
 	b.edgeIndex[key] = len(b.graph.Edges) - 1
 	return len(b.graph.Edges) - 1

@@ -2,7 +2,8 @@
 // route list and hands the graph over as JSON; this file only lays the paths out,
 // keeps selection in step with the list, and pans/zooms. Every hop it draws comes
 // from an observed AS_PATH, so a grouped AS_SET or confederation segment is one
-// node and never a chain inside itself.
+// node and never a chain inside itself. The one link that is not a path hop is
+// the session edge from the local AS to a neighbor, drawn from BIRD's session state.
 (function () {
 	"use strict";
 
@@ -76,21 +77,20 @@
 	// layout places one node per path position. Within a column the nodes are
 	// ordered by the first route that uses them, so paths that share a prefix line
 	// up; each column is centred. A column is as wide as its widest node, so a
-	// long AS_SET label cannot run into the next position.
+	// long AS_SET label cannot run into the next position. Columns nothing
+	// occupies (a filtered-out route's) take no room.
 	function layout(nodes) {
 		var columns = {};
 		nodes.forEach(function (node) {
 			node.w = Math.max(MIN_NODE_W, node.label.length * 7.6 + 24);
 			(columns[node.column] = columns[node.column] || []).push(node);
 		});
-		var maxColumn = 0, rows = 1;
-		Object.keys(columns).forEach(function (key) {
-			maxColumn = Math.max(maxColumn, Number(key));
-			rows = Math.max(rows, columns[key].length);
-		});
+		var order = Object.keys(columns).map(Number).sort(function (a, b) { return a - b; });
+		var rows = 1;
+		order.forEach(function (key) { rows = Math.max(rows, columns[key].length); });
 		var height = PAD * 2 + rows * ROW_H, x = PAD;
-		for (var column = 0; column <= maxColumn; column++) {
-			var list = (columns[column] || []).sort(byFirstRoute);
+		order.forEach(function (column) {
+			var list = columns[column].sort(byFirstRoute);
 			var colWidth = MIN_NODE_W;
 			list.forEach(function (node) { colWidth = Math.max(colWidth, node.w); });
 			var top = (height - list.length * ROW_H) / 2 + ROW_H / 2;
@@ -99,8 +99,8 @@
 				node.y = top + i * ROW_H;
 			});
 			x += colWidth + COL_GAP;
-		}
-		return { width: x - COL_GAP + PAD, height: height, maxColumn: maxColumn };
+		});
+		return { width: x - COL_GAP + PAD, height: height, columns: order };
 	}
 
 	function byFirstRoute(a, b) {
@@ -127,14 +127,34 @@
 			'<path class="trace-edge-hit" d="' + d + '"></path></g>';
 	}
 
+	var ROLE_HEADINGS = { local: "LOCAL AS", neighbor: "BGP NEIGHBORS", path: "AS_PATH", origin: "ORIGIN AS" };
+
+	// A column is headed by what its nodes are, so a column that holds both a
+	// neighbor and a path hop says so instead of calling either one the other.
+	function columnHeading(nodes) {
+		var roles = [];
+		nodes.forEach(function (n) { if (roles.indexOf(n.role) < 0) roles.push(n.role); });
+		return roles.map(function (role) { return ROLE_HEADINGS[role]; }).join(" / ");
+	}
+
+	function nodeSubLabel(node) {
+		if (node.detail) return node.detail;
+		return node.kind === "asn" ? "" : kindLabel(node.kind);
+	}
+
+	function nodeTitle(node) {
+		return node.label + (node.protocol ? " · " + node.protocol : "");
+	}
+
 	function nodeMarkup(node) {
 		var grouped = node.kind !== "asn";
+		var sub = nodeSubLabel(node);
 		var cx = node.x + node.w / 2;
 		return '<g class="trace-node' + (grouped ? " is-grouped" : "") + '" data-trace-node="' + escAttr(node.id) + '" tabindex="0" role="button">' +
-			"<title>" + esc(node.label) + "</title>" +
+			"<title>" + esc(nodeTitle(node)) + "</title>" +
 			'<rect x="' + node.x + '" y="' + (node.y - NODE_H / 2) + '" width="' + node.w + '" height="' + NODE_H + '" rx="5"></rect>' +
-			'<text x="' + cx + '" y="' + (node.y + (grouped ? -1 : 4)) + '">' + esc(node.label) + "</text>" +
-			(grouped ? '<text class="trace-node-kind" x="' + cx + '" y="' + (node.y + 12) + '">' + esc(kindLabel(node.kind)) + "</text>" : "") +
+			'<text x="' + cx + '" y="' + (node.y + (sub ? -1 : 4)) + '">' + esc(node.label) + "</text>" +
+			(sub ? '<text class="trace-node-kind" x="' + cx + '" y="' + (node.y + 12) + '">' + esc(sub) + "</text>" : "") +
 			"</g>";
 	}
 
@@ -148,11 +168,10 @@
 		if (placeholder && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder);
 
 		var markup = [];
-		for (var column = 0; column <= box.maxColumn; column++) {
-			var first = nodes.filter(function (n) { return n.column === column; })[0];
-			if (!first) continue;
-			markup.push('<text class="trace-column-label" x="' + (first.x + first.w / 2) + '" y="18" text-anchor="middle">' + (column + 1) + "</text>");
-		}
+		box.columns.forEach(function (column) {
+			var inColumn = nodes.filter(function (n) { return n.column === column; });
+			markup.push('<text class="trace-column-label" x="' + (inColumn[0].x + inColumn[0].w / 2) + '" y="18" text-anchor="middle">' + esc(columnHeading(inColumn)) + "</text>");
+		});
 		markup.push('<text class="trace-axis" x="' + PAD + '" y="' + (box.height - 12) + '">AS_PATH as received</text>');
 		edges.forEach(function (edge) {
 			var from = nodeById[edge.from], to = nodeById[edge.to];
@@ -197,14 +216,14 @@
 	}
 
 	function nodeClass(node, lit) {
-		var cls = "trace-node" + (node.kind === "asn" ? "" : " is-grouped");
+		var cls = "trace-node is-" + node.role + (node.kind === "asn" ? "" : " is-grouped");
 		if (node.routes.some(isBestRoute)) cls += " is-best";
 		if (lit) cls += lit.nodes[node.id] ? "" : " is-dim";
 		return cls + (isSelected(lit, "node", node.id) ? " is-selected" : "");
 	}
 
 	function edgeClass(edge, lit) {
-		var cls = "trace-edge-group" + (edge.group ? " is-group" : "");
+		var cls = "trace-edge-group" + (edge.group ? " is-group" : "") + (edge.session ? " is-session" : "");
 		if (edge.routes.some(isBestRoute)) cls += " is-best";
 		if (lit) cls += lit.edges[edge.id] ? "" : " is-dim";
 		return cls + (isSelected(lit, "edge", edge.id) ? " is-selected" : "");
@@ -262,12 +281,19 @@
 	function inspectNode(node) {
 		inspectTitle.textContent = node.kind === "asn" ? "AS inspector" : "Group inspector";
 		var html = '<div class="trace-inspect-head mono">' + esc(node.label) + "</div>";
+		if (node.role === "local" || node.role === "neighbor") html += '<div class="hint">' + esc(sessionNodeNote(node)) + "</div>";
 		if (node.kind === "set") html += '<div class="hint">An AS_SET states no order inside itself, so birdy draws no adjacency between its members.</div>';
 		if (node.kind !== "asn" && node.kind !== "set") html += '<div class="hint">A confederation segment is internal to a confederation; it is drawn as one group, not as public hops.</div>';
 		html += kv("Routes", node.routes.length);
 		html += kv("Best routes", node.routes.filter(isBestRoute).length);
 		html += pathList(node.routes);
 		inspectBody.innerHTML = html;
+	}
+
+	function sessionNodeNote(node) {
+		if (node.role === "local") return "The local AS as BIRD reports it for the sessions of these routes. It comes from the session state, not from an AS_PATH.";
+		if (node.protocol) return "BGP neighbor of session " + node.protocol + ", from BIRD's session state. The AS_PATH of these routes does not start with this AS (iBGP, a route server or another first AS), so no link to the path is drawn.";
+		return "BGP neighbor from BIRD's session state. The AS_PATH of these routes starts with this AS.";
 	}
 
 	function inspectEdge(edge) {
@@ -282,6 +308,7 @@
 	}
 
 	function edgeNote(edge, from, to) {
+		if (edge.session) return "BGP session between the local AS and the neighbor, from BIRD's session state. Not an AS_PATH hop.";
 		if (edge.group) return "One end is a grouped segment: the path names no single member for this hop.";
 		if (from.label === to.label) return "The same AS appears at both ends: the path repeats it (a prepend).";
 		return "Observed AS_PATH adjacency, not a physical network link.";
@@ -292,6 +319,7 @@
 		var html = '<div class="trace-inspect-head mono">' + esc(route.peer) + "</div>";
 		html += '<div class="hint">' + esc(route.table) + " · " + (route.best ? "selected by BIRD" : "alternative route") + "</div>";
 		html += '<div class="trace-inspect-path mono">' + esc(route.path) + "</div>";
+		if (route.session) html += kv("BGP session", route.session);
 		if (route.localPref) html += kv("Local preference", route.localPref);
 		if (route.pathLen != null) {
 			html += kv("AS_PATH length", route.pathLen);

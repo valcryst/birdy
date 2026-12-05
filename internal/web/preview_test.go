@@ -383,7 +383,7 @@ func TestPreview(t *testing.T) {
 				Attrs: []string{"BGP.as_path: 64496 64500 64500 64511"},
 			}},
 		},
-	}})
+	}}, nil)
 	traceRouteCount := 0
 	for _, table := range traceTables {
 		traceRouteCount += len(table.Routes)

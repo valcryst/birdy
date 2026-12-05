@@ -301,7 +301,7 @@ func (c Client) FetchModel(ctx context.Context, collection string) ([]byte, erro
 	return c.getJSON(ctx, path, maxModelBytes, "model "+collection)
 }
 
-var lookingGlassParams = [...]string{"type", "target", "all", "offset", "limit", "table", "tables"}
+var lookingGlassParams = [...]string{"type", "target", "all", "offset", "limit", "table", "tables", "sessions"}
 
 // maxLookingGlassBytes is 4 MiB because the 500-route page clamp, with decoded
 // communities, puts a community-heavy IPv6 page past 1 MiB.

@@ -125,7 +125,7 @@
 							{{end}}
 							<button class="btn btn-primary" type="submit">{{template "icon-search"}}Trace</button>
 						</form>
-						<div class="hint">Read-only. BIRD answers the routes for the target and the AS path of each. Only the hops the AS_PATH states are drawn: an AS_SET or a confederation segment is one group, because the path gives no order inside it.</div>
+						<div class="hint">Read-only. BIRD answers the routes for the target and the AS path of each. Path hops come from the AS_PATH only: an AS_SET or a confederation segment is one group, because the path gives no order inside it. Local AS and BGP neighbors come from BIRD's session state when the router reports it.</div>
 					</div>
 				</div>
 
@@ -170,6 +170,7 @@
 							<span><i class="trace-legend-line is-alt"></i>Alternative</span>
 							<span><i class="trace-legend-line is-selected"></i>Selected</span>
 							<span><i class="trace-legend-line is-group"></i>AS_SET / confederation group</span>
+							<span><i class="trace-legend-line is-session"></i>BGP session, not an AS_PATH hop</span>
 							<span class="trace-legend-hint">Drag to pan. Click an AS, a link or a route to inspect it.</span>
 						</div>
 					</div>
@@ -285,6 +286,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/explore.js"></script>
-<script src="/static/trace.js?v=dev-ui4"></script>
+<script src="/static/trace.js?v=dev-ui5"></script>
 </body>
 </html>
