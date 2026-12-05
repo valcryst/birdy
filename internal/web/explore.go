@@ -2,37 +2,44 @@ package web
 
 import "net/http"
 
-// exploreView merges birdy's two read-only investigative tools, the route
-// looking glass and the ping/traceroute diagnostics, onto one tabbed page.
+// exploreView merges birdy's read-only investigative tools onto one tabbed page:
+// the route looking glass, the ping/traceroute diagnostics and the AS-path
+// trace.
 type exploreView struct {
 	Active   string
 	ReadOnly bool
-	Tab      string // "routes" | "diag"
+	Tab      string // "routes" | "diag" | "trace"
 	LG       LGView
 	Diag     diagView
+	Trace    asPathTraceView
 	remoteState
 }
 
 // explore renders the merged page. Only the active tab's query runs; the other
-// tab shows a blank form. Both /lg and /diagnostics land here (each with its own
-// default tab), and both forms submit back to /lg with a tab marker.
+// tabs show a blank form. Both /lg and /diagnostics land here (each with its own
+// default tab), and every form submits back to /lg with a tab marker.
 func (s *Server) explore(w http.ResponseWriter, r *http.Request, defaultTab string) {
 	tab := r.URL.Query().Get("tab")
-	if tab != "routes" && tab != "diag" {
+	if tab != "routes" && tab != "diag" && tab != "trace" {
 		tab = defaultTab
 	}
-	if selectedInstanceID(r) != 0 {
-		// ping and traceroute run on this router, so a hand-typed ?tab=diag must not
-		// start them here.
+	if tab == "diag" && selectedInstanceID(r) != 0 {
+		// ping and traceroute run on this router, so a hand-typed ?tab=diag must
+		// not start them here. The trace reads the selected router's RIB through
+		// the same contract the Routes tab uses, so it is offered remotely.
 		tab = "routes"
 	}
 	v := exploreView{Active: "lg", ReadOnly: s.readOnly, Tab: tab, LG: s.blankLG(), Diag: s.blankDiag()}
-	if tab == "diag" {
+	switch tab {
+	case "diag":
 		v.Diag = s.runDiagnostics(r)
-	} else {
+	case "trace":
+		v.Trace = s.runAsPathTrace(r)
+		v.Remote = v.Trace.Remote
+	default:
 		v.LG = s.runLookingGlass(r)
+		v.Remote = v.LG.Remote
 	}
-	v.Remote = v.LG.Remote
 	render(w, s.log, "explore.html", v)
 }
 

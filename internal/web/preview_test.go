@@ -118,6 +118,9 @@ func TestPreview(t *testing.T) {
 			if r.URL.Query().Has("dark") {
 				mode = "dark"
 			}
+			if m := r.URL.Query().Get("mode"); m != "" {
+				mode = m
+			}
 			if a := r.URL.Query().Get("accent"); a != "" {
 				accent = a
 			}
@@ -353,6 +356,42 @@ func TestPreview(t *testing.T) {
 			},
 		}}
 
+	// The AS-path trace tab: four paths for one prefix, with a prepended AS and an
+	// AS_SET. The set must arrive as one grouped hop, which is what the graph is
+	// built from - the fixture goes through buildTrace, not a hand-written graph.
+	traceTables, traceGraphData := buildTrace([]lgTable{{
+		Name: "master4",
+		Routes: []lgRoute{
+			{RouteEntry: birdc.RouteEntry{
+				Network: "203.0.113.0/24", Protocol: "edge_v4", Primary: true, Preference: 100,
+				NextHop: "via 198.51.100.1 on eno1", LocalPref: "200", Origin: "IGP",
+				Attrs: []string{"BGP.as_path: 64496 64500 64511"},
+			}, Comms: []commChip{{Text: "(65551, 1, 1000)", Name: "FROM_UPSTREAM", Kind: "origin"}}},
+			{RouteEntry: birdc.RouteEntry{
+				Network: "203.0.113.0/24", Protocol: "ibgp_core", Preference: 100,
+				NextHop: "via 10.0.0.2 on eno2", From: "10.0.0.2", LocalPref: "100", Origin: "IGP",
+				Attrs: []string{"BGP.as_path: 64496 64501 64511"},
+			}},
+			{RouteEntry: birdc.RouteEntry{
+				Network: "203.0.113.0/24", Protocol: "transit_b", Preference: 100,
+				NextHop: "via 198.51.100.5 on eno1", LocalPref: "100", Origin: "IGP",
+				Attrs: []string{"BGP.as_path: 64496 64502 {64503 64504} 64511"},
+			}, Comms: []commChip{{Text: "(65551, 2, 1)", Name: "RPKI_INVALID", Kind: "rpki"}}},
+			{RouteEntry: birdc.RouteEntry{
+				Network: "203.0.113.0/24", Protocol: "transit_c", Preference: 100,
+				NextHop: "via 198.51.100.9 on eno1", LocalPref: "50", Origin: "IGP",
+				Attrs: []string{"BGP.as_path: 64496 64500 64500 64511"},
+			}},
+		},
+	}})
+	traceRouteCount := 0
+	for _, table := range traceTables {
+		traceRouteCount += len(table.Routes)
+	}
+	exploreTraceV := exploreView{Active: "lg", ReadOnly: true, Tab: "trace", Trace: asPathTraceView{
+		Target: "203.0.113.0/24", Ran: true, Routes: traceRouteCount, Tables: traceTables, Graph: traceGraphData,
+	}}
+
 	mux := http.NewServeMux()
 	mux.Handle("/static/", http.StripPrefix("/static/", staticHandler()))
 	mux.HandleFunc("/", page("dashboard.html", dash))
@@ -374,6 +413,7 @@ func TestPreview(t *testing.T) {
 	mux.HandleFunc("/template-form", page("peer_form.html", templateFormV))
 	mux.HandleFunc("/lg", page("explore.html", exploreRoutesV))
 	mux.HandleFunc("/explore-diag", page("explore.html", exploreDiagV))
+	mux.HandleFunc("/explore-trace", page("explore.html", exploreTraceV))
 	mux.HandleFunc("/settings-alerts", page("settings.html", settingsAlertsV))
 	mux.HandleFunc("/settings-theme", page("settings.html", settingsThemeV))
 	srv := httptest.NewServer(mux)
@@ -407,6 +447,9 @@ func TestPreview(t *testing.T) {
 		{"lg", "/lg", "1600,700"},
 		{"lg-dark", "/lg?dark", "1600,700"},
 		{"diagnostics", "/explore-diag", "1600,600"},
+		{"trace", "/explore-trace", "1600,1400"},
+		{"trace-dark", "/explore-trace?dark", "1600,1400"},
+		{"trace-ng-dark", "/explore-trace?mode=ng-dark", "1600,1400"},
 	}
 	for _, s := range shots {
 		png := out + "/" + s.name + ".png"

@@ -1,0 +1,290 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/floreabogdan/birdy/internal/birdc"
+)
+
+// asPathTraceView is the AS-path trace tab: the routes that answer one prefix
+// query, with the AS paths BIRD reported for them and the topology those paths
+// state.
+type asPathTraceView struct {
+	// Remote marks a page answered by the selected Birdy instance.
+	Remote bool
+	Target string
+	Ran    bool
+	Err    string
+	Routes int
+	Tables []traceTable
+	Graph  traceGraph
+	Pager  Pager
+}
+
+// traceTable groups the traced routes under the BIRD table they came from.
+type traceTable struct {
+	Name   string
+	Routes []traceRoute
+}
+
+// The path fields stay empty for a route no BGP peer supplied, which is a route
+// without an AS_PATH rather than an error.
+type traceRoute struct {
+	ID         int
+	Network    string
+	Protocol   string
+	NextHop    string
+	From       string
+	Best       bool
+	Preference int
+	LocalPref  string
+	MED        string
+	Origin     string
+	Comms      []commChip
+	// PathText is BIRD's AS path, prepends and segment brackets included.
+	PathText string
+	// PathTruncated reports that BIRD cut the path short for its print buffer.
+	PathTruncated bool
+	// Drawn reports whether the path became topology positions, so the page
+	// knows which rows have a path to highlight in the graph.
+	Drawn bool
+}
+
+// traceGraph is the topology the path panel draws: one column per AS_PATH
+// position, one node per distinct segment element at that position, and one edge
+// per adjacency the paths state.
+type traceGraph struct {
+	Nodes  []traceNode       `json:"nodes"`
+	Edges  []traceEdge       `json:"edges"`
+	Routes []traceGraphRoute `json:"routes"`
+}
+
+// traceNode is one path position: a single ASN, or one grouped AS_SET or
+// confederation segment whose internal order the path does not state.
+type traceNode struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Kind   string `json:"kind"` // asn, set, confed-sequence, confed-set
+	Column int    `json:"column"`
+	Routes []int  `json:"routes"`
+}
+
+// traceEdge is one AS adjacency. Group marks an end that is an AS_SET or a
+// confederation segment: the path then names no single member for that hop.
+type traceEdge struct {
+	ID     string `json:"id"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Group  bool   `json:"group,omitempty"`
+	Routes []int  `json:"routes"`
+}
+
+// traceGraphRoute ties one route to the topology elements it occupies, so a
+// selection can highlight it without the browser re-parsing the path.
+type traceGraphRoute struct {
+	ID    int      `json:"id"`
+	Best  bool     `json:"best"`
+	Peer  string   `json:"peer"`
+	Table string   `json:"table"`
+	Path  string   `json:"path"`
+	Nodes []string `json:"nodes"`
+	Edges []string `json:"edges"`
+}
+
+// traceASNRefusal answers an ASN typed into the trace form. The tab does not run
+// it: BIRD has no index on an AS, so the routes of an AS can only be found by
+// walking a whole table, which is the one query shape this tab must not start.
+const traceASNRefusal = "This tab traces the AS paths of one prefix. BIRD has no index on an AS, so finding the routes of an ASN would mean walking a whole routing table; birdy does not run that query."
+
+// runAsPathTrace answers the trace tab's query. The route answer comes from the
+// looking-glass pipeline, so a prefix is looked up in the selected router's own
+// tables and a remote instance is read through the federation contract it
+// already serves; this side adds no query BIRD does not answer.
+func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
+	offset, limit := parsePageParams(r)
+	v := asPathTraceView{
+		Remote: selectedInstanceID(r) != 0,
+		Target: strings.TrimSpace(r.URL.Query().Get("target")),
+	}
+	if v.Target == "" {
+		return v
+	}
+	if asnShapedTarget(v.Target) {
+		v.Err = traceASNRefusal
+		return v
+	}
+	lg := s.answerLookingGlass(r, LGView{Type: "for", Target: v.Target, All: true, Offset: offset, Limit: limit})
+	v.Remote, v.Err = lg.Remote, lg.Err
+	if v.Err != "" {
+		return v
+	}
+	v.Ran = true
+	v.Tables, v.Graph = buildTrace(lg.Tables)
+	for _, table := range v.Tables {
+		v.Routes += len(table.Routes)
+	}
+	v.Pager = lg.Pager
+	return v
+}
+
+// asnShapedTarget reports whether target is what an operator types for an ASN,
+// with or without the "AS" prefix. A number outside the ASN range is still an
+// ASN-shaped question and gets the same refusal.
+func asnShapedTarget(target string) bool {
+	digits := strings.TrimPrefix(strings.ToUpper(target), "AS")
+	if digits == "" {
+		return false
+	}
+	return !strings.ContainsFunc(digits, func(r rune) bool { return r < '0' || r > '9' })
+}
+
+func buildTrace(tables []lgTable) ([]traceTable, traceGraph) {
+	builder := traceBuilder{nodeIndex: map[string]int{}, edgeIndex: map[string]int{}}
+	traced := make([]traceTable, 0, len(tables))
+	for _, table := range tables {
+		tt := traceTable{Name: table.Name}
+		for _, route := range table.Routes {
+			tt.Routes = append(tt.Routes, builder.add(table.Name, route))
+		}
+		traced = append(traced, tt)
+	}
+	return traced, builder.graph
+}
+
+// traceBuilder accumulates the topology while the routes are folded in, so a
+// node or edge several paths share is added once.
+type traceBuilder struct {
+	graph     traceGraph
+	nodeIndex map[string]int // position key -> index in graph.Nodes
+	edgeIndex map[string]int // "from>to" -> index in graph.Edges
+	routes    int
+}
+
+func (b *traceBuilder) add(table string, r lgRoute) traceRoute {
+	b.routes++
+	route := traceRoute{
+		ID: b.routes, Network: r.Network, Protocol: r.Protocol, NextHop: r.NextHop,
+		From: r.From, Best: r.Primary, Preference: r.Preference, LocalPref: r.LocalPref,
+		MED: r.MED, Origin: r.Origin, Comms: r.Comms,
+	}
+	path, ok := traceRoutePath(r)
+	if !ok {
+		return route
+	}
+	route.PathText, route.PathTruncated = path.String(), path.Truncated
+	drawn := traceGraphRoute{ID: route.ID, Best: route.Best, Peer: r.Protocol, Table: table, Path: route.PathText}
+	previous, previousGrouped := "", false
+	for _, position := range tracePathPositions(path.Segments) {
+		index := b.node(position)
+		b.graph.Nodes[index].Routes = appendRoute(b.graph.Nodes[index].Routes, route.ID)
+		nodeID := b.graph.Nodes[index].ID
+		drawn.Nodes = append(drawn.Nodes, nodeID)
+		if previous != "" {
+			edge := b.edge(previous, nodeID, previousGrouped || position.Group)
+			b.graph.Edges[edge].Routes = appendRoute(b.graph.Edges[edge].Routes, route.ID)
+			drawn.Edges = append(drawn.Edges, b.graph.Edges[edge].ID)
+		}
+		previous, previousGrouped = nodeID, position.Group
+	}
+	if len(drawn.Nodes) > 0 {
+		route.Drawn = true
+		b.graph.Routes = append(b.graph.Routes, drawn)
+	}
+	return route
+}
+
+// node returns the index of the node for one position, adding it on first use.
+func (b *traceBuilder) node(p tracePosition) int {
+	key := fmt.Sprintf("%d|%s|%s", p.Column, p.Kind, p.Label)
+	if index, ok := b.nodeIndex[key]; ok {
+		return index
+	}
+	b.graph.Nodes = append(b.graph.Nodes, traceNode{
+		ID: fmt.Sprintf("n%d", len(b.graph.Nodes)+1), Label: p.Label,
+		Kind: p.Kind, Column: p.Column,
+	})
+	b.nodeIndex[key] = len(b.graph.Nodes) - 1
+	return len(b.graph.Nodes) - 1
+}
+
+// edge returns the index of the edge between two positions, adding it on first
+// use. Node ids carry the column, so the pair names one adjacency only.
+func (b *traceBuilder) edge(from, to string, grouped bool) int {
+	key := from + ">" + to
+	if index, ok := b.edgeIndex[key]; ok {
+		return index
+	}
+	b.graph.Edges = append(b.graph.Edges, traceEdge{
+		ID: fmt.Sprintf("e%d", len(b.graph.Edges)+1), From: from, To: to, Group: grouped,
+	})
+	b.edgeIndex[key] = len(b.graph.Edges) - 1
+	return len(b.graph.Edges) - 1
+}
+
+// tracePosition is one drawn element of a path: a single AS, or a grouped
+// segment standing for several ASes the path does not order per hop.
+type tracePosition struct {
+	Column int
+	Label  string
+	Kind   string
+	Group  bool
+}
+
+// tracePathPositions splits a parsed path into graph positions. A sequence
+// contributes one position per AS, prepends included; a set or confederation
+// segment contributes one grouped position, because no adjacency inside it
+// follows from the path.
+func tracePathPositions(segments []birdc.ASPathSegment) []tracePosition {
+	var positions []tracePosition
+	for _, segment := range segments {
+		if segment.Kind == birdc.ASPathSequence {
+			for _, asn := range segment.ASNs {
+				positions = append(positions, tracePosition{
+					Column: len(positions), Label: fmt.Sprintf("AS%d", asn), Kind: "asn",
+				})
+			}
+			continue
+		}
+		positions = append(positions, tracePosition{
+			Column: len(positions), Label: segment.String(),
+			Kind: traceSegmentKindName(segment.Kind), Group: true,
+		})
+	}
+	return positions
+}
+
+// traceSegmentKindName is the stable name a grouped segment kind travels under.
+func traceSegmentKindName(kind birdc.ASPathSegmentKind) string {
+	switch kind {
+	case birdc.ASPathSet:
+		return "set"
+	case birdc.ASPathConfedSequence:
+		return "confed-sequence"
+	case birdc.ASPathConfedSet:
+		return "confed-set"
+	}
+	return "asn"
+}
+
+// traceRoutePath returns the AS path BIRD reported for the route. The path
+// arrives as one of the route's attribute lines, which is the same shape for a
+// local answer and for a federated one.
+func traceRoutePath(r lgRoute) (birdc.ASPath, bool) {
+	for _, line := range r.Attrs {
+		if path, ok := birdc.ParseASPathLine(line); ok {
+			return path, true
+		}
+	}
+	return birdc.ASPath{}, false
+}
+
+// appendRoute adds routeID to ids unless it is already the last entry. Routes
+// are folded in ascending order, so a repeat can only be the last one.
+func appendRoute(ids []int, routeID int) []int {
+	if n := len(ids); n > 0 && ids[n-1] == routeID {
+		return ids
+	}
+	return append(ids, routeID)
+}

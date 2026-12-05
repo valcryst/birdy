@@ -24,6 +24,7 @@
 			<nav class="page-tabs" data-tabs role="tablist">
 				{{if remoteLink . "/lg"}}<a href="/lg?tab=routes" data-tab="routes" role="tab" aria-selected="{{if eq .Tab "routes"}}true{{else}}false{{end}}">{{template "icon-search"}}Routes</a>{{end}}
 				{{if not (remoteView .)}}<a href="/lg?tab=diag" data-tab="diag" role="tab" aria-selected="{{if eq .Tab "diag"}}true{{else}}false{{end}}">{{template "icon-activity"}}Diagnostics</a>{{end}}
+				{{if remoteLink . "/lg"}}<a href="/lg?tab=trace" data-tab="trace" role="tab" aria-selected="{{if eq .Tab "trace"}}true{{else}}false{{end}}">{{template "icon-route"}}AS-path trace</a>{{end}}
 			</nav>
 
 			<section data-tab-panel="routes" {{if ne .Tab "routes"}}hidden{{end}} class="tab-panel">
@@ -103,6 +104,120 @@
 				{{end}}
 			</section>
 
+			<section data-tab-panel="trace" {{if ne .Tab "trace"}}hidden{{end}} class="tab-panel">
+				{{with .Trace}}
+				<div class="card">
+					<div class="card-body">
+						<form method="get" action="/lg" class="trace-form">
+							<input type="hidden" name="tab" value="trace">
+							<div class="field">
+								<label for="trace-target">Prefix or IP address</label>
+								<input type="text" id="trace-target" name="target" class="mono" value="{{.Target}}" placeholder="a prefix or an IP address" spellcheck="false" autocomplete="off" required>
+							</div>
+							<button class="btn btn-primary" type="submit">{{template "icon-search"}}Trace</button>
+						</form>
+						<div class="hint">Read-only. BIRD answers the routes for the target and the AS path of each. Only the hops the AS_PATH states are drawn: an AS_SET or a confederation segment is one group, because the path gives no order inside it.</div>
+					</div>
+				</div>
+
+				{{if .Err}}
+				<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>
+				{{end}}
+
+				{{if .Ran}}
+					{{if not .Tables}}
+					<div class="card"><div class="empty">No route in the tables BIRD looked at covers this target. Check the prefix, or query an address inside it.</div></div>
+					{{end}}
+
+					{{if .Graph.Nodes}}
+					<div class="card trace-topology">
+						<div class="card-header">
+							<span class="card-title">{{template "icon-route"}}Path topology</span>
+							<span class="trace-count mono" id="trace-count">{{len .Graph.Routes}} paths</span>
+							<div class="card-header-actions">
+								<button type="button" class="btn btn-sm" data-trace-mode="all" aria-pressed="true">All paths</button>
+								<button type="button" class="btn btn-sm" data-trace-mode="best" aria-pressed="false">Best only</button>
+								<span class="trace-zoom">
+									<button type="button" class="btn btn-sm" data-trace-zoom="out" aria-label="Zoom out">&minus;</button>
+									<span class="trace-zoom-label mono" id="trace-zoom-label">100%</span>
+									<button type="button" class="btn btn-sm" data-trace-zoom="in" aria-label="Zoom in">+</button>
+									<button type="button" class="btn btn-sm" data-trace-zoom="fit">Fit</button>
+								</span>
+							</div>
+						</div>
+						<div class="trace-graph-wrap">
+							<svg id="trace-graph" class="trace-graph" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" role="img" aria-label="AS paths of the routes for {{.Target}}">
+								<defs>
+									<marker id="trace-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4 0 8Z"></path></marker>
+									<marker id="trace-arrow-best" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4 0 8Z"></path></marker>
+									<marker id="trace-arrow-selected" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto" markerUnits="userSpaceOnUse"><path d="M0 0L8 4 0 8Z"></path></marker>
+								</defs>
+								<g id="trace-viewport"><g id="trace-content"></g></g>
+								<g id="trace-placeholder"><text x="50%" y="50%" text-anchor="middle" class="trace-graph-note">The topology is drawn in the browser. The route list below carries the same AS paths.</text></g>
+							</svg>
+						</div>
+						<div class="trace-legend">
+							<span><i class="trace-legend-line is-best"></i>Best path</span>
+							<span><i class="trace-legend-line is-alt"></i>Alternative</span>
+							<span><i class="trace-legend-line is-selected"></i>Selected</span>
+							<span><i class="trace-legend-line is-group"></i>AS_SET / confederation group</span>
+							<span class="trace-legend-hint">Drag to pan. Click an AS, a link or a route to inspect it.</span>
+						</div>
+					</div>
+					{{else if .Tables}}
+					<div class="card"><div class="empty">No route for this target carries an AS_PATH. BIRD prints one only for routes a BGP peer supplied; static, direct and kernel routes have none.</div></div>
+					{{end}}
+
+					{{if .Tables}}
+					<div class="trace-layout">
+						<div class="card">
+							<div class="card-header">
+								<span class="card-title">Available routes</span>
+								<span class="trace-count mono">{{.Routes}} routes</span>
+							</div>
+							<div id="trace-routes">
+								{{range .Tables}}
+								<div class="trace-table-label mono">{{.Name}}</div>
+								{{range .Routes}}
+								<div class="trace-route" data-trace-route="{{.ID}}"{{if .Drawn}} tabindex="0" role="button"{{end}}>
+									<span class="badge {{if .Best}}badge-success{{end}}">{{if .Best}}best{{else}}alt{{end}}</span>
+									<div class="trace-route-body">
+										<div class="trace-route-path mono">{{if .PathText}}{{.PathText}}{{else if .PathTruncated}}too long for BIRD's print buffer, not drawn{{else}}no AS_PATH{{end}}</div>
+										<div class="trace-route-meta">
+											<span class="mono">{{.Network}}</span>
+											<span>{{.Protocol}}</span>
+											{{if .NextHop}}<span class="mono">{{.NextHop}}</span>{{end}}
+											{{if .From}}<span class="mono">from {{.From}}</span>{{end}}
+											<span>pref <span class="mono">{{.Preference}}</span></span>
+											{{if .LocalPref}}<span>LP <span class="mono">{{.LocalPref}}</span></span>{{end}}
+											{{if .MED}}<span>MED <span class="mono">{{.MED}}</span></span>{{end}}
+											{{if .Origin}}<span>origin <span class="mono">{{.Origin}}</span></span>{{end}}
+										</div>
+										{{if .Comms}}<div class="attr-chips">{{range .Comms}}<span class="chip comm-{{.Kind}}" title="{{.Text}}">{{if .Name}}<b>{{.Name}}</b> {{end}}{{.Text}}</span>{{end}}</div>{{end}}
+									</div>
+								</div>
+								{{end}}
+								{{end}}
+							</div>
+						</div>
+						<div class="card">
+							<div class="card-header">
+								<span class="card-title" id="trace-inspect-title">Inspector</span>
+								<button type="button" class="btn btn-sm" id="trace-inspect-clear" title="Clear selection" aria-label="Clear selection">&times;</button>
+							</div>
+							<div class="card-body trace-inspect" id="trace-inspect">
+								<div class="hint">Select an AS, a link or a route to see which routes use it. Nothing here is looked up outside the router: birdy shows the AS numbers BIRD reported, without names or countries.</div>
+							</div>
+						</div>
+					</div>
+					{{template "pager" .Pager}}
+					{{end}}
+
+					{{if .Graph.Nodes}}<script type="application/json" id="trace-data">{{.Graph}}</script>{{end}}
+				{{end}}
+				{{end}}
+			</section>
+
 			{{if not (remoteView .)}}
 			<section data-tab-panel="diag" {{if ne .Tab "diag"}}hidden{{end}} class="tab-panel">
 				{{if not .Diag.Enabled}}
@@ -160,5 +275,6 @@
 </div>
 <script src="/static/tabs.js"></script>
 <script src="/static/explore.js"></script>
+<script src="/static/trace.js?v=dev-ui2"></script>
 </body>
 </html>

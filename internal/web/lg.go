@@ -66,6 +66,13 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 	if v.Type == "" {
 		v.Type = "for"
 	}
+	return s.answerLookingGlass(r, v)
+}
+
+// answerLookingGlass runs one settled query against this router or the selected
+// instance, for the Routes tab and for the AS-path trace, which asks the same
+// question with "all" for the per-route attributes.
+func (s *Server) answerLookingGlass(r *http.Request, v LGView) LGView {
 	// Settle the form before asking either side: a blank target or an unknown type
 	// must not spend a query, on the target any more than on this router.
 	id := selectedInstanceID(r)
