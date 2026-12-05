@@ -5,19 +5,15 @@
   <img src="docs/brand/birdy-ng-logo-light.png" alt="birdy-ng" width="335">
 </picture>
 
-**A web UI for [BIRD](https://bird.network.cz/) 2.x, with opt-in BIRD 3.3.x, that runs _on_ your router.**
+_A fork of [birdy](https://github.com/floreabogdan/birdy), aimed at BIRD 3.3.x. BIRD 2.x no longer gets any love here._
 
-eBGP/iBGP sessions, import/export policy, RPKI, RTBH, BFD — modelled in a database,
+eBGP/iBGP sessions, import/export policy, RPKI, RTBH, BFD, modelled in a database,
 rendered to `bird.conf`, and applied with an armed auto-revert. Plus live visibility
 into what every session is actually doing.
 
 _One router is managed locally. Multiple birdy-ng routers can be observed safely._
 
-[![CI](https://github.com/floreabogdan/birdy/actions/workflows/ci.yml/badge.svg)](https://github.com/floreabogdan/birdy/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/floreabogdan/birdy?sort=semver)](https://github.com/floreabogdan/birdy/releases)
-[![Go](https://img.shields.io/github/go-mod/go-version/floreabogdan/birdy)](go.mod)
 [![License: 0BSD](https://img.shields.io/badge/license-0BSD-blue.svg)](LICENSE)
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/floreabogdan)
 
 <br>
 
