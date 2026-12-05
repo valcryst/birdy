@@ -7,9 +7,9 @@
 
 _A fork of [birdy](https://github.com/floreabogdan/birdy), aimed at BIRD 3.3.x. BIRD 2.x no longer gets any love here._
 
-eBGP/iBGP sessions, import/export policy, RPKI, RTBH, BFD, modelled in a database,
-rendered to `bird.conf`, and applied with an armed auto-revert. Plus live visibility
-into what every session is actually doing.
+Manage BGP sessions, routing policy and RPKI on BIRD 3.3.x. Generate a BIRD
+configuration in Native mode, or parse and edit an existing one in Adaptive mode.
+Both modes show live session state from BIRD.
 
 [![License: 0BSD](https://img.shields.io/badge/license-0BSD-blue.svg)](LICENSE)
 
@@ -24,11 +24,17 @@ into what every session is actually doing.
 ## What it is
 
 birdy-ng is a single Go binary you run on a BIRD router, under systemd or in a container.
-It gives you:
+It reads live state from BIRD's control socket and has two configuration modes:
 
-- a **live dashboard** of every BGP session, read straight from BIRD's control socket, and
-- a **model** of the config (peers, policies, prefix/AS sets) that it renders into the
-  whole `bird.conf` and can apply for you, safely, with a one-command rollback.
+- **Native:** The database is the source of truth. birdy-ng renders a complete
+  BIRD configuration from its model of peers, policies, sets and other objects.
+- **Adaptive:** Your `bird.conf` and its includes are the source of truth. birdy-ng
+  parses the files and stages targeted edits for supported objects, such as BGP
+  peers, named filters, static routes and RTR servers. It leaves unsupported
+  statements in place rather than regenerating the configuration.
+
+Review the diff under **Changes** before applying. Both modes support a syntax
+check, a backup and automatic rollback if an apply is not confirmed.
 
 **It works the moment you install it.** No flags to discover, no unit to edit: birdy-ng detects what
 the router can do (`bgpq4` for IRR expansion, `ping`/`traceroute` for diagnostics) and enables it.
@@ -72,18 +78,17 @@ Writing `bird.conf` is still a deliberate act you take in the UI, not something 
 > infrastructure deserves.
 
 > [!CAUTION]
-> **Do not point birdy-ng at a router with a configuration you care about.** birdy-ng does not import,
-> merge with, or preserve an existing `bird.conf`. It renders the _entire_ config file from its own
-> database. Anything it does not know about (a protocol, a filter, a table, a hand-tuned option)
-> does not exist as far as birdy-ng is concerned, and would be gone from any config it wrote. Use it on
-> a **new router**, or on one whose config you are content to re-create inside birdy-ng from scratch.
+> **Native mode replaces the configuration on apply.** Use it for a new router
+> or when you intend to rebuild the configuration from the model. For an existing
+> hand-written configuration, use **Adaptive mode**. Back up the files, explicitly
+> adopt the configuration before editing, and review the diff before applying.
 
-**birdy-ng is opinionated.** It does not expose every knob BIRD has. It renders what its authors believe
+**Native mode is opinionated.** It does not expose every knob BIRD has. It renders what its authors believe
 is good practice (RFC 8212 default-deny on export, bogon prefix and ASN filtering, large communities
 to tag route origin, enforce-first-AS on eBGP, next-hop-self on iBGP, RPKI invalid drop) and it will
 happily refuse to render a config it thinks is a route leak. Anything it does not model goes in a raw
-block, appended verbatim. If you disagree with those opinions, birdy-ng is the wrong tool and you should
-write `bird.conf` by hand. That is a perfectly good way to run a router.
+block, appended verbatim. If you prefer to keep your own BIRD configuration, use Adaptive mode
+and edit unsupported statements directly in the files.
 
 **There is no support.** No warranty, no SLA, no guarantee of fitness for anything. Issues and pull
 requests are welcome and may be ignored. If you run this and it breaks your BGP session, your transit,
