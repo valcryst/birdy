@@ -104,7 +104,7 @@
 								<select id="{{.Input}}" name="{{.Input}}" class="mono">
 									{{if not .Value}}<option value="" selected>No explicit policy</option>{{end}}
 									{{if .CustomPolicyChoice $.PolicyChoices}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
-									{{range $.PolicyChoices}}<option value="{{.Value}}"{{if eq .Value $field.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+									{{range $field.Choices $.PolicyChoices}}<option value="{{.Value}}"{{if eq .Value $field.Value}} selected{{end}}>{{.Label}}</option>{{end}}
 								</select>
 								{{else}}
 								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" disabled>

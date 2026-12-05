@@ -553,3 +553,76 @@ func TestAdaptiveChannelFilterDraftReadsOnlyTheThreeShapes(t *testing.T) {
 		}
 	}
 }
+
+// The filter is read before the include, so every peer may reference it. Its body
+// states the channel; the name is what a bug would read instead.
+const adaptiveEntryMarkedFilter = `router id 10.99.0.1;
+filter imp_TRANSIT_v4 {
+  # birdy-channel: ipv4 import
+  accept;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+
+func channelFilterSelect(t *testing.T, page, input string) string {
+	t.Helper()
+	open := strings.Index(page, `<select id="`+input+`"`)
+	if open < 0 {
+		t.Fatalf("the page renders no select for %s", input)
+	}
+	closeAt := strings.Index(page[open:], "</select>")
+	if closeAt < 0 {
+		t.Fatalf("the select for %s is not closed", input)
+	}
+	return page[open : open+closeAt]
+}
+
+func TestAdaptivePeerChannelFilterOffersOnlyTheFiltersOfItsOwnChannel(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfDualStack)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V6/edit", nil).Body.String()
+	if options := channelFilterSelect(t, page, "ipv4_import"); !strings.Contains(options, `<option value="filter imp_TRANSIT_v4">`) {
+		t.Errorf("the ipv4 import select should offer the filter of its channel, got %s", options)
+	}
+	for _, input := range []string{"ipv6_import", "ipv4_export", "ipv6_export"} {
+		if options := channelFilterSelect(t, page, input); strings.Contains(options, "imp_TRANSIT_v4") {
+			t.Errorf("the %s select should hide a filter of another channel, got %s", input, options)
+		}
+	}
+	if options := channelFilterSelect(t, page, "ipv6_export"); !strings.Contains(options, `<option value="filter v6_in">`) {
+		t.Errorf("a filter that states no channel stays offered, got %s", options)
+	}
+}
+
+func TestAdaptivePeerChannelFilterRefusesAFilterOfAnotherChannel(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
+	adoptValidAdaptiveConfig(t, env)
+
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
+		"neighbor":    {"10.77.3.3"},
+		"ipv4_export": {"filter imp_TRANSIT_v4"},
+	})
+
+	if page := rec.Body.String(); rec.Code != 200 || !strings.Contains(page, "The filter belongs to the ipv4 import channel.") {
+		t.Errorf("code=%d, want the form with the refusal beside the field", rec.Code)
+	}
+	assertNoPeerDraft(t, env, "a filter of another channel")
+}
+
+func TestAdaptivePeerCreateRefusesAFilterOfAnotherChannel(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
+	adoptValidAdaptiveConfig(t, env)
+
+	rec := postNewPeerFilters(t, env, url.Values{"ipv4_export": {"filter imp_TRANSIT_v4"}})
+
+	if page := rec.Body.String(); rec.Code != 200 || !strings.Contains(page, "The filter belongs to the ipv4 import channel.") {
+		t.Errorf("code=%d, want the form with the refusal beside the field", rec.Code)
+	}
+	assertNoPeerDraft(t, env, "a filter of another channel")
+}

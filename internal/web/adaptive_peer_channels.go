@@ -26,17 +26,18 @@ type adaptiveChannelFilterField struct {
 }
 
 type adaptivePolicyChoice struct {
-	Value string
-	Label string
+	Value  string
+	Label  string
+	Marker configmap.FilterChannelMarker
 }
 
-func adaptivePolicyChoices(names []string, pending configmap.Draft) []adaptivePolicyChoice {
-	choices := []adaptivePolicyChoice{{"all", "All routes"}, {"none", "No routes"}}
+func adaptivePolicyChoices(names []string, markers map[string]configmap.FilterChannelMarker, pending configmap.Draft) []adaptivePolicyChoice {
+	choices := []adaptivePolicyChoice{{Value: "all", Label: "All routes"}, {Value: "none", Label: "No routes"}}
 	staged := stagedPolicies(pending)
 	for _, name := range names {
 		if staged[name].Kind != configmap.ChangeDelete {
 			ref := configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: name}
-			choices = append(choices, adaptivePolicyChoice{ref.CanonicalText(), name})
+			choices = append(choices, adaptivePolicyChoice{Value: ref.CanonicalText(), Label: name, Marker: markers[name]})
 		}
 	}
 	return choices
@@ -46,6 +47,31 @@ func (field adaptiveChannelFilterField) CustomPolicyChoice(choices []adaptivePol
 	return field.Value != "" && !slices.ContainsFunc(choices, func(choice adaptivePolicyChoice) bool {
 		return choice.Value == field.Value
 	})
+}
+
+// Choices drops the filters a body marker puts in another channel direction, so the
+// select never offers an assignment the updater refuses. A value the file already
+// carries still shows up: CustomPolicyChoice adds it, whatever marker it states.
+func (field adaptiveChannelFilterField) Choices(choices []adaptivePolicyChoice) []adaptivePolicyChoice {
+	out := make([]adaptivePolicyChoice, 0, len(choices))
+	for _, choice := range choices {
+		if choice.Marker.Fits(field.Family, field.Direction) {
+			out = append(out, choice)
+		}
+	}
+	return out
+}
+
+// adaptiveFilterChannelProblem names why a generated policy filter cannot be assigned
+// to a channel direction, or "" when it can.
+func adaptiveFilterChannelProblem(marker configmap.FilterChannelMarker, family, direction string) string {
+	if marker.Fits(family, direction) {
+		return ""
+	}
+	if marker.Family == "" || marker.Direction == "" {
+		return "The filter's body marker names no channel direction birdy can read, so it cannot be assigned here."
+	}
+	return "The filter belongs to the " + marker.Family + " " + marker.Direction + " channel."
 }
 
 const removeOverrideConflict = "Remove the statement or enter a new value, not both."
@@ -158,6 +184,9 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 		remove := field.Removable && r.FormValue(field.RemoveInput) != ""
 		if remove && ref != nil {
 			problem = removeOverrideConflict
+		}
+		if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
+			problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], field.Family, field.Direction)
 		}
 		if problem != "" {
 			v.Errs[field.Input] = problem

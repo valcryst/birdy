@@ -76,6 +76,115 @@ func TestApplyDraftWritesFilterCreateIntoTheChosenFile(t *testing.T) {
 	}
 }
 
+// A structured filter names the config's own sets and helpers, so it has to be read
+// after the declarations above it and before the BGP blocks that name it.
+func TestApplyDraftPlacesStructuredFiltersInFrontOfTheBGPSessions(t *testing.T) {
+	const templateAndPeer = `define BOGONS_V4 = [ 10.0.0.0/8+, 192.0.2.0/24+ ];
+
+template bgp upstream {
+  local as 65547;
+  multihop 2;
+}
+
+protocol bgp AS702_SR3_V4 from upstream {
+  neighbor 10.77.3.3 as 702;
+}
+`
+	const definitionsOnly = `router id 10.0.0.1;
+define BOGONS_V4 = [ 10.0.0.0/8+ ];
+`
+	const peerOnly = `protocol bgp AS702_SR3_V4 {
+  local as 65547;
+  neighbor 10.77.3.3 as 702;
+}
+`
+	const deviceRoaThenPeer = `protocol device {
+  scan time 10;
+}
+
+roa4 table r4;
+
+protocol bgp AS702_SR3_V4 {
+  local as 65547;
+  neighbor 10.77.3.3 as 702;
+}
+`
+	const routeSourcesOnly = `protocol device { }
+
+roa4 table r4;
+
+protocol rpki {
+  roa4 { table r4; };
+  remote 10.99.0.30 port 3323;
+}
+`
+
+	rovBody := pointer("  if roa_check(r4, net, bgp_path.last_nonaggregated) = ROA_INVALID then reject;\n  accept;")
+	rovFilter := "filter IMPORT_ROV {\n  if roa_check(r4, net, bgp_path.last_nonaggregated) = ROA_INVALID then reject;\n  accept;\n}\n"
+
+	runWriteCases(t, []writeCase{
+		{
+			name:  "in front of the first template, behind the definitions above it",
+			files: birdConf(templateAndPeer),
+			draft: configmap.Draft{Policies: []configmap.PolicyDraft{{
+				Name: "IMPORT_BOGONS", Kind: configmap.ChangeCreate, Structured: true,
+				Body: pointer("  if net ~ BOGONS_V4 then reject;\n  accept;"),
+			}}},
+			want: birdConf(with(templateAndPeer, "template bgp upstream {",
+				"filter IMPORT_BOGONS {\n  if net ~ BOGONS_V4 then reject;\n  accept;\n}\n\ntemplate bgp upstream {")),
+		},
+		{
+			name:  "in front of the first BGP protocol, behind the device and the ROA table it reads",
+			files: birdConf(deviceRoaThenPeer),
+			draft: configmap.Draft{Policies: []configmap.PolicyDraft{{
+				Name: "IMPORT_ROV", Kind: configmap.ChangeCreate, Structured: true,
+				Body: rovBody,
+			}}},
+			want: birdConf(with(deviceRoaThenPeer, "protocol bgp AS702_SR3_V4 {", rovFilter+"\nprotocol bgp AS702_SR3_V4 {")),
+		},
+		{
+			name:  "behind the definition the same draft creates at its anchor",
+			files: birdConf(peerOnly),
+			draft: configmap.Draft{
+				Policies: []configmap.PolicyDraft{{
+					Name: "IMPORT_BOGONS", Kind: configmap.ChangeCreate, Structured: true,
+					Body: pointer("  if bgp_path ~ CUSTOMER_AS then reject;\n  accept;"),
+				}},
+				ASSets: []configmap.SetDraft{{Name: "CUSTOMER_AS", Kind: configmap.ChangeCreate, Entries: []string{"64500", "64501..64510"}}},
+			},
+			want: birdConf(with(peerOnly, "protocol bgp AS702_SR3_V4 {",
+				"define CUSTOMER_AS = [ 64500, 64501..64510 ];\nfilter IMPORT_BOGONS {\n  if bgp_path ~ CUSTOMER_AS then reject;\n  accept;\n}\n\nprotocol bgp AS702_SR3_V4 {")),
+		},
+		{
+			name:  "behind the last statement of a file that holds only definitions",
+			files: birdConf(definitionsOnly),
+			draft: configmap.Draft{Policies: []configmap.PolicyDraft{{
+				Name: "IMPORT_BOGONS", Kind: configmap.ChangeCreate, Structured: true,
+				Body: pointer("  if net ~ BOGONS_V4 then reject;\n  accept;"),
+			}}},
+			want: birdConf(definitionsOnly + "\nfilter IMPORT_BOGONS {\n  if net ~ BOGONS_V4 then reject;\n  accept;\n}\n"),
+		},
+		{
+			name:  "behind the last statement of an entry file that holds only includes",
+			files: birdConf(filterWriteConfig),
+			draft: configmap.Draft{Policies: []configmap.PolicyDraft{{
+				Name: "IMPORT_BOGONS", Kind: configmap.ChangeCreate, Structured: true,
+				Body: pointer("  accept;"),
+			}}},
+			want: birdConf(filterWriteConfig + "\nfilter IMPORT_BOGONS {\n  accept;\n}\n"),
+		},
+		{
+			name:  "behind the last statement of a file whose protocols feed no channels",
+			files: birdConf(routeSourcesOnly),
+			draft: configmap.Draft{Policies: []configmap.PolicyDraft{{
+				Name: "IMPORT_ROV", Kind: configmap.ChangeCreate, Structured: true,
+				Body: rovBody,
+			}}},
+			want: birdConf(routeSourcesOnly + "\n" + rovFilter),
+		},
+	})
+}
+
 func TestApplyDraftRefusesAFilterBodyItCannotWrite(t *testing.T) {
 	files := map[string]string{
 		"bird.conf":           "filter lab_in {\n  accept;\n}\n",

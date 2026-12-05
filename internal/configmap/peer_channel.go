@@ -25,7 +25,7 @@ type channelEdit struct {
 
 func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
 	for _, draft := range drafts {
-		if draft.Family != "ipv4" && draft.Family != "ipv6" {
+		if !channelFamily(draft.Family) {
 			p.builder.block(p.object, "channel", reasonChannelFamily, birdcfg.Span{})
 			continue
 		}
@@ -141,7 +141,9 @@ func (c *channelEdit) setFilter(direction string, ref *ChannelFilterRef) bool {
 		c.peer.builder.block(c.peer.object, field, problem, birdcfg.Span{})
 		return false
 	}
-	if ref.Mode == FilterNamed && !c.peer.builder.resolveFilter(c.readLimit, c.peer.object, field, ref.Name) {
+	if ref.Mode == FilterNamed && !c.peer.builder.resolveFilter(filterBinding{
+		object: c.peer.object, field: field, name: ref.Name, family: c.family, direction: direction, limit: c.readLimit,
+	}) {
 		return false
 	}
 	statement := direction + " " + text + ";"

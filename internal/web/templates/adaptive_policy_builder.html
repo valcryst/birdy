@@ -1,0 +1,307 @@
+{{define "adaptive-policy-builder"}}
+{{$export := eq .Direction "export"}}
+<input type="hidden" name="draftView" value="{{.DraftView}}">
+<input type="hidden" name="direction" value="{{if $export}}export{{else}}import{{end}}">
+{{template "community-datalist" .Communities}}
+
+<details class="card collapse-card" name="peer-setup" open>
+	<summary class="card-header"><span class="card-title">{{template "icon-filter"}}Filter</span><span class="badge">{{if $export}}export{{else}}import{{end}}</span></summary>
+	<div class="card-body">
+		<div class="field">
+			<label for="name">Name</label>
+			<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required>
+			<div class="hint">The generated filter names include the direction and address family, e.g. <code>{{if $export}}exp{{else}}imp{{end}}_NAME_v4</code>.</div>
+			{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+		<div class="field">
+			<label for="file">File</label>
+			<select id="file" name="file">
+				{{range .Files}}<option value="{{.Path}}" {{if eq $.File .Path}}selected{{end}}>{{.Label}}</option>{{end}}
+			</select>
+			<div class="hint">Choose a file that BIRD reads after any definitions you select and before the peers that will use these filters.</div>
+			{{if not .Files}}<div class="field-error">No file offers a placement for a new filter.</div>{{end}}
+			{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+	</div>
+</details>
+
+<details class="card collapse-card" name="peer-setup">
+	<summary class="card-header"><span class="card-title">{{template "icon-route"}}Prefixes</span></summary>
+	<div class="card-body">
+		<div class="field-row">
+			<div class="field">
+				<label for="bogonV4">Bogon prefixes, IPv4</label>
+				<select id="bogonV4" name="bogonV4">
+					<option value="">No bogon check</option>
+					{{range .PrefixV4}}<option value="{{.Name}}" {{if eq $.BogonV4 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				<div class="hint">{{if $export}}A route inside this set is never announced.{{else}}A route inside this set is rejected.{{end}} A set covers one family; the other family then goes unchecked.</div>
+				{{with index .Errs "bogonV4"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="bogonV6">Bogon prefixes, IPv6</label>
+				<select id="bogonV6" name="bogonV6">
+					<option value="">No bogon check</option>
+					{{range .PrefixV6}}<option value="{{.Name}}" {{if eq $.BogonV6 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				<div class="hint">The other family&rsquo;s set; the two are independent.</div>
+				{{with index .Errs "bogonV6"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+
+		{{if $export}}
+		<div class="checks">
+			<label class="check"><input type="checkbox" name="announceEverything" {{if .AnnounceEverything}}checked{{end}}> Announce the full table (customer transit only)</label>
+			<label class="check"><input type="checkbox" name="announceDefault" {{if .AnnounceDefault}}checked{{end}}> Announce the default route</label>
+		</div>
+		<div class="field-row">
+			<div class="field">
+				<label for="announceV4">Our prefixes, IPv4</label>
+				<select id="announceV4" name="announceV4">
+					<option value="">Nothing from this family</option>
+					{{range .PrefixV4}}<option value="{{.Name}}" {{if eq $.AnnounceV4 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				{{with index .Errs "announceV4"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="announceV6">Our prefixes, IPv6</label>
+				<select id="announceV6" name="announceV6">
+					<option value="">Nothing from this family</option>
+					{{range .PrefixV6}}<option value="{{.Name}}" {{if eq $.AnnounceV6 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				{{with index .Errs "announceV6"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		<div class="hint">
+			A prefix set the config declares, one per family. An export filter permits nothing until a set here, a
+			role marker or a community match names what to announce.
+		</div>
+		{{else}}
+		<div class="field">
+			<label for="defaultRoute">Default route</label>
+			<select id="defaultRoute" name="defaultRoute">
+				<option value="">No separate check</option>
+				<option value="reject" {{if eq .DefaultRoute "reject"}}selected{{end}}>Reject the default route</option>
+				<option value="accept" {{if eq .DefaultRoute "accept"}}selected{{end}}>Exempt the default route from length limits</option>
+				<option value="only" {{if eq .DefaultRoute "only"}}selected{{end}}>Reject anything except the default route</option>
+			</select>
+		</div>
+		<div class="field-row">
+			<div class="field">
+				<label for="minLenV4">IPv4 prefix length</label>
+				<div class="field-row"><input type="number" id="minLenV4" name="minLenV4" value="{{.MinLenV4}}" min="0" max="32" aria-label="Shortest IPv4 prefix"><input type="number" name="maxLenV4" value="{{.MaxLenV4}}" min="0" max="32" aria-label="Longest IPv4 prefix"></div>
+			</div>
+			<div class="field">
+				<label for="minLenV6">IPv6 prefix length</label>
+				<div class="field-row"><input type="number" id="minLenV6" name="minLenV6" value="{{.MinLenV6}}" min="0" max="128" aria-label="Shortest IPv6 prefix"><input type="number" name="maxLenV6" value="{{.MaxLenV6}}" min="0" max="128" aria-label="Longest IPv6 prefix"></div>
+			</div>
+		</div>
+		<div class="hint">Set both limits to 0 to skip the length check for that family.</div>
+		<div class="field-row">
+			<div class="field">
+				<label for="acceptOnlyV4">Allow-list, IPv4</label>
+				<select id="acceptOnlyV4" name="acceptOnlyV4">
+					<option value="">No allow-list</option>
+					{{range .PrefixV4}}<option value="{{.Name}}" {{if eq $.AcceptOnlyV4 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				{{with index .Errs "acceptOnlyV4"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="acceptOnlyV6">Allow-list, IPv6</label>
+				<select id="acceptOnlyV6" name="acceptOnlyV6">
+					<option value="">No allow-list</option>
+					{{range .PrefixV6}}<option value="{{.Name}}" {{if eq $.AcceptOnlyV6 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				{{with index .Errs "acceptOnlyV6"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		<div class="hint">
+			Only routes inside the selected sets survive. If you select a set for only one family, the generated filter rejects the other family.
+		</div>
+		<div class="field">
+			<label for="originASSet">Originated by</label>
+			<select id="originASSet" name="originASSet">
+				<option value="">Any origin AS</option>
+				{{range .ASSets}}<option value="{{.Name}}" {{if eq $.OriginASSet .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+			</select>
+			<div class="hint">
+				Checks each route&rsquo;s origin AS, the last one in its path, against an
+				<a href="/library/as-sets">AS set</a>: how an expanded IRR AS-SET is enforced, so a customer may
+				announce their own prefixes and their downstreams&rsquo;, and nobody else&rsquo;s.
+			</div>
+			{{with index .Errs "originASSet"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+		{{end}}
+	</div>
+</details>
+
+{{if not $export}}
+<details class="card collapse-card" name="peer-setup">
+	<summary class="card-header"><span class="card-title">{{template "icon-shield"}}RPKI</span></summary>
+	<div class="card-body">
+		<div class="field">
+			<label for="rov">Route-origin validation</label>
+			<select id="rov" name="rov">
+				<option value="off">Off: do not check ROAs</option>
+				<option value="log" {{if eq .ROV "log"}}selected{{end}}>Log only: tag invalid routes, keep using them</option>
+				<option value="reject" {{if eq .ROV "reject"}}selected{{end}}>Reject invalid: drop routes a ROA contradicts</option>
+			</select>
+			<div class="hint">
+				Only <strong>invalid</strong> means a ROA exists and disagrees; <strong>unknown</strong> is most of the
+				internet and is never dropped. Start in log only, count the invalids, then reject.
+			</div>
+			{{with index .Errs "rov"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+		<div class="field-row">
+			<div class="field">
+				<label for="roa4">ROA table, IPv4</label>
+				<select id="roa4" name="roa4">
+					<option value="">No table</option>
+					{{range .ROATablesV4}}<option value="{{.Name}}" {{if eq $.ROA4 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				{{with index .Errs "roa4"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="roa6">ROA table, IPv6</label>
+				<select id="roa6" name="roa6">
+					<option value="">No table</option>
+					{{range .ROATablesV6}}<option value="{{.Name}}" {{if eq $.ROA6 .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				{{with index .Errs "roa6"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		<div class="hint">
+			Every mode but off needs both tables: a check that covers one family only looks protected and is not.
+		</div>
+		<div class="field">
+			<label for="rovLogTag">Tag an invalid route with</label>
+			<input type="text" id="rovLogTag" name="rovLogTag" class="mono" value="{{.ROVLogTag}}" placeholder="e.g. 65000:666 or RPKI_INVALID" autocomplete="off" list="community-names">
+			<div class="hint">
+				Required in log-only mode and refused in the others. A literal
+				(<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a
+				<a href="/library/communities">named community</a>; a standard one lands in
+				<span class="mono">bgp_community</span>, a large one in <span class="mono">bgp_large_community</span>.
+			</div>
+			{{with index .Errs "rovLogTag"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+	</div>
+</details>
+
+<details class="card collapse-card" name="peer-setup">
+	<summary class="card-header"><span class="card-title">{{template "icon-activity"}}AS path</span></summary>
+	<div class="card-body">
+		<div class="checks">
+			<label class="check"><input type="checkbox" name="rejectOwnAsn" {{if .RejectOwnASN}}checked{{end}}> Reject routes with our own ASN in the path (a routing loop)</label>
+		</div>
+		<div class="field-row" style="margin-top:14px">
+			<div class="field">
+				<label for="localASN">Our AS number</label>
+				<input type="number" id="localASN" name="localASN" class="mono" value="{{if .LocalASN}}{{.LocalASN}}{{end}}" min="1" max="4294967295" placeholder="e.g. 64496" autocomplete="off">
+				<div class="hint">What the loop check compares against, and required while that check is on.</div>
+				{{with index .Errs "localASN"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="bogonASSet">Reserved AS numbers in the path</label>
+				<select id="bogonASSet" name="bogonASSet">
+					<option value="">No check for reserved ASNs</option>
+					{{range .ASSets}}<option value="{{.Name}}" {{if eq $.BogonASSet .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+				</select>
+				<div class="hint">A path containing a member of this AS set is rejected. If the peer itself uses a private ASN, a set that holds it rejects every route it sends.</div>
+				{{with index .Errs "bogonASSet"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		<div class="field-row">
+			<div class="field">
+				<label for="maxAsPathLen">Maximum AS path length</label>
+				<input type="number" id="maxAsPathLen" name="maxAsPathLen" value="{{.MaxASPathLen}}" min="0" max="255">
+				<div class="hint">0 skips the check.</div>
+			</div>
+			<div class="field">
+				<label for="setLocalPref">Set local preference</label>
+				<input type="number" id="setLocalPref" name="setLocalPref" value="{{.SetLocalPref}}" min="0" max="4294967295">
+				<div class="hint">0 leaves local preference unchanged.</div>
+			</div>
+		</div>
+	</div>
+</details>
+{{end}}
+
+{{if $export}}
+<details class="card collapse-card" name="peer-setup">
+	<summary class="card-header"><span class="card-title">{{template "icon-bolt"}}Role marker</span><span class="badge">optional</span></summary>
+	<div class="card-body">
+		<div class="field">
+			<label for="roleTag">Local marker communities</label>
+			<textarea id="roleTag" name="roleTag" class="mono" rows="3" spellcheck="false" placeholder="One marker per line">{{.RoleTag}}</textarea>
+			<div class="hint">
+				Permits routes carrying any of these markers. Use names or values your import filters already set.
+			</div>
+			{{with index .Errs "roleTag"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+	</div>
+</details>
+{{end}}
+
+<details class="card collapse-card" name="peer-setup">
+	<summary class="card-header"><span class="card-title">{{template "icon-list"}}Communities</span></summary>
+	<div class="card-body">
+		<div class="field">
+			<label for="matchCommunity">{{if $export}}Announce routes carrying this community{{else}}Reject routes carrying this community{{end}}</label>
+			<input type="text" id="matchCommunity" name="matchCommunity" class="mono" value="{{.MatchCommunity}}" placeholder="blank = no match" autocomplete="off" list="community-names">
+			<div class="hint">
+				{{if $export}}A route carrying this community is eligible for announcement, like a route matching any other export condition.{{else}}Any route carrying it is rejected: a blocklist signal.{{end}}
+				A literal (<span class="mono">ASN:value</span> or <span class="mono">ASN:x:y</span>) or a
+				<a href="/library/communities">named community</a>.
+			</div>
+			{{with index .Errs "matchCommunity"}}<div class="field-error">{{.}}</div>{{end}}
+		</div>
+		<div class="field-row">
+			<div class="field">
+				<label for="addCommunity">Add</label>
+				<textarea id="addCommunity" name="addCommunity" rows="3" class="mono" spellcheck="false" placeholder="one per line">{{.AddCommunity}}</textarea>
+				{{with index .Errs "addCommunity"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="removeCommunity">Remove</label>
+				<textarea id="removeCommunity" name="removeCommunity" rows="3" class="mono" spellcheck="false" placeholder="one per line">{{.RemoveCommunity}}</textarea>
+				{{with index .Errs "removeCommunity"}}<div class="field-error" style="white-space:pre-line">{{.}}</div>{{end}}
+			</div>
+		</div>
+		<div class="checks">
+			<label class="check"><input type="checkbox" name="clearCommunities" {{if .ClearCommunities}}checked{{end}}> Remove all standard communities</label>
+			<label class="check"><input type="checkbox" name="clearLargeCommunities" {{if .ClearLargeCommunities}}checked{{end}}> Remove all large communities</label>
+		</div>
+		<div class="hint">
+			One per line, a literal or a named community; removals run before additions.
+			{{if $export}}Actions run only on routes matching a permit rule. BIRD can suppress routes carrying well-known communities such as NO_EXPORT or NO_ADVERTISE before the export filter runs.{{else}}Both run after the checks, so a community added here cannot trip this policy&rsquo;s own
+			match.{{end}}
+		</div>
+	</div>
+</details>
+
+<details class="card collapse-card" name="peer-setup">
+	<summary class="card-header"><span class="card-title">{{template "icon-library"}}Definition</span><span class="badge">optional</span></summary>
+	<div class="card-body">
+		<div class="field-row">
+			<div class="field">
+				<label for="definitionName">Name a community</label>
+				<input type="text" id="definitionName" name="definitionName" class="mono" value="{{.DefinitionName}}" placeholder="blank = declare nothing" autocomplete="off">
+				<div class="hint">Becomes a <span class="mono">define</span> in the staged file. Leave it empty to declare nothing.</div>
+				{{with index .Errs "definitionName"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+			<div class="field">
+				<label for="definitionValue">Community value</label>
+				<input type="text" id="definitionValue" name="definitionValue" class="mono" value="{{.DefinitionValue}}" placeholder="e.g. (64496, 100)" autocomplete="off">
+				<div class="hint">The tuple BIRD expects: <span class="mono">(ASN, value)</span> for a standard community, <span class="mono">(ASN, x, y)</span> for a large one. Only read with a name.</div>
+				{{with index .Errs "definitionValue"}}<div class="field-error">{{.}}</div>{{end}}
+			</div>
+		</div>
+		{{if .Communities}}
+		<div class="hint">
+			Already declared:
+			{{range .Communities}}<span class="chip mono" title="{{.Pattern}}">{{.Name}}</span> {{end}}
+		</div>
+		{{end}}
+	</div>
+</details>
+{{end}}

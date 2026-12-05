@@ -69,10 +69,14 @@ func adaptiveNewPeerChannels(v *adaptivePeerNewView) []configmap.ChannelDraft {
 }
 
 // adaptiveNewPeerFilter yields no override for an empty field or for the filter the
-// template provably applies already; anything else is the writer's to accept.
+// template provably applies already; anything else is the writer's to accept. A filter
+// whose body states another channel direction is refused before it reaches the writer.
 func adaptiveNewPeerFilter(v *adaptivePeerNewView, family, direction string) *configmap.ChannelFilterRef {
 	input := family + "_" + direction
 	ref, problem := adaptiveChannelFilterDraft(adaptiveNewPeerTemplateFilter(v, family, direction), v.Filters[input])
+	if problem == "" && ref != nil && ref.Mode == configmap.FilterNamed {
+		problem = adaptiveFilterChannelProblem(v.policyMarkers[ref.Name], family, direction)
+	}
 	if problem != "" {
 		v.Errs[input] = problem
 	}

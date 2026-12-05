@@ -24,10 +24,12 @@ func (u *draftBuilder) applyPolicies(policies []PolicyDraft) {
 	}
 }
 
-// createFilter writes a new block in front of the first statement of the chosen
-// file. A filter can only call functions read before it and can only be named by
-// channels read after it, so the file the operator picks decides both; a placement
-// BIRD rejects is refused by the save's bird -p check, not guessed at here.
+// createFilter writes a new block into the chosen file. A filter can only name what
+// is read before it and can only be used by statements read after it, so the file
+// and the block's kind decide where it goes: an operator's body opens the file,
+// while a structured body follows the declarations it reads and stays in front of the
+// BGP sessions that may name it. A placement BIRD rejects is refused by the save's
+// bird -p check, not guessed at here.
 func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 	if !u.newNameWritable(object, draft.Name) {
 		return
@@ -40,7 +42,23 @@ func (u *draftBuilder) createFilter(draft PolicyDraft, object string) {
 	if !ok {
 		return
 	}
+	if draft.Structured {
+		u.writeStructuredFilter(file, draft.Name, body)
+		return
+	}
 	u.insert(beforeFirstStatement(file), FilterBlockText(draft.Name, body)+"\n")
+}
+
+// writeStructuredFilter puts a filter in front of the file's first BGP protocol or
+// template, or behind its last statement when it holds neither. The rendered body
+// names the config's sets and ROA tables, so the block has to follow those
+// declarations and stay in front of the sessions that name it.
+func (u *draftBuilder) writeStructuredFilter(file *birdcfg.File, name, body string) {
+	if anchor, ok := beforeFirstBGPSession(file); ok {
+		u.insert(anchor, FilterBlockText(name, body)+"\n")
+		return
+	}
+	u.appendBlock(file, FilterBlockText(name, body))
 }
 
 // updateFilter replaces the body of a block where it stands and leaves the head

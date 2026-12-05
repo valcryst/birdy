@@ -772,11 +772,17 @@ func writePolicy(b *strings.Builder, in Input, pol store.Policy, sets map[int64]
 }
 
 func policyFunc(pol store.Policy, fam family) string {
-	prefix := "exp_"
-	if pol.IsImport() {
-		prefix = "imp_"
+	return policyPrefix(pol.Direction) + pol.Name + "_" + fam.suffix + "()"
+}
+
+// policyPrefix marks what a policy may do to a route. An import policy only ever
+// rejects, an export policy only ever accepts, and the name says which one a
+// reading of the config is looking at.
+func policyPrefix(direction string) string {
+	if direction == store.DirImport {
+		return "imp_"
 	}
-	return prefix + pol.Name + "_" + fam.suffix + "()"
+	return "exp_"
 }
 
 // blackholeFunc names an import policy's blackhole form. It is no longer than
@@ -861,42 +867,16 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 	// catch-all can match most of a full table on every session start and
 	// every UPDATE. Only vetoes — one specific thing wrong with a route — say
 	// why in the log.
-	switch pol.DefaultRoute {
-	case store.DefaultReject:
-		fmt.Fprintf(b, "\tif net = %s then reject \"default route not accepted\";\n", fam.anyRoute)
-	case store.DefaultOnly:
-		fmt.Fprintf(b, "\tif net != %s then reject;\t# only the default route is accepted\n", fam.anyRoute)
-	case store.DefaultAccept:
-		fmt.Fprintf(b, "\t# the default route is accepted like any other prefix\n")
-	}
+	writeDefaultRouteCheck(b, fam, pol.DefaultRoute)
 
 	minLen, maxLen := pol.MinLenV4, pol.MaxLenV4
 	if fam.suffix == "v6" {
 		minLen, maxLen = pol.MinLenV6, pol.MaxLenV6
 	}
-	// The default route is shorter than any sane minimum, so a policy that
-	// accepts it must not then reject it on length.
-	guardLen := pol.DefaultRoute != store.DefaultOnly && (minLen > 0 || maxLen > 0)
-	if guardLen && blackhole {
-		b.WriteString("\t# a blackhole request is exempt from the prefix-length bounds\n")
-	} else if guardLen {
-		var conds []string
-		if minLen > 0 {
-			conds = append(conds, fmt.Sprintf("net.len < %d", minLen))
-		}
-		if maxLen > 0 {
-			conds = append(conds, fmt.Sprintf("net.len > %d", maxLen))
-		}
-		cond := strings.Join(conds, " || ")
-		if pol.DefaultRoute == store.DefaultAccept {
-			fmt.Fprintf(b, "\tif net != %s && (%s) then reject \"prefix length out of bounds\";\n", fam.anyRoute, cond)
-		} else {
-			fmt.Fprintf(b, "\tif %s then reject \"prefix length out of bounds\";\n", cond)
-		}
-	}
+	writePrefixLengthBounds(b, fam, pol.DefaultRoute, minLen, maxLen, blackhole)
 
 	if pol.RejectBogonPrefixes {
-		fmt.Fprintf(b, "\tif net ~ %s then reject \"bogon prefix\";\n", fam.bogonSet)
+		writeBogonPrefixVeto(b, fam.bogonSet)
 	}
 	// An import policy rejects routes carrying the matched community — a blocklist
 	// signal, e.g. a peer or customer tagging routes you agreed not to accept.
@@ -935,7 +915,7 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 		if len(as.Entries) == 0 {
 			return fmt.Errorf("origin AS set %q is empty", as.Name)
 		}
-		fmt.Fprintf(b, "\tif ! (bgp_path.last ~ %s) then reject;\t# origin AS not in %s\n", as.Name, as.Name)
+		writeOriginASVeto(b, as.Name)
 	}
 	// RPKI route-origin validation. roa_check compares the route's origin AS
 	// against the ROAs its prefix holder published. Invalid means the origin is
@@ -945,25 +925,24 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 	case blackhole && pol.ROV != store.ROVOff && pol.ROV != "":
 		b.WriteString("\t# RPKI is not consulted: a ROA rarely covers a host route\n")
 	case pol.ROV == store.ROVReject:
-		fmt.Fprintf(b, "\tif roa_check(%s, net, bgp_path.last) = ROA_INVALID then reject \"RPKI invalid\";\n", fam.roaTable)
+		writeROARejectVeto(b, fam)
 	case pol.ROV == store.ROVLog:
-		fmt.Fprintf(b, "\t# log only: invalid routes are tagged, not dropped\n")
-		fmt.Fprintf(b, "\tif roa_check(%s, net, bgp_path.last) = ROA_INVALID then bgp_large_community.add(RPKI_INVALID);\n", fam.roaTable)
+		writeROALogTag(b, fam, "bgp_large_community", "RPKI_INVALID")
 	}
 	if pol.MaxASPathLen > 0 {
-		fmt.Fprintf(b, "\tif bgp_path.len > %d then reject \"AS path too long\";\n", pol.MaxASPathLen)
+		writeASPathLenVeto(b, pol.MaxASPathLen)
 	}
 	if pol.RejectOwnASN {
-		fmt.Fprintf(b, "\tif bgp_path ~ [%d] then reject \"our own ASN in AS path\";\n", in.LocalASN)
+		writeOwnASNVeto(b, in.LocalASN)
 	}
 	switch pol.BogonASNs {
 	case store.BogonASNsAll:
-		b.WriteString("\tif bgp_path ~ BOGON_ASNS then reject \"bogon ASN in AS path\";\n")
+		writeReservedASVeto(b, "BOGON_ASNS")
 	case store.BogonASNsExceptPrivate:
-		b.WriteString("\tif bgp_path ~ BOGON_ASNS_EXCEPT_PRIVATE then reject \"bogon ASN in AS path\";\n")
+		writeReservedASVeto(b, "BOGON_ASNS_EXCEPT_PRIVATE")
 	}
 	if pol.SetLocalPref > 0 {
-		fmt.Fprintf(b, "\tbgp_local_pref = %d;\n", pol.SetLocalPref)
+		writeLocalPref(b, pol.SetLocalPref)
 	}
 	return nil
 }
@@ -972,7 +951,7 @@ func writeImportBody(b *strings.Builder, in Input, pol store.Policy, fam family,
 // the end means "not permitted by this policy"; the caller rejects.
 func writeExportBody(b *strings.Builder, in Input, pol store.Policy, fam family, sets map[int64]store.PrefixSet) error {
 	if pol.RejectBogonPrefixes {
-		fmt.Fprintf(b, "\tif net ~ %s then reject \"bogon prefix\";\n", fam.bogonSet)
+		writeBogonPrefixVeto(b, fam.bogonSet)
 	}
 	if pol.AnnounceEverything {
 		b.WriteString("\taccept;\n")

@@ -62,6 +62,14 @@ func (s *Server) handlePolicyPreview(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, previewResp{Err: "bad form"})
 		return
 	}
+	if r.PostForm.Get("policyBuilder") == "1" {
+		if adaptive, ok := s.localAdaptiveObjectMode(w, r); ok && adaptive {
+			s.handleAdaptivePolicyBuilderPreview(w, r)
+		} else if ok {
+			writeJSON(w, previewResp{Err: "Policy preview is only available for the local Adaptive config."})
+		}
+		return
+	}
 	sets, _ := s.store.ListPrefixSets()
 	asSets, _ := s.store.ListASSets()
 	rpki, _ := s.store.ListRPKIServers()

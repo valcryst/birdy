@@ -183,7 +183,7 @@ func (u *draftBuilder) createDefine(name, object, value string) {
 		u.block(object, "", reasonNameTaken, birdcfg.Span{})
 		return
 	}
-	u.insert(beforeFirstStatement(u.index.entry()), "define "+name+" = "+value+";")
+	u.insertDefinition(beforeFirstStatement(u.index.entry()), "define "+name+" = "+value+";")
 }
 
 // deleteDefine removes a define whose name no other statement uses. BIRD resolves a

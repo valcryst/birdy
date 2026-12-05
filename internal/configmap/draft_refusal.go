@@ -94,6 +94,8 @@ const (
 	reasonFilterMissing       = "the config has no filter with this name"
 	reasonFilterForward       = "the filter is declared after this protocol, and BIRD resolves a filter name only above the statement that uses it"
 	reasonFilterInUse         = "a channel of the config still names this filter"
+	reasonFilterChannel       = "the filter states another channel direction in its body, and a generated policy filter belongs only to the channel it states"
+	reasonFilterMarker        = "the filter's body states a channel marker birdy cannot read, so no channel may reference it"
 	reasonChannelFamily       = "the channel is neither ipv4 nor ipv6"
 	reasonChannelFilterRef    = "the filter reference is neither all, none nor a filter name"
 	reasonFilterBodyMissing   = "a filter create or update needs the body to write"

@@ -1,0 +1,55 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - New policy</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/policies">Policies</a><span class="sep">/</span><span class="current mono">new</span></div>
+			</div>
+			<div class="page-header"><div><h1>New {{.Direction}} policy</h1></div></div>
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
+			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
+			{{if .CanSave}}
+			{{template "adaptive-policy-preset" .}}
+			{{if .PresetNotice}}<div class="card panel-warning"><div class="card-body">{{.PresetNotice}}</div></div>{{end}}
+			<form method="post" action="/policies/new" data-preview-url="/policies/preview" data-editor>
+				<input type="hidden" name="policyBuilder" value="1">
+				<input type="hidden" name="preset" value="{{.Preset}}">
+				<div class="split">
+					<div>
+						{{template "adaptive-policy-builder" .}}
+						{{if .Preset}}<div class="checks"><label class="check"><input type="checkbox" name="reviewPreset"> Stage with these settings even if they differ from the preset</label></div>{{end}}
+						<div class="form-actions">
+							<button type="submit" class="btn btn-success">{{template "icon-plus"}}Stage policy</button>
+							<a class="btn" href="/policies">Cancel</a>
+						</div>
+					</div>
+					<div>
+						<div class="card sticky-preview">
+							<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
+							<div data-preview-body aria-live="polite">
+								{{if .Preview}}<pre class="code-block">{{.Preview}}</pre>{{else}}<div class="card-body text-muted">Choose the policy rules to preview the filters.</div>{{end}}
+							</div>
+							<div class="card-body preview-note">Staging adds the filters to Changes. It does not assign them to peers.</div>
+						</div>
+					</div>
+				</div>
+			</form>
+			{{else}}
+			<a class="btn" href="/policies">Back to policies</a>
+			{{end}}
+		</div>
+	</div>
+</div>
+<script src="/static/live-preview.js"></script>
+<script src="/static/peer-form-accordion.js"></script>
+</body>
+</html>

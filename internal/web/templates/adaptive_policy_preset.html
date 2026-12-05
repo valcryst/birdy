@@ -1,0 +1,19 @@
+{{/* The preset uses a separate GET form so choosing it cannot stage a change. */}}
+{{define "adaptive-policy-preset"}}
+{{$export := eq .Direction "export"}}
+<div class="setup-assistant">
+	<div>
+		<strong>Policy type</strong>
+		<small>{{if $export}}<a href="/policies/new?direction=import">Import</a> · <strong>Export</strong>{{else}}<strong>Import</strong> · <a href="/policies/new?direction=export">Export</a>{{end}} · <a href="/policies/new?custom=1">Custom BIRD filter</a></small>
+	</div>
+	<form class="preset-control" method="get" action="/policies/new">
+		<input type="hidden" name="direction" value="{{if $export}}export{{else}}import{{end}}">
+		<label class="sr-only" for="policy-preset">Policy preset</label>
+		<select id="policy-preset" name="preset">
+			<option value="">Choose a preset...</option>
+			{{range .Presets}}<option value="{{.Name}}" {{if eq $.Preset .Name}}selected{{end}}>{{.Label}}</option>{{end}}
+		</select>
+		<button type="submit" class="btn">Use preset</button>
+	</form>
+</div>
+{{end}}

@@ -176,6 +176,7 @@ type adaptivePeerFormView struct {
 	ChannelLimits    []adaptiveChannelLimitField
 	ChannelOptions   []adaptiveChannelOptions
 	DraftView        string
+	policyMarkers    map[string]configmap.FilterChannelMarker
 	// PasswordOrigin says where the block's password comes from. Its value never
 	// enters the page: it is the session secret and the page goes to a browser.
 	PasswordOrigin string
@@ -425,7 +426,8 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.MultihopEditable = v.CanSave && multihop
 	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
-	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), held.Pending)
+	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
+	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }

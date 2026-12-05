@@ -107,7 +107,7 @@ func (u *draftBuilder) newPeerChannels(draft PeerDraft, readLimit int) ([]string
 // the bare "ipv4;" declaration, which is how the config states a session that takes
 // every default.
 func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft, readLimit int) (string, bool) {
-	if channel.Family != "ipv4" && channel.Family != "ipv6" {
+	if !channelFamily(channel.Family) {
 		u.block("peer "+draft.Name, "channel", reasonChannelFamily, birdcfg.Span{})
 		return "", false
 	}

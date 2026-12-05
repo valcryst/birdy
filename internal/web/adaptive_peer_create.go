@@ -51,6 +51,7 @@ type adaptivePeerNewView struct {
 	// templateSessions are the projected template blocks, so the multihop check reads
 	// what BIRD would inherit instead of the select's name alone.
 	templateSessions []configmap.BGPSession
+	policyMarkers    map[string]configmap.FilterChannelMarker
 }
 
 // HasChannel reports whether the submitted form ticked an address family, so a
@@ -77,6 +78,7 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 		return v
 	}
 	v.templateSessions = configmap.ProjectConfig(source.parsed).PeerTemplates
+	v.policyMarkers = configmap.FilterChannelMarkers(source.parsed)
 	for _, template := range v.templateSessions {
 		v.Templates = append(v.Templates, template.Name)
 	}

@@ -150,7 +150,11 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		s.handleAdaptivePolicyForm(w, r, "")
+		if r.URL.Query().Get("custom") == "1" {
+			s.handleAdaptivePolicyForm(w, r, "")
+		} else {
+			s.handleAdaptivePolicyBuilder(w, r)
+		}
 		return
 	}
 	dir := r.URL.Query().Get("direction")
@@ -242,6 +246,10 @@ func idList(values []string) []int64 {
 }
 
 func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("name") == "" && r.PostFormValue("policyBuilder") == "1" {
+		s.handleAdaptivePolicyBuilderSave(w, r)
+		return
+	}
 	// The create form and the edit form both post here. Adaptive mode stages a
 	// filter body instead of a model row, so it answers both before a form value
 	// is read.

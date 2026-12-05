@@ -109,6 +109,11 @@ type PolicyDraft struct {
 	Kind ChangeKind
 	File string
 	Body *string
+
+	// Structured marks a body birdy renders rather than one an operator wrote, so a
+	// create writes it in front of the file's first protocol or template instead of
+	// the file's first statement: it names the sets and helpers declared above it.
+	Structured bool
 }
 
 type StaticAction uint8

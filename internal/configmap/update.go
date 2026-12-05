@@ -25,7 +25,7 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 		projection: ProjectConfig(parsed),
 		claimed:    make(map[string]bool),
 		appends:    make(map[*birdcfg.File][]string),
-		inserts:    make(map[insertAnchor][]string),
+		inserts:    make(map[insertAnchor]*insertPlan),
 	}
 	builder.applyRouterID(draft.RouterID)
 	builder.applyPeers(draft.Peers)
@@ -56,7 +56,7 @@ type draftBuilder struct {
 	blocked []DraftBlocker
 
 	appends map[*birdcfg.File][]string
-	inserts map[insertAnchor][]string
+	inserts map[insertAnchor]*insertPlan
 }
 
 func (u *draftBuilder) block(object, field, reason string, span birdcfg.Span) {
@@ -115,7 +115,23 @@ func (u *draftBuilder) appendBlock(file *birdcfg.File, block string) {
 }
 
 func (u *draftBuilder) insert(anchor insertAnchor, statement string) {
-	u.inserts[anchor] = append(u.inserts[anchor], statement)
+	u.planAt(anchor).addStatement(statement)
+}
+
+// insertDefinition schedules a statement that declares a name, which every filter at
+// the same anchor has to follow.
+func (u *draftBuilder) insertDefinition(anchor insertAnchor, statement string) {
+	u.planAt(anchor).addDefinition(statement)
+}
+
+// planAt returns the plan of one anchor, creating it on first use.
+func (u *draftBuilder) planAt(anchor insertAnchor) *insertPlan {
+	plan, ok := u.inserts[anchor]
+	if !ok {
+		plan = &insertPlan{}
+		u.inserts[anchor] = plan
+	}
+	return plan
 }
 
 // insertStatement schedules a new statement inside a block, next to the block's
@@ -126,7 +142,7 @@ func (u *draftBuilder) insertStatement(ref blockRef, statement, object, field st
 		u.block(object, field, reasonBlockNoBody, ref.node.Span)
 		return false
 	}
-	u.inserts[anchor] = append(u.inserts[anchor], statement)
+	u.insert(anchor, statement)
 	return true
 }
 
@@ -134,8 +150,8 @@ func (u *draftBuilder) insertStatement(ref blockRef, statement, object, field st
 // sees the same slice for the same config and draft.
 func (u *draftBuilder) finish() []birdcfg.Edit {
 	edits := slices.Clone(u.edits)
-	for anchor, statements := range u.inserts {
-		edits = append(edits, anchor.edit(statements))
+	for anchor, plan := range u.inserts {
+		edits = append(edits, anchor.edit(plan.ordered()))
 	}
 	for file, blocks := range u.appends {
 		edits = append(edits, appendAtEnd(file, blocks))
@@ -196,22 +212,40 @@ func (u *draftBuilder) projectedSession(node *birdcfg.Node) (BGPSession, bool) {
 	return BGPSession{}, false
 }
 
+// filterBinding is one named filter a draft references from a channel direction:
+// where the reference stands, the channel it goes into, and the reading position it
+// has to precede.
+type filterBinding struct {
+	object    string
+	field     string
+	name      string
+	family    string
+	direction string
+	limit     int
+}
+
 // resolveFilter reports whether the config declares the one filter a channel
 // may reference from the reading position limit, and records why the reference
 // cannot be written otherwise. BIRD resolves a filter name where the statement
-// stands, so the filter has to come first in the order BIRD reads the files.
-func (u *draftBuilder) resolveFilter(limit int, object, field, name string) bool {
-	refs := u.index.blocks(declaration{kind: declareFilter, name: name})
+// stands, so the filter has to come first in the order BIRD reads the files. A
+// filter that states a channel direction of its own fits only that one.
+func (u *draftBuilder) resolveFilter(b filterBinding) bool {
+	refs := u.index.blocks(declaration{kind: declareFilter, name: b.name})
 	switch len(refs) {
 	case 1:
-		if u.index.readsBefore(refs[0].node, limit) {
-			return true
+		if !u.index.readsBefore(refs[0].node, b.limit) {
+			u.block(b.object, b.field, reasonFilterForward, refs[0].node.Span)
+			return false
 		}
-		u.block(object, field, reasonFilterForward, refs[0].node.Span)
+		if reason := filterChannelRefusal(filterChannelMarker(refs[0]), b.family, b.direction); reason != "" {
+			u.block(b.object, b.field, reason, refs[0].node.Span)
+			return false
+		}
+		return true
 	case 0:
-		u.block(object, field, reasonFilterMissing, birdcfg.Span{})
+		u.block(b.object, b.field, reasonFilterMissing, birdcfg.Span{})
 	default:
-		u.block(object, field, reasonNameDuplicate, refs[0].node.Span)
+		u.block(b.object, b.field, reasonNameDuplicate, refs[0].node.Span)
 	}
 	return false
 }

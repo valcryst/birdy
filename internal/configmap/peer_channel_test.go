@@ -13,6 +13,9 @@ const (
 	commentReason     = "the statement carries a comment birdy would drop"
 	includeReason     = "an include in this block may state or change the policy, which birdy does not read"
 	templateChainText = "the template this protocol declares from itself declares from another template, which birdy does not resolve"
+
+	markerChannelReason    = "the filter states another channel direction in its body, and a generated policy filter belongs only to the channel it states"
+	markerUnreadableReason = "the filter's body states a channel marker birdy cannot read, so no channel may reference it"
 )
 
 const multicastFirstConfig = `protocol bgp P {
@@ -378,6 +381,68 @@ func TestApplyDraftPeerChannel_RefusesARemovalBIRDWouldRejectOrCannotMean(t *tes
 			name: "removing and setting one option", files: files,
 			draft:  channelDraftFor("EXTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true, Import: filterNone}),
 			reason: "the draft removes and sets the same channel option",
+		},
+	})
+}
+
+// The body states the channel each filter was rendered for. The names say nothing,
+// and the second filter's marker names no direction at all.
+const markedFilterConfig = `filter imp_CUSTOMER_v4 {
+  # birdy-channel: ipv4 import
+  accept;
+}
+
+filter exp_CUSTOMER_v6 {
+  # birdy-channel: ipv6 export
+  accept;
+}
+
+filter unreadable_marker {
+  # birdy-channel: ipv4
+  accept;
+}
+
+filter raw_v6 { accept; }
+
+protocol bgp P {
+  neighbor 10.0.0.2 as 65001;
+  ipv4 { import none; export all; };
+  ipv6 { import all; export none; };
+}
+`
+
+func namedFilter(name string) *configmap.ChannelFilterRef {
+	return &configmap.ChannelFilterRef{Mode: configmap.FilterNamed, Name: name}
+}
+
+func TestApplyDraftPeerChannel_TrustsTheBodyMarkerOverTheFilterName(t *testing.T) {
+	runWriteCases(t, []writeCase{
+		{
+			name: "the channel the filter states", files: birdConf(markedFilterConfig),
+			draft: channelDraftFor("P", configmap.ChannelDraft{Family: "ipv4", Import: namedFilter("imp_CUSTOMER_v4")}),
+			want:  birdConf(with(markedFilterConfig, "ipv4 { import none;", "ipv4 { import filter imp_CUSTOMER_v4;")),
+		},
+		{
+			name: "a filter that states no channel", files: birdConf(markedFilterConfig),
+			draft: channelDraftFor("P", configmap.ChannelDraft{Family: "ipv6", Export: namedFilter("raw_v6")}),
+			want:  birdConf(with(markedFilterConfig, "ipv6 { import all; export none; };", "ipv6 { import all; export filter raw_v6; };")),
+		},
+	})
+	runRefusalCases(t, []refusalCase{
+		{
+			name: "the other family", files: birdConf(markedFilterConfig),
+			draft:  channelDraftFor("P", configmap.ChannelDraft{Family: "ipv6", Export: namedFilter("imp_CUSTOMER_v4")}),
+			reason: markerChannelReason,
+		},
+		{
+			name: "the other direction", files: birdConf(markedFilterConfig),
+			draft:  channelDraftFor("P", configmap.ChannelDraft{Family: "ipv4", Export: namedFilter("imp_CUSTOMER_v4")}),
+			reason: markerChannelReason,
+		},
+		{
+			name: "a marker without a readable channel", files: birdConf(markedFilterConfig),
+			draft:  channelDraftFor("P", configmap.ChannelDraft{Family: "ipv4", Import: namedFilter("unreadable_marker")}),
+			reason: markerUnreadableReason,
 		},
 	})
 }

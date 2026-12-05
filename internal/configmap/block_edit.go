@@ -1,6 +1,7 @@
 package configmap
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/floreabogdan/birdy/internal/birdcfg"
@@ -23,6 +24,26 @@ type insertAnchor struct {
 func (a insertAnchor) edit(statements []string) birdcfg.Edit {
 	text := a.before + strings.Join(statements, a.between) + a.after
 	return birdcfg.Edit{Span: editSpan(a.file.Source.Path, a.offset, a.offset), Text: text}
+}
+
+// insertPlan holds the statements one anchor writes, definitions first: BIRD binds
+// the names of a filter body where the block stands, so a define read after it would
+// not exist.
+type insertPlan struct {
+	definitions []string
+	statements  []string
+}
+
+func (p *insertPlan) addDefinition(statement string) {
+	p.definitions = append(p.definitions, statement)
+}
+
+func (p *insertPlan) addStatement(statement string) {
+	p.statements = append(p.statements, statement)
+}
+
+func (p insertPlan) ordered() []string {
+	return slices.Concat(p.definitions, p.statements)
 }
 
 func editSpan(path string, start, end int) birdcfg.Span {
@@ -126,15 +147,42 @@ func bodyIndent(ref blockRef) string {
 	return statementIndent(ref, lineStartOffset(ref.source(), closeAt))
 }
 
+// beforeStatement is where a block goes in front of one top-level statement; two
+// inserts that target the same statement share this anchor.
+func beforeStatement(file *birdcfg.File, node *birdcfg.Node) insertAnchor {
+	return insertAnchor{file: file, offset: node.Span.Start.Offset, between: "\n", after: "\n"}
+}
+
 // beforeFirstStatement is where a global statement goes when a file has nothing to
 // append to: the start of its first statement, which leaves a leading comment block
 // where it is.
 func beforeFirstStatement(file *birdcfg.File) insertAnchor {
-	offset := 0
-	if len(file.Nodes) != 0 {
-		offset = file.Nodes[0].Span.Start.Offset
+	if len(file.Nodes) == 0 {
+		return insertAnchor{file: file, between: "\n", after: "\n"}
 	}
-	return insertAnchor{file: file, offset: offset, between: "\n", after: "\n"}
+	return beforeStatement(file, file.Nodes[0])
+}
+
+// beforeFirstBGPSession is the anchor in front of the first BGP protocol or template
+// of a file, the latest point in front of the sessions a structured filter is named
+// by. An earlier anchor would precede the route sources the filter reads: BIRD
+// refuses a roa_check() on a table declared further down. A file without a BGP block
+// yields no anchor.
+func beforeFirstBGPSession(file *birdcfg.File) (insertAnchor, bool) {
+	for _, node := range file.Nodes {
+		if isBGPSessionBlock(node) {
+			return beforeStatement(file, node), true
+		}
+	}
+	return insertAnchor{}, false
+}
+
+func isBGPSessionBlock(node *birdcfg.Node) bool {
+	if node.Kind != birdcfg.NodeProtocol && node.Kind != birdcfg.NodeTemplate {
+		return false
+	}
+	words := statementWords(node)
+	return len(words) >= 2 && words[1] == "bgp"
 }
 
 // renderConfigBlock renders a block at the top level of its file, in the two-space

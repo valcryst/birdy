@@ -14,6 +14,11 @@ var symbolDecl = regexp.MustCompile(`(?m)^[ \t]*(define|function|filter|template
 // birdSymbols are names BIRD defines on its own, before reading the file.
 var birdSymbols = map[string]string{"master4": "BIRD's own master4 table", "master6": "BIRD's own master6 table"}
 
+// birdSymbolName matches a name the renderer writes as a BIRD symbol or reads as
+// one from a config: the 64-character cap is BIRD's own ("Symbol too long"). A
+// symbol that clears it can still be undefined, which bird -p then reports.
+var birdSymbolName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
 // checkSymbols refuses a model whose rendered sections declare one name twice.
 // BIRD keeps defines, functions, filters, templates and protocols in a single
 // namespace, so such a config fails `bird -p` with "Symbol already defined" —

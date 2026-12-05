@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -58,72 +59,169 @@ func DefaultBogonPrefixes(family string) []string {
 	return bogonsV4
 }
 
-// seedPolicies ships the handful of policies that cover the common cases, so a
+// SeededPolicy is one of the built-in policies the starter seed plants. It is the
+// single definition of that pack: seedPolicies writes it into the model, and the
+// Adaptive builder offers it as a preset, so a preset cannot describe a policy
+// the seed does not ship.
+//
+// AnnounceSets names the prefix sets an export policy announces. Only EXPORT_OWN
+// carries any: the empty ANNOUNCE_* sets the seed creates for the operator's own
+// aggregates.
+type SeededPolicy struct {
+	Policy
+	AnnounceSets []string
+}
+
+// seededPrefixSet is a prefix set the seed plants empty for the operator to fill.
+type seededPrefixSet struct {
+	Name, Family, Description string
+}
+
+// AnnounceSetV4 and AnnounceSetV6 hold the operator's own aggregates. EXPORT_OWN
+// announces them once they have entries.
+const (
+	AnnounceSetV4 = "ANNOUNCE_V4"
+	AnnounceSetV6 = "ANNOUNCE_V6"
+)
+
+var seededAnnounceSets = []seededPrefixSet{
+	{AnnounceSetV4, FamilyV4, "Your own IPv4 aggregates. Add them here, then announce them with EXPORT_OWN."},
+	{AnnounceSetV6, FamilyV6, "Your own IPv6 aggregates. Add them here, then announce them with EXPORT_OWN."},
+}
+
+// seededPolicies ships the handful of policies that cover the common cases, so a
 // fresh birdy can configure a real session without anyone first learning the
 // policy model. They are ordinary editable rows tagged builtin.
 //
-// The prefix-length windows (8..24 v4, 12..48 v6) and the AS-path cap follow
-// the NLNOG BGP filter guide.
-func seedPolicies(tx *sql.Tx) error {
-	type seed struct {
-		name, description string
-		cols              map[string]any
-	}
-	seeds := []seed{
-		{"IMPORT_SANITY", "Standard eBGP hygiene: no default route, no bogons, sane prefix lengths, no AS-path nonsense.", map[string]any{
-			"direction": DirImport, "default_route": DefaultReject, "reject_bogon_prefixes": 1,
-			"min_len_v4": 8, "max_len_v4": 24, "min_len_v6": 12, "max_len_v6": 48,
-			"reject_own_asn": 1, "max_as_path_len": 64, "bogon_asns": BogonASNsAll,
-		}},
-		{"IMPORT_SANITY_PRIVATE_AS", "Like IMPORT_SANITY, but tolerates private AS numbers in the path, for peers that legitimately use one.", map[string]any{
-			"direction": DirImport, "default_route": DefaultReject, "reject_bogon_prefixes": 1,
-			"min_len_v4": 8, "max_len_v4": 24, "min_len_v6": 12, "max_len_v6": 48,
-			"reject_own_asn": 1, "max_as_path_len": 64, "bogon_asns": BogonASNsExceptPrivate,
-		}},
-		{"IMPORT_DEFAULT_ONLY", "Accept nothing but the default route. For an upstream that only sends you 0.0.0.0/0.", map[string]any{
-			"direction": DirImport, "default_route": DefaultOnly, "reject_bogon_prefixes": 0,
-			"reject_own_asn": 1, "bogon_asns": BogonASNsOff,
-		}},
-		{"EXPORT_OWN", "Announce only our own prefixes and nothing else. Attach the prefix set holding your aggregates. Until you do, this policy announces nothing.", map[string]any{
-			"direction": DirExport, "reject_bogon_prefixes": 1,
-		}},
-		{"EXPORT_FULL_TABLE", "Announce everything we have. For a customer buying full transit.", map[string]any{
-			"direction": DirExport, "announce_everything": 1, "reject_bogon_prefixes": 1,
-		}},
-		{"EXPORT_DEFAULT_ONLY", "Announce nothing but the default route.", map[string]any{
-			"direction": DirExport, "announce_default": 1, "reject_bogon_prefixes": 1,
-		}},
-		{"EXPORT_OWN_AND_CUSTOMERS", "Announce everything our customers send us. Attach your own prefix set to also announce your aggregates. The safe default towards upstreams and IX peers.", map[string]any{
-			"direction": DirExport, "announce_from_customer": 1, "reject_bogon_prefixes": 1,
-		}},
-		{"EXPORT_DOWNSTREAM", "Announce the default route plus what we learned from IX peers and customers, but not the full transit table. Attach your own prefix set to also announce your aggregates.", map[string]any{
-			"direction": DirExport, "announce_default": 1, "announce_from_ix": 1,
-			"announce_from_customer": 1, "reject_bogon_prefixes": 1,
-		}},
-	}
+// The prefix-length windows (8..24 v4, 12..48 v6) and the AS-path cap follow the
+// NLNOG BGP filter guide.
+var seededPolicies = []SeededPolicy{
+	{Policy: Policy{
+		Name:        "IMPORT_SANITY",
+		Description: "Standard eBGP hygiene: no default route, no bogons, sane prefix lengths, no AS-path nonsense.",
+		Direction:   DirImport, DefaultRoute: DefaultReject, RejectBogonPrefixes: true,
+		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
+		RejectOwnASN: true, MaxASPathLen: 64, BogonASNs: BogonASNsAll,
+	}},
+	{Policy: Policy{
+		Name:        "IMPORT_SANITY_PRIVATE_AS",
+		Description: "Like IMPORT_SANITY, but tolerates private AS numbers in the path, for peers that legitimately use one.",
+		Direction:   DirImport, DefaultRoute: DefaultReject, RejectBogonPrefixes: true,
+		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48,
+		RejectOwnASN: true, MaxASPathLen: 64, BogonASNs: BogonASNsExceptPrivate,
+	}},
+	{Policy: Policy{
+		Name:        "IMPORT_DEFAULT_ONLY",
+		Description: "Accept nothing but the default route. For an upstream that only sends you 0.0.0.0/0.",
+		Direction:   DirImport, DefaultRoute: DefaultOnly,
+		RejectOwnASN: true, BogonASNs: BogonASNsOff,
+	}},
+	{Policy: Policy{
+		Name:        "EXPORT_OWN",
+		Description: "Announce only our own prefixes and nothing else. Attach the prefix set holding your aggregates. Until you do, this policy announces nothing.",
+		Direction:   DirExport, RejectBogonPrefixes: true,
+	}, AnnounceSets: seededAnnounceSetNames()},
+	{Policy: Policy{
+		Name:        "EXPORT_FULL_TABLE",
+		Description: "Announce everything we have. For a customer buying full transit.",
+		Direction:   DirExport, AnnounceEverything: true, RejectBogonPrefixes: true,
+	}},
+	{Policy: Policy{
+		Name:        "EXPORT_DEFAULT_ONLY",
+		Description: "Announce nothing but the default route.",
+		Direction:   DirExport, AnnounceDefault: true, RejectBogonPrefixes: true,
+	}},
+	{Policy: Policy{
+		Name:        "EXPORT_OWN_AND_CUSTOMERS",
+		Description: "Announce everything our customers send us. Attach your own prefix set to also announce your aggregates. The safe default towards upstreams and IX peers.",
+		Direction:   DirExport, AnnounceFromCustomer: true, RejectBogonPrefixes: true,
+	}},
+	{Policy: Policy{
+		Name:        "EXPORT_DOWNSTREAM",
+		Description: "Announce the default route plus what we learned from IX peers and customers, but not the full transit table. Attach your own prefix set to also announce your aggregates.",
+		Direction:   DirExport, AnnounceDefault: true, AnnounceFromIX: true,
+		AnnounceFromCustomer: true, RejectBogonPrefixes: true,
+	}},
+}
 
-	ts := now()
-	for _, s := range seeds {
-		var exists int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM policies WHERE name = ?`, s.name).Scan(&exists); err != nil {
+// SeededPolicies returns the built-in policies in seed order. The Adaptive builder
+// derives its presets from this list, so a preset cannot describe a policy the
+// native seed does not ship.
+func SeededPolicies() []SeededPolicy {
+	policies := make([]SeededPolicy, len(seededPolicies))
+	for i, seeded := range seededPolicies {
+		seeded.AnnounceSets = slices.Clone(seeded.AnnounceSets)
+		policies[i] = seeded
+	}
+	return policies
+}
+
+func seededAnnounceSetNames() []string {
+	names := make([]string, len(seededAnnounceSets))
+	for i, set := range seededAnnounceSets {
+		names[i] = set.Name
+	}
+	return names
+}
+
+func seedPolicies(tx *sql.Tx) error {
+	for _, seeded := range seededPolicies {
+		if err := seedPolicy(tx, seeded.Policy); err != nil {
 			return err
-		}
-		if exists > 0 {
-			continue
-		}
-		cols := []string{"name", "description", "builtin", "created_at", "updated_at"}
-		args := []any{s.name, s.description, 1, ts, ts}
-		for k, v := range s.cols {
-			cols = append(cols, k)
-			args = append(args, v)
-		}
-		placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
-		q := fmt.Sprintf(`INSERT INTO policies (%s) VALUES (%s)`, strings.Join(cols, ", "), placeholders)
-		if _, err := tx.Exec(q, args...); err != nil {
-			return fmt.Errorf("seed policy %s: %w", s.name, err)
 		}
 	}
 	return nil
+}
+
+func seedPolicy(tx *sql.Tx, policy Policy) error {
+	var exists int
+	if err := tx.QueryRow(`SELECT COUNT(*) FROM policies WHERE name = ?`, policy.Name).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		return nil
+	}
+	cols, args := seedPolicyColumns(policy)
+	placeholders := strings.TrimSuffix(strings.Repeat("?, ", len(cols)), ", ")
+	q := fmt.Sprintf(`INSERT INTO policies (%s) VALUES (%s)`, strings.Join(cols, ", "), placeholders)
+	if _, err := tx.Exec(q, args...); err != nil {
+		return fmt.Errorf("seed policy %s: %w", policy.Name, err)
+	}
+	return nil
+}
+
+// seedPolicyColumns is the row of one seeded policy. The import half stays out of
+// an export row and vice versa, the same way Validate zeroes the half the direction
+// does not use, so the table defaults keep applying to the other half. The columns
+// added to policies after the base schema (rov, origin_as_set_id, match_community,
+// accept_blackhole) arrive in later migrations than this seed, so they are absent.
+func seedPolicyColumns(policy Policy) ([]string, []any) {
+	cols := []string{"name", "description", "direction", "builtin", "reject_bogon_prefixes", "created_at", "updated_at"}
+	args := []any{policy.Name, policy.Description, policy.Direction, 1, policy.RejectBogonPrefixes, now(), now()}
+	if policy.IsImport() {
+		cols = append(cols, "default_route", "min_len_v4", "max_len_v4", "min_len_v6", "max_len_v6",
+			"reject_own_asn", "max_as_path_len", "bogon_asns", "set_local_pref")
+		args = append(args, policy.DefaultRoute, policy.MinLenV4, policy.MaxLenV4, policy.MinLenV6, policy.MaxLenV6,
+			policy.RejectOwnASN, policy.MaxASPathLen, policy.BogonASNs, policy.SetLocalPref)
+		return cols, args
+	}
+	cols = append(cols, "announce_everything", "announce_default", "announce_from_upstream",
+		"announce_from_ix", "announce_from_customer")
+	args = append(args, policy.AnnounceEverything, policy.AnnounceDefault, policy.AnnounceFromUpstream,
+		policy.AnnounceFromIX, policy.AnnounceFromCustomer)
+	return cols, args
+}
+
+// seededAnnouncePolicy is the export policy that announces the seeded empty sets
+// for the operator's aggregates.
+func seededAnnouncePolicy() (SeededPolicy, bool) {
+	names := seededAnnounceSetNames()
+	for _, seeded := range seededPolicies {
+		if slices.Equal(seeded.AnnounceSets, names) {
+			return seeded, true
+		}
+	}
+	return SeededPolicy{}, false
 }
 
 // seedAnnounceSets creates the two prefix sets an operator will fill with their
@@ -136,15 +234,12 @@ func seedPolicies(tx *sql.Tx) error {
 func seedAnnounceSets(tx *sql.Tx) error {
 	ts := now()
 	ids := map[string]int64{}
-	for _, ps := range []struct{ name, family, description string }{
-		{"ANNOUNCE_V4", FamilyV4, "Your own IPv4 aggregates. Add them here, then announce them with EXPORT_OWN."},
-		{"ANNOUNCE_V6", FamilyV6, "Your own IPv6 aggregates. Add them here, then announce them with EXPORT_OWN."},
-	} {
+	for _, ps := range seededAnnounceSets {
 		var id int64
-		err := tx.QueryRow(`SELECT id FROM prefix_sets WHERE name = ?`, ps.name).Scan(&id)
+		err := tx.QueryRow(`SELECT id FROM prefix_sets WHERE name = ?`, ps.Name).Scan(&id)
 		switch err {
 		case nil:
-			ids[ps.name] = id // an operator already made one; leave it alone
+			ids[ps.Name] = id // an operator already made one; leave it alone
 			continue
 		case sql.ErrNoRows:
 		default:
@@ -154,18 +249,22 @@ func seedAnnounceSets(tx *sql.Tx) error {
 		// blackholes these aggregates once prefixes are added.
 		res, err := tx.Exec(`
 			INSERT INTO prefix_sets (name, description, family, originate, builtin, system, created_at, updated_at)
-			VALUES (?, ?, ?, 1, 1, 0, ?, ?)`, ps.name, ps.description, ps.family, ts, ts)
+			VALUES (?, ?, ?, 1, 1, 0, ?, ?)`, ps.Name, ps.Description, ps.Family, ts, ts)
 		if err != nil {
-			return fmt.Errorf("seed %s: %w", ps.name, err)
+			return fmt.Errorf("seed %s: %w", ps.Name, err)
 		}
-		if ids[ps.name], err = res.LastInsertId(); err != nil {
+		if ids[ps.Name], err = res.LastInsertId(); err != nil {
 			return err
 		}
 	}
 
 	// Attach both to EXPORT_OWN, but only if nobody has curated it already.
+	announcing, found := seededAnnouncePolicy()
+	if !found {
+		return nil
+	}
 	var policyID int64
-	err := tx.QueryRow(`SELECT id FROM policies WHERE name = 'EXPORT_OWN'`).Scan(&policyID)
+	err := tx.QueryRow(`SELECT id FROM policies WHERE name = ?`, announcing.Name).Scan(&policyID)
 	if err == sql.ErrNoRows {
 		return nil
 	}
@@ -179,10 +278,10 @@ func seedAnnounceSets(tx *sql.Tx) error {
 	if attached > 0 {
 		return nil
 	}
-	for i, name := range []string{"ANNOUNCE_V4", "ANNOUNCE_V6"} {
+	for i, name := range announcing.AnnounceSets {
 		if _, err := tx.Exec(`INSERT INTO policy_prefix_sets (policy_id, set_id, position) VALUES (?, ?, ?)`,
 			policyID, ids[name], i); err != nil {
-			return fmt.Errorf("attach %s to EXPORT_OWN: %w", name, err)
+			return fmt.Errorf("attach %s to %s: %w", name, announcing.Name, err)
 		}
 	}
 	return nil
