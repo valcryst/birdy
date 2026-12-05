@@ -49,10 +49,8 @@
 							</dl>
 							{{if .ConfigIdentity.RouterIDReason}}<div class="hint">{{.ConfigIdentity.RouterIDReason}}</div>{{end}}
 							{{if .ConfigIdentity.LocalASNReason}}<div class="hint">{{.ConfigIdentity.LocalASNReason}}</div>{{end}}
-							<p class="hint" style="margin-bottom:0">Read from your config files. birdy never writes these values into its database.</p>
 							{{end}}
 						</div>
-						<p class="text-muted" style="margin-top:18px">birdy's own settings. Your config files are the source of truth in adaptive mode, so changing these values does not change what BIRD loads.</p>
 						{{else}}
 						<p class="text-muted" style="margin-top:0">The router ID and ASN open every rendered config. BIRD will not start without a router ID.</p>
 						{{end}}
@@ -122,7 +120,7 @@
 								<dt>BIRD socket</dt><dd>{{.Settings.BirdSocketPath}}</dd>
 								<dt>Listen address</dt><dd>{{.Settings.ListenAddr}}</dd>
 								<dt>Mode</dt><dd>{{if .ReadOnly}}<span class="badge badge-warning">read-only</span>{{else}}<span class="badge badge-success">read-write</span>{{end}}</dd>
-								<dt>Config mode</dt><dd>{{if .AdaptiveMode}}<span class="badge">adaptive</span> your own config files are the source of truth{{else if .ConfigMode}}<span class="badge">native</span> birdy renders the whole config{{end}}<div class="hint">Set when the router was initialized and changed only by a local admin command; this page shows it.</div></dd>
+								<dt>Config mode</dt><dd>{{if .AdaptiveMode}}<span class="badge">Adaptive</span>{{else if .ConfigMode}}<span class="badge">Native</span>{{end}}</dd>
 							</dl>
 						</div>
 					</div>
@@ -130,7 +128,7 @@
 					<div class="card">
 						<div class="card-header">Database snapshots</div>
 						<div class="card-body">
-							<p class="text-muted">birdy's entire state (settings, sessions, users, the event timeline) lives in one SQLite file. A fresh, consistent snapshot is taken nightly and can also be downloaded on demand below. The <strong>backup bundle</strong> also includes {{if .AdaptiveMode}}nothing of your config files: they are yours, and the database does not hold them{{else}}the rendered config, so you have an off-box copy of both{{end}}.</p>
+							<p class="text-muted">Database snapshot: settings, sessions, users, and event history.{{if not .AdaptiveMode}} The backup bundle also includes the rendered BIRD config.{{end}}</p>
 							<p class="form-actions" style="margin-top:0">
 								<a class="btn btn-primary" href="/api/backup/download">Download backup bundle</a>
 								<a class="btn" href="/api/snapshot/download">Database only</a>
@@ -146,7 +144,7 @@
 								<button type="submit" class="btn">Stage restore</button>
 								<span id="restore-msg" class="text-muted" style="margin-left:10px"></span>
 							</form>
-							<p class="text-muted" style="margin-top:8px">Restoring is staged, not applied live: birdy backs up the current database and swaps in the uploaded one the next time it starts. Run <code class="mono">systemctl restart birdy</code> afterward.</p>
+							<p class="text-muted" style="margin-top:8px">After staging, run <code class="mono">systemctl restart birdy</code> to restore the snapshot.</p>
 							{{end}}
 						</div>
 					</div>
@@ -154,7 +152,7 @@
 					<div class="card">
 						<div class="card-header"><span class="card-title">Remote dashboard access</span></div>
 						<div class="card-body">
-							<p class="text-muted" style="margin-top:0">Generate a token so another Birdy panel can observe this instance: its dashboard, its recent timeline, the live detail and routes of one BIRD protocol per request, the looking glass, its RPKI and BMP state, its change status and apply history, and the read-only pages for its policies, prefix sets, AS sets, communities, static routes and peer templates. The token carries no role and no write right of its own: it authenticates the central panel, and this node's mode decides what that panel may change. A read-only node refuses every write, whichever credential sent it.</p>
+							<p class="text-muted" style="margin-top:0">Use this token to connect another Birdy panel. Write access depends on this instance&rsquo;s mode.</p>
 							{{if .APIToken}}<div class="token-reveal"><label for="new-instance-token">New token</label><input id="new-instance-token" class="mono" value="{{.APIToken}}" readonly onclick="this.select()"><div class="hint">Copy it now. This is the only time the complete token is shown.</div></div>{{end}}
 							<form method="post" action="/settings/instance-token" class="token-actions"><label for="instance-token-expiry">Token lifetime</label><select id="instance-token-expiry" name="expiry"><option value="90">90 days</option><option value="30">30 days</option><option value="365">1 year</option><option value="never">No expiry</option></select><button class="btn" type="submit">Generate token</button></form>{{range .InstanceTokens}}<div class="token-row"><span><strong>{{.Name}}</strong> <span class="hint">{{.Scope}} · {{if .Revoked}}revoked{{else if .ExpiresAt}}expires {{.ExpiresAt}}{{else}}no expiry{{end}}{{if .LastUsed}} · last used {{.LastUsed}}{{end}}</span></span>{{if not .Revoked}}<a class="btn btn-danger btn-sm" href="/confirm?do=instance-token-revoke&target={{.ID}}" data-post="/settings/instance-token/{{.ID}}/revoke" data-confirm="Revoke this dashboard token? Any observer using it loses access immediately.">Revoke</a>{{end}}</div>{{end}}{{if .Settings.InstanceAPITokenHash}}<a class="btn btn-danger token-revoke" href="/confirm?do=instance-token-revoke-all" data-post="/settings/instance-token/revoke" data-confirm="Revoke legacy remote dashboard access now?">Revoke legacy token</a>{{end}}
 						</div>
@@ -351,10 +349,7 @@
 				<div class="card panel-info">
 					<div class="panel-head">{{template "icon-terminal"}}Raw configuration</div>
 					<div class="card-body">
-						<p style="margin-top:0">birdy runs in <strong>adaptive mode</strong>: your own config files are the source of truth and birdy
-						edits them in place. A block appended to a rendered config does not exist here, so this editor is locked.</p>
-						<p class="text-muted" style="margin-bottom:0">Add the statements to the files themselves. birdy reads them, keeps them byte for byte
-						and only rewrites the statements a change targets.</p>
+						<p style="margin:0">The raw configuration editor is unavailable in adaptive mode.</p>
 					</div>
 				</div>
 				{{else}}

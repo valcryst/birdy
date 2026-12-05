@@ -126,9 +126,7 @@ func (s *Server) handleConfirm(w http.ResponseWriter, r *http.Request) {
 				}
 				title = "Stage the removal"
 				label = "Stage removal"
-				message = fmt.Sprintf("Stage the removal of peer %s? The pending draft drops this block; the config"+
-					" files and BIRD stay as they are until you apply it under Changes, and the include file keeps"+
-					" its place even when this was its only block.", target)
+				message = fmt.Sprintf("Stage the removal of peer %s? The include file will be kept.", target)
 			}
 		}
 	}

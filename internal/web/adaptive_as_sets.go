@@ -205,8 +205,7 @@ func (s *Server) handleAdaptiveASSetDelete(w http.ResponseWriter, r *http.Reques
 		s.flashRedirect(w, r, adaptiveASSetsPath, "The removal of "+name+" was not staged: "+adaptiveOutcomeText(outcome), true)
 		return
 	}
-	s.flashRedirect(w, r, adaptiveASSetsPath, fmt.Sprintf("Staged the removal of %s (draft revision %d). "+
-		"The config files and BIRD stay as they are until you apply it under Changes.", name, outcome.Revision), false)
+	s.flashRedirect(w, r, adaptiveASSetsPath, fmt.Sprintf("Staged the removal of %s (draft revision %d).", name, outcome.Revision), false)
 }
 
 // handleAdaptiveASSetRefresh answers the native expansion from the IRR. In adaptive

@@ -633,6 +633,6 @@ func (s *Server) apiSnapshotRestore(w http.ResponseWriter, r *http.Request) {
 	s.auditTransfer(r, fmt.Sprintf("staged a database restore (%d bytes); it replaces the database at the next restart", len(data)))
 	writeJSON(w, map[string]string{
 		"status":  "staged",
-		"message": "Restore staged. Restart birdy (systemctl restart birdy) to apply it.",
+		"message": "Restore staged.",
 	})
 }

@@ -190,8 +190,7 @@ func (s *Server) handleAdaptiveCommunityDelete(w http.ResponseWriter, r *http.Re
 		s.flashRedirect(w, r, adaptiveCommunitiesPath, "The removal of "+name+" was not staged: "+adaptiveOutcomeText(outcome), true)
 		return
 	}
-	s.flashRedirect(w, r, adaptiveCommunitiesPath, fmt.Sprintf("Staged the removal of %s (draft revision %d). "+
-		"The config files and BIRD stay as they are until you apply it under Changes.", name, outcome.Revision), false)
+	s.flashRedirect(w, r, adaptiveCommunitiesPath, fmt.Sprintf("Staged the removal of %s (draft revision %d).", name, outcome.Revision), false)
 }
 
 func (s *Server) adaptiveCommunityForm(name string) (adaptiveCommunityFormView, error) {

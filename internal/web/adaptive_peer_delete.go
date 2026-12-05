@@ -27,9 +27,7 @@ func (s *Server) handleAdaptivePeerDelete(w http.ResponseWriter, r *http.Request
 		s.flashRedirect(w, r, "/peers", adaptivePeerDeleteRefusal(name, outcome), true)
 		return
 	}
-	s.flashRedirect(w, r, "/peers", fmt.Sprintf("Staged the removal of %s (draft revision %d). "+
-		"The config files and BIRD stay as they are until you apply it under Changes, and the include "+
-		"file keeps its place even when the block was its only one.", name, outcome.Revision), false)
+	s.flashRedirect(w, r, "/peers", fmt.Sprintf("Staged the removal of %s (draft revision %d).", name, outcome.Revision), false)
 }
 
 // A removal has no form to render a refusal into, so the outcome becomes the one

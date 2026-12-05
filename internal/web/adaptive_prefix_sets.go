@@ -200,8 +200,7 @@ func (s *Server) handleAdaptivePrefixSetDelete(w http.ResponseWriter, r *http.Re
 		s.flashRedirect(w, r, adaptivePrefixSetsPath, "The removal of "+name+" was not staged: "+adaptiveOutcomeText(outcome), true)
 		return
 	}
-	s.flashRedirect(w, r, adaptivePrefixSetsPath, fmt.Sprintf("Staged the removal of %s (draft revision %d). "+
-		"The config files and BIRD stay as they are until you apply it under Changes.", name, outcome.Revision), false)
+	s.flashRedirect(w, r, adaptivePrefixSetsPath, fmt.Sprintf("Staged the removal of %s (draft revision %d).", name, outcome.Revision), false)
 }
 
 func (s *Server) handleAdaptivePrefixSetToggle(w http.ResponseWriter, r *http.Request) {

@@ -19,7 +19,6 @@
 					<h1>{{if .IsNew}}Add prefix set{{else}}Edit {{.Name}}{{end}}</h1>
 					<div class="page-sub">
 						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
-						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
 						{{if .IsNew}}A new set goes in front of the first statement of the entry file.{{end}}
 					</div>
 				</div>
