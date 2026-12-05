@@ -200,10 +200,10 @@ protocol bgp P {
 			reason: "the statement carries a comment birdy would drop",
 		},
 		{
-			name:   "policy body that is filter code",
+			name:   "filter body without statements the form posted",
 			files:  map[string]string{"bird.conf": "filter upstream_import {\n  accept;\n}\n"},
 			draft:  configmap.Draft{Policies: []configmap.PolicyDraft{{Name: "upstream_import", Kind: configmap.ChangeUpdate}}},
-			reason: "birdy never writes filter code; a policy can only be deleted",
+			reason: "a filter create or update needs the body to write",
 		},
 		{
 			name:   "unnamed rpki update without an rpki protocol",

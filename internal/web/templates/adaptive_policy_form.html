@@ -1,0 +1,112 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{if .IsNew}}new policy{{else}}{{.Name}}{{end}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">{{if .IsNew}}New policy{{else}}Edit policy{{end}}</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/policies">Policies</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Name}}{{end}}</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>{{if .IsNew}}New policy{{else}}Edit {{.Name}}{{end}}</h1>
+					{{if .IsNew}}<div class="page-sub">The block goes in front of the first statement of the file you choose.</div>{{end}}
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+			{{with .Draft}}
+			<div class="card">
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}A pending draft exists; this change is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
+				</div>
+			</div>
+			{{end}}
+			{{if .Blockers}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="card-body">
+					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
+				</div>
+			</div>
+			{{end}}
+
+			<form method="post" action="{{if .IsNew}}/policies/new{{else}}/policies/{{.Name}}/edit{{end}}" data-filter-form>
+			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			<div class="split">
+				<div>
+					<div class="card">
+						<div class="card-body">
+							{{if .IsNew}}
+							<div class="field">
+								<label for="name">Name</label>
+								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+								<div class="hint">Becomes a BIRD <code class="mono">filter</code>. It has to be a name the config does not declare yet.</div>
+								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field">
+								<label for="file">File</label>
+								<select id="file" name="file"{{if not .CanSave}} disabled{{end}}>
+									{{range .Files}}<option value="{{.Path}}" {{if eq $.File .Path}}selected{{end}}>{{.Label}}</option>{{end}}
+								</select>
+								<div class="hint">A filter can call only functions read before it, and only channels read after it can name it. A placement BIRD rejects is refused when you save.</div>
+								{{with index .Errs "file"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							{{end}}
+							<div class="field">
+								<label for="body">Filter body</label>
+								<textarea id="body" name="body" rows="18" class="mono" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>{{.Body}}</textarea>
+								<div class="hint">The statements between the block's braces.</div>
+								{{with index .Errs "body"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+						</div>
+					</div>
+					<div class="form-actions">
+						{{if .CanSave}}
+						{{if .IsNew}}<button type="submit" class="btn btn-success">{{template "icon-plus"}}Stage policy</button>{{else}}<button type="submit" class="btn btn-primary">Stage change</button>{{end}}
+						<a class="btn" href="/policies">Cancel</a>
+						{{else}}
+						<a class="btn" href="/policies">Back to policies</a>
+						{{end}}
+					</div>
+				</div>
+
+				<div>
+					<div class="card sticky-preview">
+						<div class="card-header"><span class="card-title">{{template "icon-changes"}}BIRD block</span></div>
+						<div class="card-body">
+							<pre class="code-block" data-filter-preview data-name="{{.Name}}">{{.Block}}</pre>
+						</div>
+					</div>
+					{{if .Functions}}
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-terminal"}}Functions in this config</span></div>
+						<div class="card-body">
+							<div class="attr-chips">{{range .Functions}}<button type="button" class="chip" data-insert="{{.}}()" title="Insert {{.}}() into the body">{{.}}()</button>{{end}}</div>
+						</div>
+					</div>
+					{{end}}
+				</div>
+			</div>
+			</form>
+		</div>
+	</div>
+</div>
+<script src="/static/filter-form.js"></script>
+</body>
+</html>

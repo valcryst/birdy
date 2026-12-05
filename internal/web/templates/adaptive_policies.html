@@ -19,22 +19,11 @@
 
 			<div class="card">
 				<div class="card-header">
-					<h1 class="card-title">{{template "icon-filter"}}Filters in your config files {{template "help-button" "adaptive-policies-help"}}</h1>
+					<h1 class="card-title">{{template "icon-filter"}}Filters in your config files</h1>
 					<div class="card-header-actions">
-						<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
+						{{if .CanEdit}}<a class="btn btn-success" href="/policies/new">{{template "icon-plus"}}Add policy</a>{{end}}
+						<a class="btn" href="/changes">{{template "icon-changes"}}Changes</a>
 					</div>
-				</div>
-				<div popover id="adaptive-policies-help" class="section-help" aria-label="About filters">
-					{{template "help-close" "adaptive-policies-help"}}
-					<p>
-						These are the <span class="mono">filter</span> blocks of your config files.
-						A filter body is code, so it is shown here <strong>read-only</strong>: birdy never rewrites it and never turns
-						it into one of its own policies.
-					</p>
-					<p>
-						Removing one stores a <strong>pending edit</strong>; the files and BIRD see nothing until you apply it under
-						<a href="/changes">Changes</a>. A filter that a channel, a pipe or another filter still names cannot be removed.
-					</p>
 				</div>
 
 				{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
@@ -44,7 +33,6 @@
 					These files are not the ones birdy adopted, so birdy will not rewrite them. Editing stays read-only until the files are adopted again.
 				</div>
 				{{end}}
-				{{if and (not .Err) .CreateNote}}<div class="card-body text-muted">{{.CreateNote}}</div>{{end}}
 				{{with .Draft}}
 				<div class="card-body">
 					<span class="badge badge-info">draft revision {{.Revision}}</span>
@@ -58,24 +46,20 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Declared at</th><th>Filter code</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Kind</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Policies}}
 						<tr>
 							<td class="mono">
-								{{.Name}}
-								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this filter">pending removal</span></div>{{end}}
+								{{if and $.CanEdit (not .ReadOnlyReason)}}<a href="/policies/{{.Name}}/edit">{{.Name}}</a>{{else}}{{.Name}}{{end}}
+								{{if .PendingRemoval}}<div><span class="badge badge-danger" title="A pending draft removes this filter">pending removal</span></div>
+								{{else if .PendingEdit}}<div><span class="badge badge-warning" title="A pending draft changes this filter">pending edit</span></div>{{end}}
 								{{if .ReadOnlyReason}}<div><span class="badge badge-warning" title="{{.ReadOnlyReason}}">read-only</span></div>{{end}}
 							</td>
-							<td class="mono">{{.Where}}</td>
-							<td>
-								<details class="structure-finding">
-									<summary><span class="text-muted">Show the block as written</span></summary>
-									{{if .Body}}<pre class="code-block structure-code">{{.Body}}</pre>{{else}}<div class="card-body text-muted">birdy withholds this construct: its secrets could not be masked.</div>{{end}}
-								</details>
-							</td>
+							<td><span class="badge">{{.Kind}}</span></td>
 							<td class="row-actions">
 								{{if and $.CanEdit (not .ReadOnlyReason)}}
+								<a class="icon-action a-primary" href="/policies/{{.Name}}/edit" title="Edit {{.Name}}" aria-label="Edit {{.Name}}">{{template "icon-edit"}}</a>
 								<form method="post" action="/policies/{{.Name}}/delete" data-confirm="Stage the removal of filter {{.Name}}?">
 									<input type="hidden" name="draftView" value="{{$.DraftView}}">
 									<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Name}}" aria-label="Remove {{.Name}}">{{template "icon-trash"}}</button>
@@ -84,7 +68,7 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="4" class="empty">The config files declare no <span class="mono">filter</span> block.</td></tr>
+						<tr><td colspan="3" class="empty">The config files declare no <span class="mono">filter</span>.</td></tr>
 						{{end}}
 					</tbody>
 				</table>

@@ -98,13 +98,18 @@
 					</div>
 
 					{{if .ChannelFilters}}
-					<div class="card">
+					<div class="card" id="policies">
 						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></div>
 						<div class="card-body">
+							<datalist id="channel-policy-names">
+								<option value="all"></option>
+								<option value="none"></option>
+								{{range .PolicyNames}}<option value="filter {{.}}"></option>{{end}}
+							</datalist>
 							{{range .ChannelFilters}}
 							<div class="field">
 								<label for="{{.Input}}">{{.Family}} {{.Direction}}</label>
-								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="all, none or filter NAME"{{if not .Editable}} disabled{{end}}>
+								<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" list="channel-policy-names" placeholder="all, none or filter NAME"{{if not .Editable}} disabled{{end}}>
 								{{if .Removable}}<label class="check"><input type="checkbox" name="{{.RemoveInput}}" value="1"{{if .Removed}} checked{{end}}> Remove this statement</label>{{end}}
 								<div class="hint">{{.Origin}}</div>
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}

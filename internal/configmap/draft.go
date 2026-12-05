@@ -99,11 +99,16 @@ type CommunityDraft struct {
 	Value string
 }
 
-// PolicyDraft names a filter block a draft removes; a policy has no other draft
-// change because the updater never rewrites filter code.
+// PolicyDraft writes one named BIRD filter. Body is the statements between the
+// block's braces exactly as the operator entered them; a create and an update
+// carry one, a delete carries none. File is where a create writes the block and
+// keeps the default of the entry file when empty; an update replaces the body
+// where the filter already stands.
 type PolicyDraft struct {
 	Name string
 	Kind ChangeKind
+	File string
+	Body *string
 }
 
 type StaticAction uint8

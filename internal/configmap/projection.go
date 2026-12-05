@@ -166,6 +166,9 @@ type Policy struct {
 	Name string
 	Span birdcfg.Span
 	Body UnsupportedConstruct
+	// Text is the body between the braces as the file writes it, so the page that
+	// edits a filter shows the code it will replace rather than a rendering of it.
+	Text string
 }
 
 // SetEntry is one element of a prefix or AS set, exactly as written.

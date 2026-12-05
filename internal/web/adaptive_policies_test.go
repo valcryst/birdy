@@ -14,6 +14,7 @@ import (
 
 const adaptivePolicyConf = `router id 10.99.0.1;
 filter orphan_export { reject; }
+function lab_helper() -> bool { return true; }
 include "bgp.d/*.conf";
 cli "/run/birdy/bird.ctl";
 `
@@ -35,7 +36,7 @@ func deleteStagedFilter(t *testing.T, env *testEnv, name string) *httptest.Respo
 		url.Values{"draftView": {shownDraftView(t, env, "/policies")}})
 }
 
-func TestAdaptivePoliciesListShowsNamedFiltersReadOnly(t *testing.T) {
+func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 	env := policyEnv(t)
 	if _, err := env.store.CreatePolicy(store.Policy{Name: "MODEL_IMPORT", Direction: store.DirImport}); err != nil {
 		t.Fatalf("create a model policy: %v", err)
@@ -44,20 +45,21 @@ func TestAdaptivePoliciesListShowsNamedFiltersReadOnly(t *testing.T) {
 	page := env.do(t, "GET", "/policies", nil).Body.String()
 	for _, want := range []string{
 		"Filters in your config files",
-		"bird.conf:2:1",
-		"verizon.conf:1:1",
-		`<pre class="code-block structure-code">filter orphan_export { reject; }</pre>`,
-		`<pre class="code-block structure-code">filter verizon_in { accept; }</pre>`,
+		`href="/policies/new"`,
+		`href="/policies/orphan_export/edit"`,
 		`action="/policies/orphan_export/delete"`,
-		"birdy stages no new filter",
+		`<span class="badge">CUSTOM</span>`,
 	} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the policies page should contain %q", want)
 		}
 	}
 	for _, unwanted := range []string{
+		"Declared at",
+		"birdy stages no new filter",
+		"A filter body is code",
+		"Filter code",
 		"MODEL_IMPORT",
-		`href="/policies/orphan_export/edit"`,
 		"<textarea",
 	} {
 		if strings.Contains(page, unwanted) {
@@ -66,7 +68,7 @@ func TestAdaptivePoliciesListShowsNamedFiltersReadOnly(t *testing.T) {
 	}
 }
 
-// policyNames lists the model rows, so a test can prove a native route wrote none
+// policyNames lists the model rows, so a test can prove an Adaptive route wrote none
 // beside the built-ins the store seeds.
 func policyNames(t *testing.T, env *testEnv) []string {
 	t.Helper()
@@ -81,75 +83,90 @@ func policyNames(t *testing.T, env *testEnv) []string {
 	return names
 }
 
-func TestAdaptivePolicyDeleteStagesTheRemovalAndKeepsTheDraft(t *testing.T) {
+func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T) {
 	env := policyEnv(t)
-	before := policyNames(t, env)
-	saveTestDraft(t, env, localDrafts(t, env), neighborDraft("10.77.3.4"))
+	model := policyNames(t, env)
+	before := readAdaptiveFile(t, env.confPath)
+	body := "if net = 192.0.2.0/24 then accept;\n  reject;"
 
-	assertSeeOther(t, deleteStagedFilter(t, env, "orphan_export"), "delete unused filter")
+	create := url.Values{"name": {"orphan_import"}, "file": {peerFile(env)}, "body": {body}}
+	rec := postAdaptiveForm(t, env, "/policies/new", create)
+	assertSeeOther(t, rec, "create a filter")
+	if flash := flashOf(rec); !strings.Contains(flash, "Staged a new policy orphan_import (draft revision 1).") {
+		t.Errorf("flash = %q, want the staged create", flash)
+	}
 	draft := storedDraft(t, env)
-	if len(draft.Changes.Peers) != 1 || draft.Changes.Peers[0].Neighbor == nil ||
-		*draft.Changes.Peers[0].Neighbor != "10.77.3.4" {
-		t.Fatalf("the pending peer edit was lost: %+v", draft.Changes.Peers)
+	if len(draft.Changes.Policies) != 1 {
+		t.Fatalf("staged policies = %+v, want one", draft.Changes.Policies)
 	}
-	want := configmap.PolicyDraft{Name: "orphan_export", Kind: configmap.ChangeDelete}
-	if len(draft.Changes.Policies) != 1 || draft.Changes.Policies[0] != want {
-		t.Fatalf("staged policies = %+v, want %+v", draft.Changes.Policies, want)
+	change := draft.Changes.Policies[0]
+	if change.Name != "orphan_import" || change.Kind != configmap.ChangeCreate || change.File != peerFile(env) ||
+		change.Body == nil || *change.Body != body {
+		t.Fatalf("staged filter = %+v, want the body and the chosen file", change)
 	}
-	if got := readAdaptiveFile(t, env.confPath); got != adaptivePolicyConf {
-		t.Errorf("the delete wrote the entry file:\n%s", got)
+	if got := readAdaptiveFile(t, env.confPath); got != before {
+		t.Errorf("the create wrote the entry file:\n%s", got)
 	}
-	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf", `router id 10.99.0.1;
-include "bgp.d/*.conf";
-cli "/run/birdy/bird.ctl";
-`)
-	if row := tableRowNaming(t, env.do(t, "GET", "/policies", nil).Body.String(), "orphan_export"); !strings.Contains(row, "pending removal") {
-		t.Errorf("the row does not show the staged removal: %s", row)
-	}
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bgp.d/verizon.conf",
+		"filter orphan_import {\n"+body+"\n}\n\n"+adaptivePeerConf)
 
-	rec := deleteStagedFilter(t, env, "verizon_in")
-	if !strings.Contains(flashOf(rec), "a channel of the config still names this filter") {
-		t.Errorf("flash = %q, want the in-use blocker", flashOf(rec))
-	}
-	if after := storedDraft(t, env); len(after.Changes.Policies) != 1 {
-		t.Errorf("the refused removal staged a second change: %+v", after.Changes.Policies)
-	}
-	if after := policyNames(t, env); !slices.Equal(after, before) {
-		t.Errorf("the delete wrote the model: %v, want %v", after, before)
-	}
-}
-
-func TestAdaptivePolicyNativeRoutesDoNotWriteTheModel(t *testing.T) {
-	env := policyEnv(t)
-	before := policyNames(t, env)
-	post := url.Values{"name": {"FREE_FILTER"}, "direction": {store.DirImport},
-		"defaultRoute": {store.DefaultReject}, "bogonAsns": {store.BogonASNsAll}, "rov": {store.ROVOff}}
-
-	for _, request := range []struct {
-		method, path string
-		form         url.Values
-	}{
-		{method: http.MethodGet, path: "/policies/new?direction=import"},
-		{method: http.MethodPost, path: "/policies/new", form: post},
-		{method: http.MethodPost, path: "/policies/orphan_export/edit", form: post},
-	} {
-		rec := env.do(t, request.method, request.path, request.form)
-		if rec.Code != http.StatusSeeOther || !strings.Contains(flashOf(rec), "birdy stages no new filter") {
-			t.Errorf("%s %s: code=%d flash=%q", request.method, request.path, rec.Code, flashOf(rec))
+	edit := env.do(t, "GET", "/policies/orphan_export/edit", nil).Body.String()
+	for _, want := range []string{`<textarea id="body"`, "> reject;</textarea>", "filter orphan_export {"} {
+		if !strings.Contains(edit, want) {
+			t.Errorf("the edit form should contain %q", want)
 		}
 	}
+	unchanged := env.do(t, "POST", "/policies/orphan_export/edit", url.Values{
+		"draftView": {shownDraftView(t, env, "/policies/orphan_export/edit")}, "body": {" reject;"},
+	})
+	if flash := flashOf(unchanged); !strings.Contains(flash, "The form changed nothing on orphan_export; nothing was saved.") {
+		t.Errorf("flash = %q, want the unchanged refusal", flash)
+	}
 
-	rec := env.do(t, "GET", "/policies/orphan_export/edit", nil)
-	if rec.Code != http.StatusSeeOther || !strings.Contains(flashOf(rec), "A filter body is code") {
-		t.Errorf("the native edit form: code=%d flash=%q", rec.Code, flashOf(rec))
+	newBody := "reject;\n  accept;"
+	rec = postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"body": {newBody}})
+	assertSeeOther(t, rec, "edit a filter")
+	if flash := flashOf(rec); !strings.Contains(flash, "Staged a change to orphan_export (draft revision 2).") {
+		t.Errorf("flash = %q, want the staged edit", flash)
 	}
-	if rec := env.do(t, "GET", "/policies/MISSING/edit", nil); rec.Code != http.StatusNotFound {
-		t.Errorf("a name the files do not declare: code=%d, want 404", rec.Code)
+	draft = storedDraft(t, env)
+	if len(draft.Changes.Policies) != 2 {
+		t.Fatalf("staged policies = %+v, want the create and the update", draft.Changes.Policies)
 	}
-	if after := policyNames(t, env); !slices.Equal(after, before) {
-		t.Errorf("a native route wrote the model: %v, want %v", after, before)
+	if updated := draft.Changes.Policies[1]; updated.Name != "orphan_export" ||
+		updated.Kind != configmap.ChangeUpdate || updated.Body == nil || *updated.Body != newBody {
+		t.Fatalf("staged edit = %+v, want the new body", updated)
 	}
-	if _, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Errorf("a refused route left a draft: ok=%v err=%v", ok, err)
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf",
+		"router id 10.99.0.1;\nfilter orphan_export {\n"+newBody+"\n}\nfunction lab_helper() -> bool { return true; }\ninclude \"bgp.d/*.conf\";\ncli \"/run/birdy/bird.ctl\";\n")
+	if got := readAdaptiveFile(t, env.confPath); got != before {
+		t.Errorf("the edit wrote the entry file:\n%s", got)
+	}
+
+	escape := env.do(t, "POST", "/policies/orphan_export/edit", url.Values{
+		"draftView": {shownDraftView(t, env, "/policies/orphan_export/edit")},
+		"body":      {"accept;\n}\nprotocol bgp evil { neighbor 192.0.2.1 as 65000; }\nfilter tail {"},
+	})
+	if escape.Code != http.StatusOK {
+		t.Fatalf("a body that closes the block: code=%d body=%s", escape.Code, escape.Body.String())
+	}
+	if page := escape.Body.String(); !strings.Contains(page, "the body closes the filter block and writes outside it") {
+		t.Errorf("the form does not report the refused body:\n%s", page)
+	}
+	if after := storedDraft(t, env); len(after.Changes.Policies) != 2 {
+		t.Errorf("the refused body staged another change: %+v", after.Changes.Policies)
+	}
+
+	// birdy's parser accepts this body; only BIRD's own checker sees the symbol.
+	env.srv.birdBinary = failingBirdBinary(t, "bird: bird.conf:7:6 syntax error, unexpected CF_SYM_UNDEFINED")
+	gate := postAdaptiveForm(t, env, "/policies/orphan_export/edit", url.Values{"body": {"if missing_helper() then accept;\n  reject;"}})
+	if gate.Code != http.StatusOK || !strings.Contains(gate.Body.String(), "CF_SYM_UNDEFINED") {
+		t.Errorf("a body bird -p rejects: code=%d body=%s", gate.Code, gate.Body.String())
+	}
+	if after := storedDraft(t, env); len(after.Changes.Policies) != 2 {
+		t.Errorf("the bird -p rejection staged a change: %+v", after.Changes.Policies)
+	}
+	if after := policyNames(t, env); !slices.Equal(after, model) {
+		t.Errorf("an Adaptive route wrote the model: %v, want %v", after, model)
 	}
 }

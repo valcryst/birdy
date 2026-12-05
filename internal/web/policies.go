@@ -150,7 +150,7 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		s.handleAdaptivePolicyCreateRefusal(w, r)
+		s.handleAdaptivePolicyForm(w, r, "")
 		return
 	}
 	dir := r.URL.Query().Get("direction")
@@ -173,7 +173,7 @@ func (s *Server) handlePolicyEdit(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		s.handleAdaptivePolicyEditRefusal(w, r)
+		s.handleAdaptivePolicyForm(w, r, r.PathValue("name"))
 		return
 	}
 	p, ok := namedEntity(s, w, r, s.store.GetPolicyByName, "policy")
@@ -242,12 +242,13 @@ func idList(values []string) []int64 {
 }
 
 func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
-	// The create form and the edit form both post here. Adaptive mode stages neither,
-	// so one refusal answers both before any form value is read.
+	// The create form and the edit form both post here. Adaptive mode stages a
+	// filter body instead of a model row, so it answers both before a form value
+	// is read.
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		s.handleAdaptivePolicyCreateRefusal(w, r)
+		s.handleAdaptivePolicySave(w, r)
 		return
 	}
 	if err := r.ParseForm(); err != nil {

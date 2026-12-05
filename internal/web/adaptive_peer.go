@@ -170,6 +170,7 @@ type adaptivePeerFormView struct {
 	MultihopEditable bool
 	Switches         []adaptivePeerSwitch
 	ChannelFilters   []adaptiveChannelFilterField
+	PolicyNames      []string
 	ChannelLimits    []adaptiveChannelLimitField
 	ChannelOptions   []adaptiveChannelOptions
 	DraftView        string
@@ -380,7 +381,8 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 		v.Err = err.Error()
 		return v, nil
 	}
-	peer, found, problem := adaptivePeerByName(source, name)
+	projection := configmap.ProjectConfig(source.parsed)
+	peer, found, problem := adaptiveProjectedPeer(projection, name)
 	switch {
 	case problem != "":
 		v.Why = problem
@@ -421,6 +423,11 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.MultihopEditable = v.CanSave && multihop
 	v.Switches = adaptivePeerSwitchFields(peer, active, v.CanSave)
 	v.ChannelFilters = adaptiveChannelFilterFields(peer, active.Channels, v.CanSave)
+	for _, policy := range projection.Policies {
+		v.PolicyNames = append(v.PolicyNames, policy.Name)
+	}
+	slices.Sort(v.PolicyNames)
+	v.PolicyNames = slices.Compact(v.PolicyNames)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	return v, nil
 }
@@ -529,9 +536,13 @@ func keepStagedOption[T any](staged *T, stagedRemoved bool, change *T, changeRem
 // adaptivePeerByName finds the projection of one peer. A name the config declares
 // twice gets a sentence instead: a draft addresses a block by name, so the
 // updater refuses it and so does the form.
-func adaptivePeerByName(source adaptiveConfig, name string) (peer configmap.BGPSession, found bool, problem string) {
+func adaptivePeerByName(source adaptiveConfig, name string) (configmap.BGPSession, bool, string) {
+	return adaptiveProjectedPeer(configmap.ProjectConfig(source.parsed), name)
+}
+
+func adaptiveProjectedPeer(projection *configmap.Projection, name string) (peer configmap.BGPSession, found bool, problem string) {
 	count := 0
-	for _, candidate := range configmap.ProjectConfig(source.parsed).Peers {
+	for _, candidate := range projection.Peers {
 		if candidate.Name != name {
 			continue
 		}

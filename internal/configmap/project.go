@@ -119,6 +119,7 @@ func (p *Projection) projectPolicy(src string, node *birdcfg.Node) {
 		Name: words[1],
 		Span: node.Span,
 		Body: unsupportedConstruct(src, node, UnsupportedBlock, reasonFilterCode),
+		Text: filterBodyText(src, node),
 	})
 }
 
