@@ -24,7 +24,6 @@ const adaptiveBMPUnnamedPath = "@"
 type adaptiveBMPRow struct {
 	Name       string
 	PathName   string
-	Where      string
 	Address    string
 	Port       string
 	PrePolicy  bool
@@ -55,21 +54,16 @@ type adaptiveBMPView struct {
 	DraftView string
 }
 
-type adaptiveBMPNewView struct {
-	Active   string
-	ReadOnly bool
-	// Refused marks a post that still asked for a create, so the page says the
-	// change went nowhere rather than only that birdy cannot add the block.
-	Refused bool
-}
-
 type adaptiveBMPFormView struct {
 	Active   string
 	ReadOnly bool
 	Flash    string
+	// IsNew marks the form that stages a new protocol bmp block: the name is an
+	// input, and the RIB views are the block's own choice instead of a read-only
+	// statement of an existing block.
+	IsNew    bool
 	Name     string
 	PathName string
-	Where    string
 	Address  string
 	Port     string
 	// TxBufferLimit is empty when the block states no tx statement.
@@ -143,7 +137,6 @@ func adaptiveBMPRowFor(station configmap.BMPStation, sameName int, staged map[st
 	row := adaptiveBMPRow{
 		Name:          station.Name,
 		PathName:      adaptiveBMPPathName(station.Name),
-		Where:         station.Span.String(),
 		Address:       station.Address.Value,
 		Port:          station.Port.Value,
 		PrePolicy:     station.PrePolicy.Origin != 0,
@@ -174,17 +167,20 @@ func adaptiveBMPRowFor(station configmap.BMPStation, sameName int, staged map[st
 	return row
 }
 
-// handleAdaptiveBMPNew explains why the page cannot create a station. The updater
-// adds no protocol block of any type, so an adaptive create form would only promise
-// a save it must refuse.
+// handleAdaptiveBMPNew renders the form that stages a new protocol bmp block. It
+// reads the files and nothing else: no model row, no daemon query, no write.
 func (s *Server) handleAdaptiveBMPNew(w http.ResponseWriter, r *http.Request) {
-	render(w, s.log, "adaptive_bmp_new.html", adaptiveBMPNewView{
-		Active: "bmp", ReadOnly: s.readOnly, Refused: r.Method == http.MethodPost,
-	})
+	v, err := s.adaptiveBMPForm("", true)
+	if err != nil {
+		s.serverError(w, "read the adaptive BMP station", err)
+		return
+	}
+	v.Flash = s.flashMsg(w, r)
+	render(w, s.log, "adaptive_bmp_form.html", v)
 }
 
 func (s *Server) handleAdaptiveBMPForm(w http.ResponseWriter, r *http.Request) {
-	v, err := s.adaptiveBMPForm(adaptiveBMPBlockName(r.PathValue("name")))
+	v, err := s.adaptiveBMPForm(adaptiveBMPBlockName(r.PathValue("name")), false)
 	switch {
 	case errors.Is(err, errAdaptiveBMPStationMissing):
 		http.NotFound(w, r)
@@ -197,13 +193,9 @@ func (s *Server) handleAdaptiveBMPForm(w http.ResponseWriter, r *http.Request) {
 	render(w, s.log, "adaptive_bmp_form.html", v)
 }
 
-// handleAdaptiveBMPSave stages a changed station as the pending draft. It writes
-// no config file and no model row.
+// handleAdaptiveBMPSave stages a station as the pending draft. It writes no config
+// file and no model row.
 func (s *Server) handleAdaptiveBMPSave(w http.ResponseWriter, r *http.Request) {
-	if r.PathValue("name") == "" {
-		s.handleAdaptiveBMPNew(w, r)
-		return
-	}
 	finish, shown, ok := s.beginAdaptiveObjectWrite(w, r, "the BMP page")
 	if !ok {
 		return
@@ -215,11 +207,50 @@ func (s *Server) handleAdaptiveBMPSave(w http.ResponseWriter, r *http.Request) {
 		s.flashRedirect(w, r, adaptiveBMPPath, remoteModelPeerPinChanged, true)
 		return
 	}
+	if r.PathValue("name") == "" {
+		s.saveAdaptiveBMPCreate(w, r, shown)
+		return
+	}
 	s.saveAdaptiveBMPForm(w, r, shown)
 }
 
+// saveAdaptiveBMPCreate stages the submitted block and fills the form when the
+// updater refuses it. Placement is the updater's: the block goes to the entry file.
+func (s *Server) saveAdaptiveBMPCreate(w http.ResponseWriter, r *http.Request, shown string) {
+	v, err := s.adaptiveBMPForm("", true)
+	if err != nil {
+		s.serverError(w, "read the adaptive BMP station", err)
+		return
+	}
+	if v.Err != "" || !v.CanSave {
+		render(w, s.log, "adaptive_bmp_form.html", v)
+		return
+	}
+	change, valid := adaptiveBMPCreateChange(r, &v)
+	if !valid {
+		render(w, s.log, "adaptive_bmp_form.html", v)
+		return
+	}
+	outcome, err := s.saveAdaptiveObjectChange(r, configmap.Draft{BMPStations: []configmap.BMPStationDraft{change}},
+		func(pending configmap.Draft) configmap.Draft { return mergeBMPStationDraft(pending, change) },
+		shown, func(revision int64) string { return adaptiveBMPAudit(revision, change) })
+	if err != nil {
+		s.serverError(w, "save the config draft", err)
+		return
+	}
+	if outcome.Revision == 0 {
+		v.Err, v.Why, v.Blockers = outcome.Err, outcome.Why, outcome.Blockers
+		v.CanSave = v.Err == "" && v.Why == ""
+		render(w, s.log, "adaptive_bmp_form.html", v)
+		return
+	}
+	s.flashRedirect(w, r, adaptiveBMPPath, fmt.Sprintf(
+		"Staged a new BMP station %s (draft revision %d). Review it under Changes and apply it there.",
+		change.Name, outcome.Revision), false)
+}
+
 func (s *Server) saveAdaptiveBMPForm(w http.ResponseWriter, r *http.Request, shown string) {
-	v, err := s.adaptiveBMPForm(adaptiveBMPBlockName(r.PathValue("name")))
+	v, err := s.adaptiveBMPForm(adaptiveBMPBlockName(r.PathValue("name")), false)
 	switch {
 	case errors.Is(err, errAdaptiveBMPStationMissing):
 		http.NotFound(w, r)
@@ -300,16 +331,17 @@ func (s *Server) handleAdaptiveBMPDelete(w http.ResponseWriter, r *http.Request)
 			" was not staged: "+adaptiveOutcomeText(outcome), true)
 		return
 	}
-	s.flashRedirect(w, r, adaptiveBMPPath, fmt.Sprintf("Staged the removal of %s (draft revision %d). "+
-		"The config files and BIRD stay as they are until you apply it under Changes.",
+	s.flashRedirect(w, r, adaptiveBMPPath, fmt.Sprintf("Staged the removal of %s (draft revision %d).",
 		adaptiveBMPDisplayName(name), outcome.Revision), false)
 }
 
 const adaptiveBMPPendingRemoval = "A pending draft removes this BMP station. Apply or discard that draft under Changes first."
 
-// adaptiveBMPForm reads the files once and builds the page of one station.
-func (s *Server) adaptiveBMPForm(name string) (adaptiveBMPFormView, error) {
-	v := adaptiveBMPFormView{Active: "bmp", ReadOnly: s.readOnly, Name: name,
+// adaptiveBMPForm reads the files once and builds the page of one station, or the
+// form of a new block when isNew is set. An unnamed block is addressed by an empty
+// name too, so the create form cannot be told apart by the name alone.
+func (s *Server) adaptiveBMPForm(name string, isNew bool) (adaptiveBMPFormView, error) {
+	v := adaptiveBMPFormView{Active: "bmp", ReadOnly: s.readOnly, IsNew: isNew, Name: name,
 		PathName: adaptiveBMPPathName(name), Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
@@ -317,6 +349,11 @@ func (s *Server) adaptiveBMPForm(name string) (adaptiveBMPFormView, error) {
 		return v, nil
 	}
 	draftOK := s.readBMPFormDraft(source, &v)
+	if v.IsNew {
+		v.fillNewBMPStation()
+		v.applyBMPFormRefusals(source, draftOK)
+		return v, nil
+	}
 	station, count := adaptiveBMPStationByName(source, name)
 	if count == 0 {
 		return v, errAdaptiveBMPStationMissing
@@ -356,7 +393,7 @@ func (v *adaptiveBMPFormView) applyBMPFormRefusals(source adaptiveConfig, draftO
 	if v.Why == "" {
 		v.Why = global
 	}
-	v.CanDelete = draftOK && global == "" && v.DeleteReason == "" && !v.PendingRemoval
+	v.CanDelete = !v.IsNew && draftOK && global == "" && v.DeleteReason == "" && !v.PendingRemoval
 	if v.PendingRemoval {
 		v.Why = adaptiveBMPPendingRemoval
 		v.CanDelete = false
@@ -364,11 +401,19 @@ func (v *adaptiveBMPFormView) applyBMPFormRefusals(source adaptiveConfig, draftO
 	v.CanSave = v.Err == "" && v.Why == ""
 }
 
+// fillNewBMPStation sets what a new block starts from: the conventional BMP port and
+// both RIB views, which is what the native page offers too. BIRD takes no default
+// port, so the field is never empty.
+func (v *adaptiveBMPFormView) fillNewBMPStation() {
+	v.Port = "1790"
+	v.PrePolicy = true
+	v.PostPolicy = true
+}
+
 // fillBMPStation copies the projected block into the form and decides field by
 // field what the updater can rewrite. The pending draft overlay comes last so the
 // page shows what an apply would write, not only the bytes on disk.
 func (v *adaptiveBMPFormView) fillBMPStation(station configmap.BMPStation) {
-	v.Where = station.Span.String()
 	v.Address = station.Address.Value
 	v.Port = station.Port.Value
 	v.TxBufferLimit = station.TxBufferLimit.Value

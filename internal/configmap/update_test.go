@@ -217,6 +217,14 @@ protocol bgp P {
 			draft:  configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{{Kind: configmap.ChangeUpdate, Host: pointer("10.99.0.32")}}},
 			reason: "the config has several blocks of this type and none of them is named",
 		},
+		{
+			name:  "new bmp station under a name the config uses",
+			files: birdConf("protocol bmp collector {\n  station address ip 192.0.2.20 port 1790;\n}\n"),
+			draft: configmap.Draft{BMPStations: []configmap.BMPStationDraft{{
+				Name: "collector", Kind: configmap.ChangeCreate, Address: pointer("192.0.2.30"), Port: pointer(int64(1790)),
+			}}},
+			reason: "the config already declares this name",
+		},
 	}
 }
 

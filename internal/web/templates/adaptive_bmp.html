@@ -27,23 +27,17 @@
 				<div class="card-header">
 					<h1 class="card-title">{{template "icon-activity"}}Stations in your config files {{template "help-button" "adaptive-bmp-help"}}</h1>
 					<div class="card-header-actions">
+						{{if .CanEdit}}<a class="btn btn-success" href="/bmp/new">{{template "icon-plus"}}Add station</a>{{end}}
 						<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
 					</div>
 				</div>
 				<div popover id="adaptive-bmp-help" class="section-help" aria-label="About BMP stations">
 					{{template "help-close" "adaptive-bmp-help"}}
 					<p>
-						These are the <span class="mono">protocol bmp</span> blocks of your config files. Saving stages a change;
-						the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
-						birdy rewrites an existing station's address, port and tx buffer limit only. It never adds a block,
-						and the monitoring RIB options stay as written.
+						These are the <span class="mono">protocol bmp</span> blocks of your config files.
+						birdy can add a station and rewrite a declared block's address, port and tx buffer limit;
+						the <span class="mono">monitoring rib in</span> statements of a declared block stay as written.
 					</p>
-				</div>
-
-				<div class="card-body preview-note">
-					<strong>Adding a station stays in the config files.</strong>
-					The updater does not add a <span class="mono">protocol bmp</span> block. Add the block to your files,
-					then adopt them; it appears here for address, port and send buffer edits.
 				</div>
 
 				{{if .Err}}<div class="card-body error-text">{{.Err}}</div>{{end}}
@@ -66,7 +60,7 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Station</th><th>RIB views</th><th>Send buffer</th><th>Declared at</th><th>In BIRD</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Station</th><th>RIB views</th><th>Send buffer</th><th>In BIRD</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Stations}}
 						<tr>
@@ -86,7 +80,6 @@
 								{{if and (not .PrePolicy) (not .PostPolicy)}}<span class="text-muted">state only</span>{{end}}
 							</td>
 							<td class="mono">{{if .TxBufferLimit}}{{.TxBufferLimit}} MB{{else}}<span class="text-muted">BIRD default</span>{{end}}</td>
-							<td class="mono">{{.Where}}</td>
 							<td>
 								{{if .Name}}
 									{{$live := index $.Live .Name}}
@@ -99,7 +92,7 @@
 									{{if not .EditReason}}<a class="icon-action a-primary" href="/bmp/{{.PathName}}/edit" title="Edit {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}" aria-label="Edit {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}">{{template "icon-edit"}}</a>
 									{{else}}<span class="badge" title="{{.EditReason}}">read-only</span>{{end}}
 									{{if and (not .DeleteReason) (not .PendingRemoval)}}
-									<form method="post" action="/bmp/{{.PathName}}/delete" data-confirm="Stage the removal of {{if .Name}}BMP station {{.Name}}{{else}}the unnamed protocol bmp block{{end}}? The config files and BIRD stay as they are until you apply the draft.">
+									<form method="post" action="/bmp/{{.PathName}}/delete" data-confirm="Stage the removal of {{if .Name}}BMP station {{.Name}}{{else}}the unnamed protocol bmp block{{end}}?">
 										<input type="hidden" name="draftView" value="{{$.DraftView}}">
 										<button type="submit" class="icon-action a-danger" title="Stage the removal of {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}" aria-label="Stage the removal of {{if .Name}}{{.Name}}{{else}}the unnamed protocol bmp block{{end}}">{{template "icon-trash"}}</button>
 									</form>
@@ -108,9 +101,9 @@
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="7" class="empty">
+						<tr><td colspan="6" class="empty">
 							No <span class="mono">protocol bmp</span> block is declared in your config files.
-							birdy cannot add one from this page; add it in the files and adopt them.
+							{{if .CanEdit}}<a href="/bmp/new">Add one</a> to stream session data to a collector.{{end}}
 						</td></tr>
 						{{end}}
 					</tbody>

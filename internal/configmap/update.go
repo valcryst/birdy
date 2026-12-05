@@ -80,6 +80,21 @@ func (u *draftBuilder) claim(key, object, field string) bool {
 	return true
 }
 
+// newNameWritable checks the name a draft gives a block it adds: one word the
+// config does not use for any object, since BIRD keeps protocols, templates,
+// filters and defines in one namespace.
+func (u *draftBuilder) newNameWritable(object, name string) bool {
+	if problem := validateDraftValue(valueWord, name); problem != "" {
+		u.block(object, "name", problem, birdcfg.Span{})
+		return false
+	}
+	if u.index.declaresName(name) {
+		u.block(object, "", reasonNameTaken, birdcfg.Span{})
+		return false
+	}
+	return true
+}
+
 // resolve returns the one block a declaration names and records why it cannot be
 // written when there is none or more than one.
 func (u *draftBuilder) resolve(decl declaration, object, field, missing string) (blockRef, bool) {

@@ -3,7 +3,6 @@ package configmap
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/floreabogdan/birdy/internal/birdcfg"
 )
@@ -17,7 +16,7 @@ func (u *draftBuilder) createPeer(draft PeerDraft) {
 	if !u.claim("peer:"+draft.Name, object, "") {
 		return
 	}
-	if !u.newPeerNameWritable(draft) {
+	if !u.newNameWritable(object, draft.Name) {
 		return
 	}
 	file, ok := u.peerTargetFile(draft)
@@ -38,21 +37,7 @@ func (u *draftBuilder) createPeer(draft PeerDraft) {
 	if !ok {
 		return
 	}
-	u.appendBlock(file, renderPeerBlock(peerHeader(draft), statements, channels))
-}
-
-// newPeerNameWritable checks the name a create writes: one word the config does not use.
-func (u *draftBuilder) newPeerNameWritable(draft PeerDraft) bool {
-	object := "peer " + draft.Name
-	if problem := validateDraftValue(valueWord, draft.Name); problem != "" {
-		u.block(object, "name", problem, birdcfg.Span{})
-		return false
-	}
-	if u.index.declaresName(draft.Name) {
-		u.block(object, "", reasonNameTaken, birdcfg.Span{})
-		return false
-	}
-	return true
+	u.appendBlock(file, renderConfigBlock(peerHeader(draft), slices.Concat(statements, channels)))
 }
 
 // newPeerStatements renders the statements of a new peer in the order a hand-written
@@ -251,21 +236,6 @@ func peerHeader(draft PeerDraft) string {
 		return "protocol bgp " + draft.Name
 	}
 	return "protocol bgp " + draft.Name + " from " + draft.Template
-}
-
-// renderPeerBlock renders a new protocol bgp block at the top level of its file, in
-// the two-space style the configs of the corpus use.
-func renderPeerBlock(header string, statements, channels []string) string {
-	var out strings.Builder
-	out.WriteString(header + " {\n")
-	for _, statement := range statements {
-		out.WriteString("  " + statement + "\n")
-	}
-	for _, channel := range channels {
-		out.WriteString("  " + channel + "\n")
-	}
-	out.WriteString("}")
-	return out.String()
 }
 
 // peerTargetFile is the file a new peer is appended to: the file that holds the

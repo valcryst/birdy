@@ -153,4 +153,10 @@ type BMPStationDraft struct {
 	Address       *string
 	Port          *int64
 	TxBufferLimit *int64
+
+	// PrePolicy and PostPolicy are create-only: a new block states the RIB views it
+	// monitors, while an update leaves the monitoring statements as written. A false
+	// value is written as the statement's absence, which is BIRD's default.
+	PrePolicy  *bool
+	PostPolicy *bool
 }

@@ -137,6 +137,18 @@ func beforeFirstStatement(file *birdcfg.File) insertAnchor {
 	return insertAnchor{file: file, offset: offset, between: "\n", after: "\n"}
 }
 
+// renderConfigBlock renders a block at the top level of its file, in the two-space
+// style the configs of the corpus use.
+func renderConfigBlock(header string, lines []string) string {
+	var out strings.Builder
+	out.WriteString(header + " {\n")
+	for _, line := range lines {
+		out.WriteString("  " + line + "\n")
+	}
+	out.WriteString("}")
+	return out.String()
+}
+
 // appendAtEnd returns the edit that appends blocks to the end of a file with one
 // blank line between them. A file that already ends with a blank line keeps it,
 // because the alternative would rewrite bytes the draft never asked about.

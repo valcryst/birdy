@@ -59,7 +59,7 @@ func (u *draftBuilder) cloneFieldsWritable(draft PeerDraft) bool {
 		u.block(object, "", reasonCloneExtraField, birdcfg.Span{})
 		return false
 	}
-	if !u.newPeerNameWritable(draft) {
+	if !u.newNameWritable(object, draft.Name) {
 		return false
 	}
 	if draft.Neighbor == nil {

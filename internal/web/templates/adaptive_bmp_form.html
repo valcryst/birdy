@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy - {{if .Name}}{{.Name}}{{else}}unnamed BMP station{{end}}</title>
+	<title>birdy - {{if .IsNew}}new BMP station{{else if .Name}}{{.Name}}{{else}}unnamed BMP station{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -11,16 +11,13 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<span class="page-eyebrow">Edit BMP station</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/bmp">BMP</a><span class="sep">/</span><span class="current mono">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</span></div>
+				<span class="page-eyebrow">{{if .IsNew}}New BMP station{{else}}Edit BMP station{{end}}</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/bmp">BMP</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else if .Name}}{{.Name}}{{else}}unnamed{{end}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>
-					<h1>Edit {{if .Name}}{{.Name}}{{else}}unnamed BMP station{{end}}</h1>
-					<div class="page-sub">
-						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
-						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
-					</div>
+					<h1>{{if .IsNew}}Add BMP station{{else}}Edit {{if .Name}}{{.Name}}{{else}}unnamed BMP station{{end}}{{end}}</h1>
+					<div class="page-sub">The monitoring collector BIRD streams every session's data to.</div>
 				</div>
 			</div>
 
@@ -50,18 +47,27 @@
 			{{end}}
 
 			{{if not .Err}}
-			{{if .CanSave}}<form method="post" action="/bmp/{{.PathName}}/edit">
+			{{if .CanSave}}<form method="post" action="{{if .IsNew}}/bmp/new{{else}}/bmp/{{.PathName}}/edit{{end}}">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			{{end}}
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-activity"}}Station</span></div>
 				<div class="card-body">
+					{{if .IsNew}}
+					<div class="field">
+						<label for="name">Name</label>
+						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						<div class="hint">Becomes the BIRD protocol name, e.g. <span class="mono">bmp_collector</span>.</div>
+						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					{{else}}
 					<div class="field">
 						<label>Name</label>
 						<div class="mono">{{if .Name}}{{.Name}}{{else}}unnamed{{end}}</div>
 						{{if .Name}}<div class="hint">The protocol name addresses this block and cannot be changed here.</div>
 						{{else}}<div class="hint">This block has no protocol name. birdy addresses it because it is the only <span class="mono">protocol bmp</span> block.</div>{{end}}
 					</div>
+					{{end}}
 					<div class="field-row">
 						<div class="field">
 							<label for="address">Station address</label>
@@ -72,7 +78,7 @@
 						<div class="field">
 							<label for="port">Port</label>
 							<input type="number" id="port" name="port" class="mono" value="{{.Port}}" min="1" max="65535" required{{if or (not .CanSave) .PortReadOnly}} disabled{{end}}>
-							{{if .PortReason}}<div class="hint">{{.PortReason}}</div>{{else}}<div class="hint">BMP is 1790 by convention.</div>{{end}}
+							{{if .PortReason}}<div class="hint">{{.PortReason}}</div>{{else}}<div class="hint">BIRD refuses a station without a port. BMP is 1790 by convention.</div>{{end}}
 							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
 						</div>
 					</div>
@@ -85,6 +91,16 @@
 						{{with index .Errs "txBufferLimit"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
 
+					{{if .IsNew}}
+					<div class="checks">
+						<label class="check"><input type="checkbox" name="monitorPre" {{if .PrePolicy}}checked{{end}}> Monitor pre-policy RIB</label>
+						<label class="check"><input type="checkbox" name="monitorPost" {{if .PostPolicy}}checked{{end}}> Monitor post-policy RIB</label>
+					</div>
+					<div class="hint">
+						Pre-policy is what the peer sent; post-policy is what your import filters kept. With neither, the collector
+						still sees session up/down and statistics, just no route contents.
+					</div>
+					{{else}}
 					<div class="checks">
 						<label class="check"><input type="checkbox" {{if .PrePolicy}}checked{{end}} disabled> Monitor pre-policy RIB</label>
 						<label class="check"><input type="checkbox" {{if .PostPolicy}}checked{{end}} disabled> Monitor post-policy RIB</label>
@@ -93,12 +109,13 @@
 						Read-only here: birdy stages no monitoring change. Edit the <span class="mono">monitoring rib in</span>
 						statements in the config files to change what the collector receives.
 					</div>
+					{{end}}
 				</div>
 			</div>
 
 			{{if .CanSave}}
 			<div class="form-actions">
-				<button type="submit" class="btn btn-primary">Stage change</button>
+				<button type="submit" class="btn btn-primary">{{if .IsNew}}Stage new station{{else}}Stage change{{end}}</button>
 				<a class="btn" href="/bmp">Cancel</a>
 			</div>
 			</form>
@@ -111,7 +128,7 @@
 			{{if .Err}}<div class="form-actions"><a class="btn" href="/bmp">Back to BMP</a></div>{{end}}
 
 			{{if .CanDelete}}
-			<form method="post" action="/bmp/{{.PathName}}/delete" data-confirm="Stage the removal of {{if .Name}}BMP station {{.Name}}{{else}}the unnamed protocol bmp block{{end}}? The config files and BIRD stay as they are until you apply the draft.">
+			<form method="post" action="/bmp/{{.PathName}}/delete" data-confirm="Stage the removal of {{if .Name}}BMP station {{.Name}}{{else}}the unnamed protocol bmp block{{end}}?">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="form-actions">
 				<button type="submit" class="btn btn-danger">{{template "icon-trash"}}Stage removal</button>

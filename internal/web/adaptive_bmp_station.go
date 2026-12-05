@@ -143,6 +143,51 @@ func adaptiveBMPDraftFromForm(v *adaptiveBMPFormView, input adaptiveBMPFormInput
 	return change
 }
 
+// adaptiveBMPCreateChange reads the create form into the change a stage would write.
+// The field messages are the native form's, so the same value is refused here and
+// there; only a name the pending draft already changes is the page's own check.
+func adaptiveBMPCreateChange(r *http.Request, v *adaptiveBMPFormView) (configmap.BMPStationDraft, bool) {
+	v.Name = strings.TrimSpace(r.FormValue("name"))
+	v.Address = strings.TrimSpace(r.FormValue("address"))
+	v.Port = strings.TrimSpace(r.FormValue("port"))
+	v.TxBufferLimit = strings.TrimSpace(r.FormValue("txBufferLimit"))
+	v.PrePolicy = r.FormValue("monitorPre") == "on"
+	v.PostPolicy = r.FormValue("monitorPost") == "on"
+	station := store.BMPStation{
+		Name: v.Name, Address: v.Address, Port: formInt(r, "port"),
+		PrePolicy: v.PrePolicy, PostPolicy: v.PostPolicy,
+		TxBufferLimit: formInt(r, "txBufferLimit"), Enabled: true,
+	}
+	for field, message := range station.Validate() {
+		v.Errs[field] = message
+	}
+	if _, staged := v.staged[v.Name]; staged && v.Errs["name"] == "" {
+		v.Errs["name"] = "A pending draft already changes a BMP station with this name."
+	}
+	if len(v.Errs) != 0 {
+		return configmap.BMPStationDraft{}, false
+	}
+	return adaptiveBMPCreatedDraft(station), true
+}
+
+// adaptiveBMPCreatedDraft names what a new block states. Both RIB views travel with
+// the change, so an unticked box stays a decision of this draft instead of a field a
+// later merge could fill in. A send buffer of zero states no statement, which is
+// BIRD's default.
+func adaptiveBMPCreatedDraft(station store.BMPStation) configmap.BMPStationDraft {
+	name, address, port := station.Name, station.Address, int64(station.Port)
+	pre, post := station.PrePolicy, station.PostPolicy
+	change := configmap.BMPStationDraft{
+		Name: name, Kind: configmap.ChangeCreate,
+		Address: &address, Port: &port, PrePolicy: &pre, PostPolicy: &post,
+	}
+	if station.TxBufferLimit > 0 {
+		limit := int64(station.TxBufferLimit)
+		change.TxBufferLimit = &limit
+	}
+	return change
+}
+
 func stagedBMPStations(pending configmap.Draft) map[string]configmap.BMPStationDraft {
 	staged := make(map[string]configmap.BMPStationDraft, len(pending.BMPStations))
 	for _, station := range pending.BMPStations {
@@ -184,8 +229,11 @@ func adaptiveBMPAudit(revision int64, change configmap.BMPStationDraft) string {
 		object = "BMP station " + change.Name
 	}
 	message := fmt.Sprintf("saved pending config draft revision %d: %s", revision, object)
-	if change.Kind == configmap.ChangeDelete {
+	switch change.Kind {
+	case configmap.ChangeDelete:
 		return message + " removed"
+	case configmap.ChangeCreate:
+		return message + " created"
 	}
 	return message + " updated"
 }

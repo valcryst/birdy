@@ -1,6 +1,10 @@
 package configmap
 
-import "github.com/floreabogdan/birdy/internal/birdcfg"
+import (
+	"strconv"
+
+	"github.com/floreabogdan/birdy/internal/birdcfg"
+)
 
 func (u *draftBuilder) applyRPKIServers(servers []RPKIServerDraft) {
 	for _, draft := range servers {
@@ -29,6 +33,10 @@ func (u *draftBuilder) applyBMPStations(stations []BMPStationDraft) {
 		if !u.claim("bmp:"+draft.Name, object, "") {
 			continue
 		}
+		if draft.Kind == ChangeCreate {
+			u.createBMPStation(draft, object)
+			continue
+		}
 		ref, ok := u.protocolRef("bmp", draft.Name, object)
 		if !ok {
 			continue
@@ -39,9 +47,74 @@ func (u *draftBuilder) applyBMPStations(stations []BMPStationDraft) {
 		case ChangeDelete:
 			u.edits = append(u.edits, deleteStatement(ref))
 		default:
-			u.block(object, "", reasonCreateBlockMissing, birdcfg.Span{})
+			u.block(object, "", reasonKindUnknown, birdcfg.Span{})
 		}
 	}
+}
+
+// createBMPStation renders the protocol bmp block a draft adds. The block goes to the
+// end of the entry file, behind every include, so the name it takes is declared last.
+func (u *draftBuilder) createBMPStation(draft BMPStationDraft, object string) {
+	if !u.newNameWritable(object, draft.Name) {
+		return
+	}
+	statements, ok := u.newBMPStatements(draft, object)
+	if !ok {
+		return
+	}
+	u.appendBlock(u.index.entry(), renderConfigBlock("protocol bmp "+draft.Name, statements))
+}
+
+// newBMPStatements renders the statements of a new protocol bmp block in the order
+// the BIRD example and the native page write them: the station, its RIB views, then
+// the send buffer.
+func (u *draftBuilder) newBMPStatements(draft BMPStationDraft, object string) ([]string, bool) {
+	station, ok := u.newBMPStationStatement(draft, object)
+	if !ok {
+		return nil, false
+	}
+	statements := []string{station}
+	if draft.PrePolicy != nil && *draft.PrePolicy {
+		statements = append(statements, "monitoring rib in pre_policy;")
+	}
+	if draft.PostPolicy != nil && *draft.PostPolicy {
+		statements = append(statements, "monitoring rib in post_policy;")
+	}
+	if draft.TxBufferLimit == nil {
+		return statements, true
+	}
+	if problem := bmpBufferLimitProblem(*draft.TxBufferLimit); problem != "" {
+		u.block(object, "tx buffer limit", problem, birdcfg.Span{})
+		return nil, false
+	}
+	return append(statements, "tx buffer limit "+strconv.FormatInt(*draft.TxBufferLimit, 10)+";"), true
+}
+
+// newBMPStationStatement renders the one statement BIRD needs to reach the collector.
+// Both parts are required: a protocol bmp without an address or a port does not load.
+func (u *draftBuilder) newBMPStationStatement(draft BMPStationDraft, object string) (string, bool) {
+	if draft.Address == nil || draft.Port == nil {
+		u.block(object, "station", reasonCreateNeedsStation, birdcfg.Span{})
+		return "", false
+	}
+	if problem := validateDraftValue(valueAddress, *draft.Address); problem != "" {
+		u.block(object, "station", problem, birdcfg.Span{})
+		return "", false
+	}
+	if *draft.Port < 1 || *draft.Port > 65535 {
+		u.block(object, "station", reasonStationPort, birdcfg.Span{})
+		return "", false
+	}
+	return "station address ip " + *draft.Address + " port " + strconv.FormatInt(*draft.Port, 10) + ";", true
+}
+
+// bmpBufferLimitProblem reports why BIRD would refuse a send buffer limit, or an
+// empty string when it takes the value.
+func bmpBufferLimitProblem(limit int64) string {
+	if limit < 1 {
+		return reasonBufferLimitRange
+	}
+	return ""
 }
 
 func rpkiObject(name string) string {
@@ -150,6 +223,10 @@ func (u *draftBuilder) replaceValue(ref blockRef, target draftTarget, value *str
 }
 
 func (u *draftBuilder) updateBMPStation(draft BMPStationDraft, ref blockRef, object string) {
+	if draft.PrePolicy != nil || draft.PostPolicy != nil {
+		u.block(object, "monitoring rib in", reasonUpdateCreateField, ref.node.Span)
+		return
+	}
 	u.updateStation(ref, object, draft.Address, draft.Port)
 	u.updateTxBufferLimit(ref, object, draft.TxBufferLimit)
 }
@@ -187,6 +264,10 @@ func (u *draftBuilder) updateStation(ref blockRef, object string, address *strin
 
 func (u *draftBuilder) updateTxBufferLimit(ref blockRef, object string, limit *int64) {
 	if limit == nil {
+		return
+	}
+	if problem := bmpBufferLimitProblem(*limit); problem != "" {
+		u.block(object, "tx buffer limit", problem, birdcfg.Span{})
 		return
 	}
 	nodes := childStatements(ref, "tx")

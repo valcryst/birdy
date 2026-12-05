@@ -190,6 +190,27 @@ func updateWriteCases() []writeCase {
 				"ip 192.0.2.20 port 1790", "ip 192.0.2.21 port 1791", "limit 64", "limit 128")),
 		},
 		{
+			name:  "new bmp station block",
+			files: birdConf(serverConfig),
+			draft: configmap.Draft{BMPStations: []configmap.BMPStationDraft{{
+				Name:          "collector",
+				Kind:          configmap.ChangeCreate,
+				Address:       pointer("192.0.2.30"),
+				Port:          pointer(int64(1790)),
+				PrePolicy:     pointer(true),
+				PostPolicy:    pointer(true),
+				TxBufferLimit: pointer(int64(128)),
+			}}},
+			want: birdConf(serverConfig + `
+protocol bmp collector {
+  station address ip 192.0.2.30 port 1790;
+  monitoring rib in pre_policy;
+  monitoring rib in post_policy;
+  tx buffer limit 128;
+}
+`),
+		},
+		{
 			name:  "router id",
 			files: birdConf(routerConfig),
 			draft: configmap.Draft{RouterID: pointer("10.99.0.9")},
