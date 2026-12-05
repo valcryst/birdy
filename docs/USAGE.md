@@ -1,4 +1,4 @@
-# birdy-ng — usage & configuration guide
+# birdy-ng: usage & configuration guide
 
 birdy-ng is a single Go binary you run **on a BIRD 2.x router** (BIRD 3.3.x is
 opt-in). It reads BIRD's control socket to show you what every BGP session is
@@ -58,18 +58,18 @@ over a local Unix control socket. It is not a controller for a fleet.
   to check them separately. Tests use BIRD 3.3.4.
 - The **`bird` binary** on `PATH` (or point `--bird-binary` at it). birdy-ng shells
   out to `bird -p` to syntax-check a candidate config before it is ever applied.
-  This is the same binary as the daemon — installing BIRD gives you both.
+  This is the same binary as the daemon: installing BIRD gives you both.
 - Linux or FreeBSD. A 64-bit or 32-bit CPU; the release ships `linux/amd64`,
   `linux/arm64`, `linux/arm`, `freebsd/amd64`, and macOS builds.
 
 **Optional runtime extras:**
 
-- **bgpq4** — one-click expansion of an IRR `AS-SET` into a prefix set (the prefixes)
+- **bgpq4**: one-click expansion of an IRR `AS-SET` into a prefix set (the prefixes)
   or an AS set (the origin ASNs), and scheduled auto-refresh of either. Used
   automatically when installed; nothing to enable.
-- **A local RPKI validator** speaking RTR (Routinator, StayRTR, rpki-client) — for
+- **A local RPKI validator** speaking RTR (Routinator, StayRTR, rpki-client) for
   origin validation. You can start with a public RTR endpoint instead.
-- **Outbound HTTPS** — for PeeringDB lookups (on by default; `--peeringdb=false` to disable) or
+- **Outbound HTTPS** for PeeringDB lookups (on by default; `--peeringdb=false` to disable) or
   email alerts (SMTP).
 
 **Build (only if you compile birdy-ng yourself):**
@@ -99,7 +99,7 @@ systemctl status bird
 sudo birdc show status          # birdc is BIRD's own client
 ```
 
-### bgpq4 (optional — IRR expansion)
+### bgpq4 (optional, IRR expansion)
 
 ```sh
 sudo apt install bgpq4
@@ -112,7 +112,7 @@ instead of expanding an `AS-SET`.
 ### An RPKI validator (optional)
 
 Run a validator locally and point an RTR server entry at it in the birdy-ng UI, or
-begin with a public endpoint. birdy-ng never dials RTR itself — it configures BIRD to.
+begin with a public endpoint. birdy-ng never dials RTR itself: it configures BIRD to.
 
 ### Go (only to build from source)
 
@@ -125,7 +125,7 @@ prebuilt binary or use Docker.
 
 Pick one. All three put a single binary on the router.
 
-### Option A — download a release binary
+### Option A: download a release binary
 
 Grab the archive for your platform from the
 [latest release](https://github.com/floreabogdan/birdy/releases/latest), verify it
@@ -148,7 +148,7 @@ gh attestation verify birdy_*_linux_amd64.tar.gz -R floreabogdan/birdy
 gh attestation verify oci://ghcr.io/floreabogdan/birdy:0.7.1 -R floreabogdan/birdy
 ```
 
-### Option B — `go install`
+### Option B: `go install`
 
 ```sh
 go install github.com/floreabogdan/birdy/cmd/birdy@latest
@@ -166,7 +166,7 @@ scp birdy user@router:/tmp/birdy
 ssh user@router 'sudo install /tmp/birdy /usr/local/bin/birdy'
 ```
 
-### Option C — Docker
+### Option C: Docker
 
 A multi-arch image is published to the GitHub Container Registry. Share BIRD's
 control socket into the container and publish the UI only to the host loopback.
@@ -176,7 +176,7 @@ for the full setup.
 ### A user to run it as
 
 birdy-ng needs to **read BIRD's control socket**, which is owned by group `bird`. Run
-it as an unprivileged user in that group — not as root. The sample unit in
+it as an unprivileged user in that group, not as root. The sample unit in
 [`deploy/birdy.service`](../deploy/birdy.service) does exactly this:
 
 ```ini
@@ -203,7 +203,7 @@ sudo install -d -m 0750 -o birdy -g bird /var/lib/birdy
 
 For **apply** to work, the `birdy` user also needs write access to the `/etc/bird`
 directory itself (birdy-ng writes atomically: a temp file, then a rename). The
-packages do this for you — `chgrp bird /etc/bird && chmod g+w /etc/bird`.
+packages do this for you: `chgrp bird /etc/bird && chmod g+w /etc/bird`.
 
 ---
 
@@ -224,7 +224,7 @@ pass `--password`, but a flag can land in your shell history, so the prompt is
 preferred. The ASN and router ID are the two values every rendered config needs;
 both can be changed later under **Settings**.
 
-**2. Preflight** (`birdy doctor`) — checks it can reach BIRD, read the socket, find
+**2. Preflight** (`birdy doctor`): checks it can reach BIRD, read the socket, find
 `bird -p`, and reach the config paths:
 
 ```sh
@@ -266,7 +266,7 @@ ssh -L 8080:127.0.0.1:8080 user@router   # then browse to http://localhost:8080
 
 Log in, and under **Settings → Router identity** confirm the router ID and local
 ASN. birdy-ng can write `bird.conf`, but only when you press **Adopt** and then
-**Apply** — nothing is written on install. Add `--read-only` to the unit if you want
+**Apply**. Nothing is written on install. Add `--read-only` to the unit if you want
 it to stay a viewer for good.
 
 ---
@@ -296,7 +296,7 @@ Creates the database and the admin user. Fails if an account already exists.
 Runs preflight checks and exits non-zero if any hard check fails. Read-only. The
 checks cover the BIRD binary, the control socket, the config directory,
 apply-readiness (including that `--bird-conf` is the file BIRD actually loads),
-and — before you drop `--read-only` — that **BIRD can read what birdy-ng writes**:
+and, before you drop `--read-only`, that **BIRD can read what birdy-ng writes**:
 the split layout writes `0640` files in a `0750 birdy.d/`, so if birdy-ng is neither
 BIRD's user nor in BIRD's group, the first apply produces a config BIRD cannot
 read. Run `doctor` as the user birdy will run as to make this check meaningful.
@@ -322,7 +322,7 @@ Runs the web UI and the background poller.
 | `--listen` | *(from init)* | Override the listen address. |
 | `--tls-cert` | *(empty)* | PEM certificate for native HTTPS. Must be used with `--tls-key`. |
 | `--tls-key` | *(empty)* | PEM private key for native HTTPS. Must be used with `--tls-cert`. |
-| `--read-only` | `false` | **Run as a pure viewer** — never issue a write command to BIRD and never write `bird.conf`. Note it does not stop birdy-ng writing its **own** database: logins, events and history are written in any mode. |
+| `--read-only` | `false` | **Run as a pure viewer**: never issue a write command to BIRD and never write `bird.conf`. Note it does not stop birdy-ng writing its **own** database: logins, events and history are written in any mode. |
 | `--bird-conf` | `/etc/bird/bird.conf` | The running BIRD config birdy-ng reads and (unless read-only) writes. **Must be the same path BIRD was started with** (`bird -c`) for apply to work. |
 | `--bird-backup-dir` | `/var/lib/birdy/bird-backups` | Where a copy of `bird.conf` is saved before each apply overwrites it. |
 | `--bird-mode` | `2` | Local BIRD socket dialect. `3` opts into BIRD 3.3.x and does not change federation. |
@@ -355,34 +355,34 @@ Prints the build version and exits.
 
 birdy-ng keeps two separate things:
 
-- **What BIRD is actually doing** — read live from the control socket. This is the
+- **What BIRD is actually doing**: read live from the control socket. This is the
   dashboard, per-peer detail, the looking glass, and the timeline. Available in
   read-only mode with nothing else configured.
-- **What you want BIRD to do** — a database model of peers, policies and sets.
+- **What you want BIRD to do**: a database model of peers, policies and sets.
   birdy-ng renders this model into a complete BIRD config (a `bird.conf` that
-  includes a `birdy.d/` of per-section files — see **Split layout** below).
+  includes a `birdy.d/` of per-section files; see **Split layout** below).
 
 Editing the model changes nothing on the router. When you visit **Changes**, birdy-ng:
 
 1. renders the candidate `bird.conf` from the model,
 2. syntax-checks it with `bird -p`,
 3. shows a unified **diff** against the running config,
-4. runs a **linter** for things `bird -p` cannot catch — route leaks, a session
+4. runs a **linter** for things `bird -p` cannot catch: route leaks, a session
    that would accept nothing, unreachable filter branches, an RTR server nobody
    validates against,
-5. flags any **live BGP session the model does not include** — because birdy-ng
+5. flags any **live BGP session the model does not include**: because birdy-ng
    renders the whole config, applying would tear those sessions down. This is the
    guardrail for pointing birdy-ng at a router whose sessions you have not modelled
    yet: add each as a peer of the same name first, or expect it to be removed.
 
 If birdy-ng is **not** read-only, you can then **Apply**: it snapshots the current
 config, writes the new one, runs `configure check`, then `configure timeout`. BIRD
-holds the new config with an **armed auto-revert** — confirm within the window
+holds the new config with an **armed auto-revert**: confirm within the window
 (`--apply-timeout`) to keep it, or do nothing and BIRD rolls back on its own.
 
 A **soft** reload (the default) keeps BGP sessions up. This matters more than it
 sounds: BIRD's soft reconfigure leaves the routes already in the table under the
-*old* filters — it only applies the new ones to routes that arrive afterward — so
+*old* filters (it only applies the new ones to routes that arrive afterward), so
 on its own a soft apply would silently do nothing to a policy or prefix change.
 birdy-ng therefore follows the soft reconfigure with a `reload`, which re-imports
 (via route-refresh) and re-exports preferred routes so the change reaches the
@@ -390,38 +390,38 @@ existing table without a session bounce. The reload runs while the config is sti
 armed, so its effect is visible in the safety window and a bad filter still
 auto-reverts. A peer that does not support route-refresh cannot be refreshed
 without a restart; birdy-ng notes that after applying rather than failing the apply.
-Uncheck **soft** to restart the affected protocols instead — a harder apply that
+Uncheck **soft** to restart the affected protocols instead: a harder apply that
 bounces sessions but needs no route-refresh support.
 
 **Split layout.** birdy-ng does not write one giant `bird.conf`. It writes a small
 `bird.conf` that `include`s one file per section from a `birdy.d/` directory
-beside it — `00-header.conf`, `03-sets-prefixes.conf`, one `09-peers-*.conf` per
+beside it: `00-header.conf`, `03-sets-prefixes.conf`, one `09-peers-*.conf` per
 peer, and so on. On a large router this keeps each file small and reviewable, and
 the **Changes** diff becomes a browsable tree showing exactly which file each
 change lands in. birdy-ng owns `birdy.d/` exclusively and rewrites it in full on
-every apply. What BIRD loads — every include spliced together — is identical to
+every apply. What BIRD loads (every include spliced together) is identical to
 the single-file config it replaces, so the split is invisible to the diff, the
 syntax check, and the authorship hash.
 
-**Authorship guard.** birdy-ng stores a hash of the config it last wrote — computed
+**Authorship guard.** birdy-ng stores a hash of the config it last wrote (computed
 from the included files as BIRD would splice them, so an edit to any `birdy.d/`
-file is detected — and refuses to overwrite a config it did not author. A
+file is detected) and refuses to overwrite a config it did not author. A
 hand-managed file must be explicitly **adopted** first (which backs it up). An
 existing single-file birdy-ng install stays owned across the upgrade; its first apply
 lays down the split layout. This is how it avoids clobbering a config you wrote by
 hand. Beyond the guard, a background check (`--drift-check-interval`) **alerts**
-when the on-disk config diverges from what birdy-ng applied — a hand edit, a `birdc`
-reconfigure, or a revert birdy-ng did not perform — so you learn about drift without
+when the on-disk config diverges from what birdy-ng applied (a hand edit, a `birdc`
+reconfigure, or a revert birdy-ng did not perform), so you learn about drift without
 opening the Changes page. It is inert until birdy-ng owns a config, so a read-only
 viewer never false-alarms.
 
 **Adopting a router with live sessions.** Because birdy-ng renders the *whole* config
 from its model, a session the model does not name would be torn down on the first
-apply — the Changes page flags exactly these as "would remove". To start from what
+apply: the Changes page flags exactly these as "would remove". To start from what
 is already running rather than a blank model, use **Peers → Import from BIRD**
 (`/peers/seed`): it reads every live BGP session off the control socket and
 proposes an editable peer for each, guessing the role (iBGP when the neighbor AS
-equals your own, otherwise upstream — review it) and never enabling RFC 9234 role
+equals your own, otherwise upstream; review it) and never enabling RFC 9234 role
 negotiation, so importing cannot reset a live session. It only writes birdy-ng's
 model, so it works in read-only mode. Import, review the diff until "would remove"
 is empty, then apply.
@@ -433,7 +433,7 @@ only the model and works in read-only mode too.
 
 **Route history.** The dashboard grid and each peer's detail page draw route-count
 history charts from samples birdy-ng records itself on `--sample-interval` (pruned to
-`--sample-retain`) — enough to see when a session started leaking or losing prefixes
+`--sample-retain`): enough to see when a session started leaking or losing prefixes
 without a Prometheus/Grafana stack. **Hover a chart** and it names the point under
 the cursor: the route count and the moment it was sampled. "It halved" is only half
 an answer; *when* it halved is what you correlate against a flap or an apply.
@@ -442,14 +442,14 @@ an answer; *when* it halved is what you correlate against a flap or an apply.
 ellipses, first and last always reachable, and a `rows 201–250 of 1,240` summary. It
 draws nothing when a table fits on one page. Tables streamed from BIRD (the looking
 glass, the per-peer route browsers, the RPKI invalids) offer the pages they can prove
-exist rather than a page count — birdy-ng will not walk a multi-million-route table just
+exist rather than a page count: birdy-ng will not walk a multi-million-route table just
 to number a pager.
 
-**Backups.** Each apply (and each adopt) snapshots the whole config — `bird.conf`
-plus `birdy.d/` — into a timestamped directory under the backup path, and a
+**Backups.** Each apply (and each adopt) snapshots the whole config (`bird.conf`
+plus `birdy.d/`) into a timestamped directory under the backup path, and a
 rejected or reverted apply restores it exactly.
 
-**Apply history.** Every applied config is kept — browse it, diff any version
+**Apply history.** Every applied config is kept: browse it, diff any version
 against what is running, and re-apply an old one as an emergency rollback.
 
 ---
@@ -465,9 +465,9 @@ apply to the role you pick.
 |-----------|-----------|--------------|
 | **Name** | all | The BIRD protocol name. Letters, digits, underscore; starts with a letter or underscore. |
 | **Description** | all | Free text, rendered as the protocol's `description`. |
-| **Enabled** | all | Off renders BIRD's `disabled`, so BIRD makes **no connection attempts at all**. Toggle it straight from the peers list (the power button) — like every edit it changes the model, so the row reads *pending apply* until you apply. A disabled peer shows as **disabled**, not *down*, and raises no down/flap alerts: switching it off is a decision, not an outage. |
+| **Enabled** | all | Off renders BIRD's `disabled`, so BIRD makes **no connection attempts at all**. Toggle it straight from the peers list (the power button). Like every edit, it changes the model, so the row reads *pending apply* until you apply. A disabled peer shows as **disabled**, not *down*, and raises no down/flap alerts: switching it off is a decision, not an outage. |
 | **Role** | all | The relationship: **upstream** (sells you transit), **IX peer** (settlement-free), **customer** (buys transit from you), or **iBGP** (inside your AS). Routes learned from a peer are tagged with its role via a large community, so export policies can say "announce what my customers sent me" without knowing their prefixes. iBGP also switches the session to internal. |
-| **Enabled** | all | Unchecked renders `disabled;` — the session is configured but not brought up. |
+| **Enabled** | all | Unchecked renders `disabled;`: the session is configured but not brought up. |
 | **Neighbor address** | all | The peer's IP. Its family decides whether the session carries an ipv4 or ipv6 channel. Write a link-local address without a `%zone` (`fe80::1`, not `fe80::1%eth0`) and put the interface in the peer's interface field. |
 | **Local address** | all | Your side of the session. Blank lets BIRD choose. |
 | **Remote AS** | all | The peer's AS number (1–4294967295; reserved numbers are rejected). |
@@ -477,19 +477,19 @@ apply to the role you pick.
 | **Import limit / action** | all | Cap on accepted prefixes, and what BIRD does when it is hit: warn, block further routes, restart, or disable. `0` = no limit. |
 | **RFC 9234 role** | eBGP | Negotiate a BGP role and use the Only-To-Customer (OTC) attribute so BIRD drops route leaks in the protocol itself. birdy-ng derives the role from the one above: you are a `customer` of an upstream, a `provider` to a customer, a lateral `peer` at an IX. **On by default for new peers.** Enabling it on an existing session can briefly reset it if the far end has a conflicting role configured. |
 | **Require first AS** | eBGP | Reject a route whose first AS-path entry is not the peer's AS. Turn this **off for an IXP route server**, which forwards routes without prepending itself. |
-| **Origin peer only** | eBGP | Accept a prefix only if the peer *originated* it — transit for them, but not for their downstreams. Their own prepending still works. To carry their downstreams instead, leave this off and point an import policy at an AS set. |
+| **Origin peer only** | eBGP | Accept a prefix only if the peer *originated* it: transit for them, but not for their downstreams. Their own prepending still works. To carry their downstreams instead, leave this off and point an import policy at an AS set. |
 | **Import communities** | eBGP | Communities added after a route passes this peer's import policy. Use a named library community or a literal standard/large value to identify a specific downstream, IX route server, location, or ingress. birdy-ng's broader relationship tag is added separately. |
 | **AS-path prepend** | eBGP | Prepend your own AS this many times (0–10) to everything you announce here. A longer path is less preferred, steering inbound traffic **away** from this peer. |
-| **Export communities** | eBGP | Communities attached to every route you announce here — e.g. an upstream's "do not export to your other peers" signal. One per line, standard (`ASN:value`) or large (`ASN:x:y`). |
+| **Export communities** | eBGP | Communities attached to every route you announce here, e.g. an upstream's "do not export to your other peers" signal. One per line, standard (`ASN:value`) or large (`ASN:x:y`). |
 | **Drain** | eBGP | Signal RFC 8326 graceful shutdown to the peer and deprefer its routes, so traffic moves off the session before you take it down for maintenance. Does **not** disable the session. |
 | **Next-hop-self** | iBGP | Readvertise routes with your own address as the next hop. On by default: without it, an eBGP route carries the *external* peer's address, which the far end of the iBGP session usually cannot reach. Leave it on unless your IGP carries the peering subnets. |
 | **Route reflector client** | iBGP | Reflect iBGP routes to this peer, lifting the rule that stops readvertising iBGP routes to other iBGP peers. Set a cluster ID under Settings if you run more than one reflector. |
-| **Policy chains** | all | An **iBGP** session with no chains carries everything in both directions (`import all; export all;`) — the conventional full-mesh config. That includes any default route the far router learned from *its* upstream, which is a trap when the session runs over a **tunnel**: the far end installs your default, then tries to reach the tunnel's own endpoint *through the tunnel*, and the tunnel dies (the kernel calls this a dead loop and counts it under `collisions`). Attach chains and the internal session filters like any other — e.g. an import policy that rejects the default and accepts only your internal prefix set. Unlike eBGP, an internal import filter **never strips your own large communities**: on that session they are the origin tags the route was stamped with at the edge, and every export policy downstream reads them. (The other half of the tunnel fix lives in the OS, not in BIRD: pin the tunnel endpoint with a host route through the underlay, `ip route add <peer>/32 via <underlay-gw>`.) |
-| **iBGP export fallback** | iBGP | With no export chain attached, choose whether the session announces **everything** (`export all`, the full-mesh default) or **nothing** (`export none`) — the same default-deny posture eBGP has under RFC 8212, without inventing a reject-all policy. It governs only the empty-chain case and is ignored the moment you attach an export policy. |
-| **BFD** | all | Bidirectional Forwarding Detection — tear the session down within a second of a link failure instead of waiting out the hold timer. Needs a BFD-capable path. |
-| **BFD interval / multiplier** | all | This session's BFD timers: how often packets are sent and expected (ms), and how many intervals may go unheard before the session is declared down. Their product is the detection time. 0 keeps BIRD's defaults, 100 ms × 5 = 0.5 s — right for a direct link, but a session over a tunnel across the internet will flap on every half-second blip; 300 ms × 10 (3 s) rides those out. BFD negotiates between the two ends, so set the same on both routers. Rendered as `bfd { interval …; multiplier …; };` on the session alone (BIRD 2.0.8+), so other peers keep the defaults. BIRD runs one BFD session per neighbor address, so two sessions to the same address share the timers of whichever asked first. |
+| **Policy chains** | all | An **iBGP** session with no chains carries everything in both directions (`import all; export all;`): the conventional full-mesh config. That includes any default route the far router learned from *its* upstream, which is a trap when the session runs over a **tunnel**: the far end installs your default, then tries to reach the tunnel's own endpoint *through the tunnel*, and the tunnel dies (the kernel calls this a dead loop and counts it under `collisions`). Attach chains and the internal session filters like any other, e.g. an import policy that rejects the default and accepts only your internal prefix set. Unlike eBGP, an internal import filter **never strips your own large communities**: on that session they are the origin tags the route was stamped with at the edge, and every export policy downstream reads them. (The other half of the tunnel fix lives in the OS, not in BIRD: pin the tunnel endpoint with a host route through the underlay, `ip route add <peer>/32 via <underlay-gw>`.) |
+| **iBGP export fallback** | iBGP | With no export chain attached, choose whether the session announces **everything** (`export all`, the full-mesh default) or **nothing** (`export none`): the same default-deny posture eBGP has under RFC 8212, without inventing a reject-all policy. It governs only the empty-chain case and is ignored the moment you attach an export policy. |
+| **BFD** | all | Bidirectional Forwarding Detection: tear the session down within a second of a link failure instead of waiting out the hold timer. Needs a BFD-capable path. |
+| **BFD interval / multiplier** | all | This session's BFD timers: how often packets are sent and expected (ms), and how many intervals may go unheard before the session is declared down. Their product is the detection time. 0 keeps BIRD's defaults. 100 ms × 5 = 0.5 s is right for a direct link, but a session over a tunnel across the internet will flap on every half-second blip; 300 ms × 10 (3 s) rides those out. BFD negotiates between the two ends, so set the same on both routers. Rendered as `bfd { interval …; multiplier …; };` on the session alone (BIRD 2.0.8+), so other peers keep the defaults. BIRD runs one BFD session per neighbor address, so two sessions to the same address share the timers of whichever asked first. |
 | **GTSM** | eBGP | Generalized TTL Security Mechanism (RFC 5082): send with a maximal TTL and drop received packets whose TTL is lower than expected, so an off-path attacker cannot spoof the session. For a multihop peer, set **Multihop TTL** correctly so BIRD computes the right expected TTL. |
-| **Graceful restart** | all | Negotiate BGP graceful restart so forwarding continues across a control-plane restart on either end: **aware** (help a restarting neighbour — BIRD's default), **on** (negotiate in both directions), or **off** (drop routes immediately). |
+| **Graceful restart** | all | Negotiate BGP graceful restart so forwarding continues across a control-plane restart on either end: **aware** (help a restarting neighbour, BIRD's default), **on** (negotiate in both directions), or **off** (drop routes immediately). |
 | **Import / export policy chains** | eBGP | Ordered lists of policies. **Imports compose with AND** (a route must survive every import policy); **exports compose with OR** (a route is announced if any export policy permits it). With no export policy the session is receive-only (RFC 8212 default-deny). |
 
 **Clone a peer** to make another of the same shape: birdy-ng copies the role, policy
@@ -501,7 +501,7 @@ template.
 
 Thirty peers at an exchange usually want the same thing: the same import and export
 chains, the same limit, the same safeguards. A **peer template** (Peers → Templates)
-is that shape kept once — a peer without an identity — and any number of peers can
+is that shape kept once (a peer without an identity), and any number of peers can
 **link** to it. Save the template and **every linked peer is rewritten** in the same
 transaction; the Changes page then shows each of them as a changed section, behind
 the usual syntax check, lint and armed auto-revert, so nothing reaches the router
@@ -514,23 +514,23 @@ until you have looked.
 
 - **Link a peer** from the *Template* field at the top of its form. The governed
   controls fill with the template's values and grey out; the live preview shows the
-  result. Whatever the form posts for a governed field is ignored on save — the
+  result. Whatever the form posts for a governed field is ignored on save: the
   template wins.
 - **Keep one peer's own import limit.** The one thing that genuinely differs between
   thirty otherwise identical IX peers is how much the big one sends. Tick *Use this
   peer's own import limit* on a linked peer and its limit and action stay its own
   through every template save; untick it and the template's limit returns. Nothing
-  else can be overridden — a peer that needs a different chain needs a different
+  else can be overridden: a peer that needs a different chain needs a different
   template.
 - **Detach** by choosing *None*. The peer keeps the values it inherited and stops
-  following the template — the same result as a clone, in place.
+  following the template: the same result as a clone, in place.
 - **Capture an existing peer** with *Save as template* on its edit page: the new
   template starts from that peer's shape, and the peer can be linked to it in the
   same step. From a template's row, *Add peer* starts a new session already linked,
   so only the identity is left to type.
 - **Attach many at once.** Tick peers on the peers list and use the bar under the
   table to attach them all to one template (or detach them). Attaching replaces each
-  peer's chains, limit and safeguards with the template's — it is how a router whose
+  peer's chains, limit and safeguards with the template's: it is how a router whose
   peers were configured one by one moves onto templates.
 - **Import from BIRD already linked.** The *Import from BIRD* page offers a template
   per row (and one control to set every checked row); an imported session linked to a
@@ -540,15 +540,15 @@ until you have looked.
   deleted while a template chains it. A linked peer's protocol block in the rendered
   config carries a comment naming its template. On the Changes page, identical lint
   findings about peers of one template fold into a single line attributed to the
-  template and naming the peers — thirty peers missing an import limit is one thing
+  template and naming the peers: thirty peers missing an import limit is one thing
   to fix, once.
 
 In the rendered config a template is BIRD's own `template bgp NAME { … }`, carrying the
-session options every linked peer shares — multihop, passive, BFD and its timers, GTSM, graceful restart,
-the RFC 9234 role, route reflection — and each linked peer is declared
+session options every linked peer shares (multihop, passive, BFD and its timers, GTSM, graceful restart,
+the RFC 9234 role, route reflection) and each linked peer is declared
 `protocol bgp NAME from TEMPLATE { … }`. What stays in the peer's own block is everything
 peers differ in: the neighbor and password, the filters (they embed the peer's own ASN and
-transforms), and the whole channel — its address family follows the neighbor, and its
+transforms), and the whole channel: its address family follows the neighbor, and its
 import limit is the one thing a linked peer may override. A template nobody links to is
 not written at all, so creating one changes nothing until a peer uses it. In the split
 `birdy.d/` layout the template blocks are filed with the policies (`08-templates-*.conf`),
@@ -568,24 +568,24 @@ be attached to many peers.
 | Parameter | What it does |
 |-----------|--------------|
 | **Default route** | How to treat a default (`0.0.0.0/0` / `::/0`): reject it, accept it, or accept *only* it. |
-| **Prefix length bounds** | Minimum and maximum accepted prefix length, per family — the classic "no longer than /24, no shorter than /8" sanity filter. |
+| **Prefix length bounds** | Minimum and maximum accepted prefix length, per family: the classic "no longer than /24, no shorter than /8" sanity filter. |
 | **Reject own ASN** | Drop a route whose AS-path contains your own AS (a loop or a leak coming back at you). |
 | **Max AS-path length** | Reject absurdly long paths. |
 | **Bogon ASNs** | Reject paths containing bogon AS numbers: off, all of them, or all except private ranges (so you can peer with someone who legitimately uses a private ASN). The list itself is editable under Settings. |
 | **RPKI ROV** | Route Origin Validation against the RTR/ROA table: off, log-only, or drop invalids. |
-| **Accept only from set** | Accept only prefixes contained in a chosen prefix set — a tight allow-list. |
+| **Accept only from set** | Accept only prefixes contained in a chosen prefix set: a tight allow-list. |
 | **Set local preference** | Rewrite `bgp_local_pref` on accepted routes to steer your outbound path selection. |
 | **Reject bogon prefixes** | Drop routes for bogon address space (also available on exports). Uses the editable bogon prefix lists in Settings. |
-| **Match community** | Reject a route carrying a specific community — the "customer signals don't-accept" pattern. |
+| **Match community** | Reject a route carrying a specific community: the "customer signals don't-accept" pattern. |
 | **Accept blackhole** | Discard RFC 7999 host routes (`/32` or `/128`) the peer tags BLACKHOLE, for customer-triggered RTBH. Each request must pass *every* import policy in the chain, with only the length limits and RPKI waived, and fall inside every accept-only set. A chain without an accept-only set honours none: it is birdy-ng's only record of which addresses the peer may null-route. |
 
 **Export policies:**
 
 | Parameter | What it does |
 |-----------|--------------|
-| **Announce toggles** | Announce everything, the default route, or routes learned from upstreams / IX peers / customers — selected by the role tags birdy-ng stamps on import. |
+| **Announce toggles** | Announce everything, the default route, or routes learned from upstreams / IX peers / customers, selected by the role tags birdy-ng stamps on import. |
 | **Announce these sets** | Announce the prefixes in one or more prefix sets (your own aggregates and their originated blackhole anchors). |
-| **Match community** | Accept (announce) a route carrying a specific community — the "customer signals please-announce-this" pattern. |
+| **Match community** | Accept (announce) a route carrying a specific community: the "customer signals please-announce-this" pattern. |
 | **Reject bogon prefixes** | Never announce bogon space, regardless of what else matches. |
 
 birdy-ng ships a **starter pack** of sane import/export policies so a fresh install is
@@ -595,47 +595,47 @@ not a blank page.
 
 ## 9. Library: prefix sets, AS sets, static routes
 
-- **Prefix sets** — named lists of prefixes (with BIRD pattern suffixes like `+`,
+- **Prefix sets**: named lists of prefixes (with BIRD pattern suffixes like `+`,
   `-`, `{low,high}`). Used as allow-lists on imports and as what an export policy
   announces. A set can **originate**: birdy-ng renders a static protocol announcing
-  its prefixes as blackhole/unreachable/prohibit anchors — because you must
+  its prefixes as blackhole/unreachable/prohibit anchors, because you must
   originate what you announce. A set can also be **expanded from an IRR `AS-SET`**
   with `bgpq4` (when `--bgpq4` is enabled); the source AS-SET is recorded so it can
   be refreshed. Tick **Auto-refresh from IRR** and birdy-ng re-expands the set on
   `--irr-refresh-interval` (default daily), updating the model when the expansion
-  changes — it **never applies on its own**, so the change waits on the Changes page
+  changes: it **never applies on its own**, so the change waits on the Changes page
   for you to review and apply. The form shows the last sync time and any error; an
   empty expansion is treated as a mirror failure and the previous list is kept.
   A set can be **disabled** from the list (the power toggle, as on a peer) to switch
   it off without deleting it: while disabled, birdy-ng renders neither its `define` nor
   its originator, so you stop announcing an aggregate and can flip it back on later
   with its prefixes intact. A policy that references a disabled set **drops the
-  reference** rather than failing to parse — an **export** policy just stops
+  reference** rather than failing to parse: an **export** policy just stops
   announcing that set, and an **import allow-list** (*accept only from set*) **fails
   closed**, permitting nothing rather than accepting everything. Lint flags both so
   the effect is never silent. The bogon lists cannot be disabled; they are wired into
   every generated filter.
-- **AS sets** — named lists of AS numbers (and ranges). This is where an expanded
+- **AS sets**: named lists of AS numbers (and ranges). This is where an expanded
   IRR `AS-SET` lands, since BIRD has no `AS-SET` concept. Point an import policy at
   one to accept a customer's downstreams by origin AS: the prefix set says *which
   prefixes*, the AS set says *from which origins*. Like a prefix set, it can be
-  **expanded from its IRR `AS-SET`** with `bgpq4` — **Expand from IRR** on the form
+  **expanded from its IRR `AS-SET`** with `bgpq4`: **Expand from IRR** on the form
   fills the members in for review, and **Auto-refresh from IRR** keeps them current
   on `--irr-refresh-interval`. **Refresh now** (the ↻ on the list) re-expands a set
   on demand. All of it updates the model only: the change waits on the Changes page
   for you to apply. Hand-written notes on a member survive a refresh, and an empty
-  expansion — what `bgpq4` returns for an unknown AS-SET — is treated as a mirror
+  expansion (what `bgpq4` returns for an unknown AS-SET) is treated as a mirror
   failure and the previous members are kept, because an empty set would reject every
   route.
-- **Communities** — named BGP communities: define a value once (standard
+- **Communities**: named BGP communities. Define a value once (standard
   `ASN:value` or large `ASN:x:y`, RFC 8092), give it a readable name, and reuse it.
   Each renders to a BIRD `define`. **Reference it by name** in a peer's export
   communities or a policy's match-community field (mixed with literals), and the
-  rendered filter reads by name — `bgp_community.add(BLACKHOLE)` rather than a bare
+  rendered filter reads by name: `bgp_community.add(BLACKHOLE)` rather than a bare
   tuple. An unknown name is caught when you save, and a community cannot be deleted
   or renamed while a peer or policy still references it. The well-known `BLACKHOLE` (RFC 7999)
   and `GRACEFUL_SHUTDOWN` (RFC 8326) are seeded.
-- **Static routes** — reachability nothing discovers on its own: a subnet behind a
+- **Static routes**: reachability nothing discovers on its own, such as a subnet behind a
   non-BGP device, or a route to a far router's loopback so an iBGP session peering
   on loopbacks can resolve its next hop. One route per prefix; action is `via`,
   `blackhole`, `unreachable`, or `prohibit`.
@@ -700,15 +700,15 @@ no actions on these rows; adopting one is the **Import from BIRD** step above, t
 on the router that runs it.
 
 **Which policies validate** is a table of every import policy: its RPKI mode, what
-that does to an invalid route, and — the part that matters before you enforce — the
-peers riding on it. Policies doing *nothing* are listed too: one that carries half
+that does to an invalid route, and the peers riding on it (the part that matters before you enforce).
+Policies doing *nothing* are listed too: one that carries half
 your sessions and never checks an origin is exactly what you came here to find.
 
 While any policy is in **log-only** mode, the page also runs the **dry run**. BIRD
 counts the routes it is tagging invalid right now (`show route where … count`, so
 nothing walks the RIB across the socket), and the panel leads with the number:
 *"742 would be dropped"*, broken down per table. Below it, the routes themselves,
-paginated — which prefixes, from which peers. The number is the answer; the list is
+paginated: which prefixes, from which peers. The number is the answer; the list is
 the evidence. Both exist so you can size the impact before switching a policy from
 log-only to drop-invalid.
 
@@ -717,22 +717,22 @@ log-only to drop-invalid.
 ## 11. BMP monitoring
 
 The **BGP Monitoring Protocol** ([RFC 7854](https://www.rfc-editor.org/rfc/rfc7854))
-streams your sessions' route data and up/down events to an external collector — a
-route collector, an analytics pipeline, or a looking-glass backend. BIRD's exporter
+streams your sessions' route data and up/down events to an external collector (a
+route collector, an analytics pipeline, or a looking-glass backend). BIRD's exporter
 monitors **every** BGP session on the router automatically; a **station** just says
 where the stream goes.
 
 Add a station on the **BMP** page. Each row renders one `protocol bmp` instance:
 
-- **Name** — the BIRD protocol name.
-- **Station address / port** — the collector's IP (an address, not a hostname) and
+- **Name**: the BIRD protocol name.
+- **Station address / port**: the collector's IP (an address, not a hostname) and
   TCP port. BMP is `1790` by convention.
-- **Monitor pre-policy RIB** — mirror what a peer sent, before your import filters
+- **Monitor pre-policy RIB**: mirror what a peer sent, before your import filters
   ran.
-- **Monitor post-policy RIB** — mirror what survived the import filters. Sending both
+- **Monitor post-policy RIB**: mirror what survived the import filters. Sending both
   lets the collector see exactly what your policies dropped. With neither, the
   collector still receives session state and statistics, just no route contents.
-- **Send buffer limit (MB)** — how much data may queue for a slow collector before
+- **Send buffer limit (MB)**: how much data may queue for a slow collector before
   BIRD drops and restarts the station rather than run the router out of memory. `0`
   uses BIRD's default (1024). A disabled station is not rendered at all.
 
@@ -753,10 +753,10 @@ repeats for the same session or remote instance are held back within `--alert-co
 (the latest held-back state is sent once the window closes, so your last alert is never
 out of date). Each destination delivers on its own, so a dead mailserver or webhook
 delays only itself. birdy-ng also
-alerts when **BIRD itself becomes unreachable** — the one failure a
+alerts when **BIRD itself becomes unreachable**: the one failure a
 session-watching alert can't catch on its own. Two more kinds fire from the
 background loops: **config drift** when `bird.conf` changes outside birdy-ng (a hand
-edit, a `birdc` reconfigure, or an unseen revert — deduped to one alert per
+edit, a `birdc` reconfigure, or an unseen revert, deduped to one alert per
 distinct drift), and an **IRR refresh** notice when an auto-refresh prefix set
 changed. Manage destinations on the **Alerts** page; test one with the "Test"
 button.
@@ -765,22 +765,22 @@ button.
 
 ## 13. Settings
 
-- **Router identity** — the **router label** (what to call this router; it names the
+- **Router identity**: the **router label** (what to call this router; it names the
   router in alerts and is never rendered into `bird.conf`), the router ID (an
   IPv4-formatted 32-bit value) and the local ASN. The last two open every rendered
   config; BIRD will not start without a router ID. Optionally a route-reflector
-  cluster ID. Note the big name on the dashboard is *not* the label — that is the
+  cluster ID. Note the big name on the dashboard is *not* the label: that is the
   system hostname, which BIRD reports and birdy-ng only displays.
-  - **Kernel source (IPv4/IPv6)** — a preferred source address pinned on the routes
+  - **Kernel source (IPv4/IPv6)**: a preferred source address pinned on the routes
     birdy-ng installs into the kernel FIB (`krt_prefsrc`). It is the source the kernel
-    stamps on the router's *own* traffic to those destinations — set it to a stable,
+    stamps on the router's *own* traffic to those destinations: set it to a stable,
     announced address (typically a loopback) so control-plane traffic does not leave
     with whatever egress interface address the kernel would otherwise pick. Set per
     family, because `kernel4` and `kernel6` are separate protocols. Leave a field
     blank and that channel exports only birdy-ng-originated static routes (if BGP
     installation is enabled) without stamping a source. The address must be one
     actually configured on the box, or the kernel refuses to install the route.
-  - **Install selected BGP routes (IPv4/IPv6)** — explicitly synchronizes BIRD's
+  - **Install selected BGP routes (IPv4/IPv6)** explicitly synchronizes BIRD's
     selected BGP route for each prefix into the corresponding Linux FIB. It never
     renders a blanket `export all`. Existing routers have both families
     auto-enabled during upgrade so behaviour is preserved; fresh installs default
@@ -792,9 +792,9 @@ button.
     prefix covering the router ID, configured peer addresses, local session
     addresses, configured tunnel endpoints, or preferred source so a full table cannot override the routes
     that keep the BGP control plane reachable. The default route (0.0.0.0/0,
-    ::/0) is exempt from these guards — it covers every address by definition
+    ::/0) is exempt from these guards: it covers every address by definition
     and is not a targeted control-plane hijack.
-  - **Netlink receive buffer (MiB)** — if BIRD logs *Kernel dropped some netlink
+  - **Netlink receive buffer (MiB)**: if BIRD logs *Kernel dropped some netlink
     messages, will resync on next scan*, its netlink socket overflowed during a burst
     of route changes (typical when full tables go into the kernel), and the FIB was
     out of step with BIRD until the next scan. Raise it: 16–64 MiB is a common fix.
@@ -806,26 +806,26 @@ button.
     imported BGP route covering that address from kernel export. Keep an OS-level
     host route through the underlay as defense in depth, because birdy-ng manages
     BIRD configuration rather than the host's tunnel or network configuration.
-- **Bogons** — the bogon prefix lists (v4/v6) and bogon ASN list. Generated filters
+- **Bogons**: the bogon prefix lists (v4/v6) and bogon ASN list. Generated filters
   name these directly, which is why they live here rather than in the Library and
   cannot be deleted or announced. "Restore defaults" resets them to what birdy-ng
   ships with.
-- **Raw configuration** — an escape hatch appended verbatim to the end of the
+- **Raw configuration**: an escape hatch appended verbatim to the end of the
   rendered `bird.conf`, for anything birdy-ng does not model (extra tables,
   graceful-restart options). birdy-ng understands none of it; its only gate is
   `bird -p`, which runs before it saves. BFD timers for a BGP session do not
-  belong here — they are fields on the peer form, and a BFD protocol added here
+  belong here: they are fields on the peer form, and a BFD protocol added here
   would never see the sessions the generated one already takes.
-- **Access control** — an application-level IP allow-list: one IP or CIDR per line,
-  and only those may reach birdy-ng at all. A blocked client gets **no response** — the
-  connection is closed — and the gate covers *every* request, including the
+- **Access control**: an application-level IP allow-list. One IP or CIDR per line,
+  and only those may reach birdy-ng at all. A blocked client gets **no response**: the
+  connection is closed, and the gate covers *every* request, including the
   unauthenticated `/metrics`. Useful when birdy-ng is bound to a public address with no
   host firewall. It defaults to `0.0.0.0/0` (allow all), and both an empty list and a
   `0.0.0.0/0` entry mean no restriction; the gate matches the real TCP peer, never a
   spoofable `X-Forwarded-For`. **You cannot lock yourself out**: loopback is always
   allowed, so an SSH tunnel (`ssh -L 8080:127.0.0.1:8080`) always works, and the page
   shows your connecting IP so you can add it before restricting.
-- **Allowed host names** — birdy-ng answers a browser only when it is addressed by an IP
+- **Allowed host names**: birdy-ng answers a browser only when it is addressed by an IP
   address, as `localhost`, or by a name listed here. Any other name could be a hostile
   web page pointing its own name at birdy-ng (DNS rebinding) to reach it from your
   allow-listed address or open tunnel, so it is refused with a page explaining how to
@@ -833,19 +833,19 @@ button.
   addresses, `localhost` and the SSH tunnel always work. Other birdy-ng instances reading
   this one with a token, and `/metrics` scrapes, are not affected. Behind a reverse
   proxy, list the proxy's public name or have it send `Host: 127.0.0.1`.
-- **Sign-in limits** — wrong passwords lock out the address after 5 tries (an IPv6
+- **Sign-in limits**: wrong passwords lock out the address after 5 tries (an IPv6
   client counts per /64), at most two password checks run at once, and guesses spread
   over many addresses meet a router-wide budget. Loopback (the SSH tunnel) and an
   address that signed in recently are never charged against that budget, so an
   attack cannot lock you out. The profile page's current-password check uses the same
   limits, and changing your username needs your current password.
-- **Database snapshots** — birdy-ng's entire state is one SQLite file. A consistent
+- **Database snapshots**: birdy-ng's entire state is one SQLite file. A consistent
   snapshot is taken nightly and can be downloaded on demand; the **backup bundle**
   also includes the rendered config. A snapshot can be staged for restore (applied
   on the next restart). Treat these downloads as **secret-bearing**: the database
-  holds reversible secrets — remote-instance API tokens and any SMTP alert
-  password — so store and transfer backups over trusted channels only.
-- **Updates** — under System → Updates, choose **Stable releases** to compare the
+  holds reversible secrets: remote-instance API tokens and any SMTP alert
+  password, so store and transfer backups over trusted channels only.
+- **Updates**: under System → Updates, choose **Stable releases** to compare the
   installed version with GitHub's latest release, or **Development branch** to
   compare the embedded build commit with upstream `main`. Results are cached for
   15 minutes. The setting controls notifications only: birdy-ng does not replace its
@@ -855,7 +855,7 @@ button.
   The page displays a prominent **Update available**, **Up to date**, or
   **Unable to check** result, with the installed and latest build details and a
   direct link to the applicable release or commit.
-- **Remote dashboard access** — Settings → General can generate a token that
+- **Remote dashboard access**: Settings → General can generate a token that
   grants read-only observation only: the dashboard, the recent timeline, the
   live detail and routes of one BIRD protocol per request
   (`GET /api/peers/{name}` and `GET /api/peers/{name}/routes`), the looking
@@ -892,7 +892,7 @@ button.
   apply readiness; these indicators explain state but never bypass the existing
   lint acknowledgement or BIRD auto-revert.
 - Settings → Theme sets a **light / dark / system** mode and an **accent
-  colour** — Green (the default), Ocean, Violet, or Amber. The preference is
+  colour**: Green (the default), Ocean, Violet, or Amber. The preference is
   saved on your account rather than in the browser, so it follows you to any
   machine you log in from.
 
@@ -902,8 +902,8 @@ button.
 
 Reach it from the avatar menu at the top right → **Profile**.
 
-- **Username** — the name you log in with. Changing it does not sign you out.
-- **Password** — changing it requires your current password plus a confirmation,
+- **Username**: the name you log in with. Changing it does not sign you out.
+- **Password**: changing it requires your current password plus a confirmation,
   and a minimum of 8 characters. Requiring the current password means a stolen
   session alone cannot lock you out.
 
@@ -916,19 +916,19 @@ itself.
 
 - **Bind it to loopback and reach it over SSH, or terminate TLS.** It listens on
   `0.0.0.0:8080` (every interface) by default and serves plaintext HTTP, so a session
-  cookie and a bcrypt password hash are the login's only defence on the wire — unless
+  cookie and a bcrypt password hash are the login's only defence on the wire, unless
   you enable native HTTPS by passing a certificate and key (`--tls-cert`/`--tls-key`,
   TLS 1.2+). Every write action is recorded regardless (see the audit trail below).
   Prefer the tunnel (`--listen 127.0.0.1:8080`); if you must bind to a LAN or public
   address in the clear, understand exactly what you are exposing.
 - **Restrict access by IP** with the allow-list under Settings → Access control
-  (§13). It refuses every request from an address you did not list — the connection
+  (§13). It refuses every request from an address you did not list: the connection
   is closed with **no response at all**, and it covers the unauthenticated
   `/metrics` too. Loopback is always allowed, so an SSH tunnel can never lock you
   out, and the page shows your connecting IP so you can add it before restricting.
 - **Every operator action is audited.** Peer, policy, community and settings
   changes, config applies and reverts are written to the event timeline attributed
-  to the user who made them — a record of who changed what, and when.
+  to the user who made them: a record of who changed what, and when.
 - **BGP MD5 passwords are stored in the clear** in birdy-ng's SQLite database, because
   that is the form BIRD needs them in. The database file is therefore as sensitive
   as `bird.conf`. Passwords are never rendered back into the browser: the peer form
@@ -941,5 +941,5 @@ itself.
 
 ---
 
-*Found something wrong or missing? Open an issue or a pull request — see the
+*Found something wrong or missing? Open an issue or a pull request. See the
 [README](../README.md).*

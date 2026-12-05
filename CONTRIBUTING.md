@@ -1,7 +1,7 @@
 # Contributing to birdy-ng
 
 Thanks for your interest. birdy-ng is a personal project released in the hope it is useful to
-someone else. Issues and pull requests are welcome — and, as the README says, may be ignored
+someone else. Issues and pull requests are welcome, and as the README says, may be ignored
 or declined. Please read this first so we don't waste each other's time.
 
 ## Before you start
@@ -9,7 +9,7 @@ or declined. Please read this first so we don't waste each other's time.
 birdy-ng is **deliberately opinionated**. It does not expose every knob BIRD has; it renders what
 its author believes is good practice (default-deny on export, bogon filtering, large-community
 origin tagging, enforce-first-AS, next-hop-self on iBGP, RPKI invalid drop) and will refuse to
-render a config it thinks is a route leak. It also keeps scope tight — one router, done well; no
+render a config it thinks is a route leak. It also keeps scope tight: one router, done well; no
 multi-router controller, no interface management, no importing a hand-written `bird.conf`.
 
 If your change adds a knob, a dependency, or surface area, **open an issue first** and describe
@@ -19,7 +19,7 @@ than a large one that broadens the project's scope. If you disagree with the opi
 
 ## Development
 
-Requires Go 1.26+. There is no frontend build step — the UI is server-rendered `html/template`
+Requires Go 1.26+. There is no frontend build step: the UI is server-rendered `html/template`
 with `go:embed` and a little vanilla JavaScript, and there will not be a node toolchain.
 
 ```sh
@@ -31,7 +31,7 @@ govulncheck ./...      # known-vulnerability scan; CI runs it
 ```
 
 Before opening a PR, make sure `gofmt`, `go vet`, `golangci-lint`, `go test -race ./...` and
-`govulncheck ./...` all pass — CI runs exactly these and will reject a red build.
+`govulncheck ./...` all pass. CI runs exactly these and will reject a red build.
 
 Cross-compile to try it on a router (static binary, no cgo):
 
@@ -55,7 +55,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o birdy ./cmd/birdy
 
 - Branch from `main`, keep the PR focused, and write a clear description of the problem and the fix.
 - One logical change per PR. Unrelated cleanups are welcome but as separate PRs.
-- By contributing you agree your work is released under the project's [0BSD license](LICENSE) —
+- By contributing you agree your work is released under the project's [0BSD license](LICENSE):
   public-domain-equivalent, no attribution required. No CLA, no sign-off needed.
 
 ## Security

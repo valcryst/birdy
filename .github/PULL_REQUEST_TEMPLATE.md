@@ -1,4 +1,4 @@
-<!-- Thanks for the PR. Keep it focused — one logical change. See CONTRIBUTING.md. -->
+<!-- Thanks for the PR. Keep it focused: one logical change. See CONTRIBUTING.md. -->
 
 ## What and why
 
