@@ -63,6 +63,12 @@ func (s *Server) selectedPrefixSetsView(r *http.Request) (prefixSetsView, error)
 }
 
 func (s *Server) handlePrefixSetsList(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePrefixSetsList(w, r)
+		return
+	}
 	v, err := s.selectedPrefixSetsView(r)
 	if err != nil {
 		s.serverError(w, "read the prefix set page", err)
@@ -89,6 +95,12 @@ func (s *Server) apiModelPrefixSets(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePrefixSetNew(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePrefixSetForm(w, r)
+		return
+	}
 	s.renderPrefixSetForm(w, prefixSetFormView{
 		Active: "library", ReadOnly: s.readOnly, IsNew: true,
 		Set: store.PrefixSet{Family: store.FamilyV4, OriginateAction: store.OriginateBlackhole},
@@ -96,6 +108,12 @@ func (s *Server) handlePrefixSetNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePrefixSetEdit(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePrefixSetForm(w, r)
+		return
+	}
 	ps, ok := namedEntity(s, w, r, s.store.GetPrefixSetByName, "prefix set")
 	if !ok {
 		return
@@ -137,6 +155,12 @@ func splitPattern(s string) (prefix, modifier string) {
 }
 
 func (s *Server) handlePrefixSetSave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePrefixSetSave(w, r)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -189,6 +213,12 @@ func (s *Server) handlePrefixSetSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePrefixSetDelete(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePrefixSetDelete(w, r)
+		return
+	}
 	ps, ok := namedEntity(s, w, r, s.store.GetPrefixSetByName, "prefix set")
 	if !ok {
 		return
@@ -209,6 +239,12 @@ func (s *Server) handlePrefixSetDelete(w http.ResponseWriter, r *http.Request) {
 // names a disabled set will then fail `bird -p` at apply time, so the operator is
 // told to clear the reference first — nothing reaches the router until it parses.
 func (s *Server) handlePrefixSetToggle(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.handleAdaptivePrefixSetToggle(w, r)
+		return
+	}
 	ps, ok := namedEntity(s, w, r, s.store.GetPrefixSetByName, "prefix set")
 	if !ok {
 		return

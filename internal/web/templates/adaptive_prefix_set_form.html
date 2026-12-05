@@ -1,0 +1,89 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{if .IsNew}}new prefix set{{else}}{{.Name}}{{end}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<span class="page-eyebrow">{{if .IsNew}}New prefix set{{else}}Edit prefix set{{end}}</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/library/prefix-sets">Library</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Name}}{{end}}</span></div>
+			</div>
+			<div class="page-header">
+				<div>
+					<h1>{{if .IsNew}}Add prefix set{{else}}Edit {{.Name}}{{end}}</h1>
+					<div class="page-sub">
+						{{if .Where}}Declared at <span class="mono">{{.Where}}</span>. {{end}}
+						Saving stages the change; the files and BIRD see nothing until you apply it under <a href="/changes">Changes</a>.
+						{{if .IsNew}}A new set goes in front of the first statement of the entry file.{{end}}
+					</div>
+				</div>
+			</div>
+
+			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			{{if .Why}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}Read-only</div>
+				<div class="card-body">{{.Why}}</div>
+			</div>
+			{{end}}
+			{{with .Draft}}
+			<div class="card">
+				<div class="card-body">
+					<span class="badge badge-info">draft revision {{.Revision}}</span>
+					{{if .Pending}}A pending draft exists; this change is added beside what it already changes.{{else}}This draft was applied and waits for a confirm or a rollback.{{end}}
+				</div>
+			</div>
+			{{end}}
+			{{if .Blockers}}
+			<div class="card panel-warning">
+				<div class="panel-head">{{template "icon-alert"}}The config updater refuses this change</div>
+				<div class="card-body">
+					<ul class="lint-list">{{range .Blockers}}<li class="lint-danger mono">{{.}}</li>{{end}}</ul>
+				</div>
+			</div>
+			{{end}}
+
+			<form method="post" action="{{if .IsNew}}/library/prefix-sets/new{{else}}/library/prefix-sets/{{.Name}}/edit{{end}}">
+			<input type="hidden" name="draftView" value="{{.DraftView}}">
+			<div class="card">
+				<div class="card-body">
+					{{if .IsNew}}
+					<div class="field">
+						<label for="name">Name</label>
+						<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						<div class="hint">Becomes a BIRD <code class="mono">define</code>. It has to be a name the config does not declare yet.</div>
+						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					{{end}}
+					<div class="field">
+						<label for="entries">Prefixes</label>
+						<textarea id="entries" name="entries" rows="14" class="mono" spellcheck="false"{{if not .CanSave}} disabled{{end}}>{{.Entries}}</textarea>
+						<div class="hint">
+							One per line, written the way the config spells them. Blank lines and <code class="mono">#</code> lines are dropped.
+							Saving rewrites the whole list; a comment inside the list is not kept, so a set that carries one is refused.
+						</div>
+						{{with index .Errs "entries"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+				</div>
+			</div>
+			<div class="form-actions">
+				{{if .CanSave}}
+				{{if .IsNew}}<button type="submit" class="btn btn-success">{{template "icon-plus"}}Stage prefix set</button>{{else}}<button type="submit" class="btn btn-primary">Stage change</button>{{end}}
+				<a class="btn" href="/library/prefix-sets">Cancel</a>
+				{{else}}
+				<a class="btn" href="/library/prefix-sets">Back to prefix sets</a>
+				{{end}}
+			</div>
+			</form>
+		</div>
+	</div>
+</div>
+</body>
+</html>
