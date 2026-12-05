@@ -1,6 +1,10 @@
 package web
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/floreabogdan/birdy/internal/store"
+)
 
 // The theme lives on the user (in the DB), not in the browser, so it follows an
 // operator across machines. It is transported to the page through a small,
@@ -15,7 +19,7 @@ var themeAccents = map[string]bool{"green": true, "ocean": true, "violet": true,
 // userTheme returns the logged-in user's saved (mode, accent), falling back to
 // the defaults for a missing user or an unrecognised stored value.
 func (s *Server) userTheme(r *http.Request) (mode, accent string) {
-	mode, accent = "system", "green"
+	mode, accent = store.DefaultThemeMode, "green"
 	uid, ok := r.Context().Value(ctxUserID).(int64)
 	if !ok {
 		return
@@ -52,10 +56,7 @@ func (s *Server) currentUserID(r *http.Request) (int64, bool) {
 	return uid, ok
 }
 
-// handleThemeMode persists only the display mode. The top-bar toggle
-// calls it with fetch and flips the attribute (and writes the cookie) itself, so
-// it just records the choice and answers 204 — it does not touch the cookie,
-// which would risk overwriting a concurrent accent change's value.
+// The Settings picker updates the cookie to avoid overwriting a concurrent accent change.
 func (s *Server) handleThemeMode(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)

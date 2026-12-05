@@ -6,6 +6,9 @@ import (
 	"time"
 )
 
+// DefaultThemeMode is used until a user chooses a theme.
+const DefaultThemeMode = "ng-dark"
+
 // User is a local login account — normally just the admin created by birdy init.
 type User struct {
 	ID           int64
@@ -13,16 +16,15 @@ type User struct {
 	PasswordHash string
 	// Per-user theme preference, applied server-side on every page (via a cookie
 	// the bootstrap reads) so it follows the operator across browsers rather than
-	// living in one browser's localStorage. Mode is system/light/dark; accent is
-	// the colour palette (green is the default Modern look).
+	// living in one browser's localStorage.
 	ThemeMode   string
 	ThemeAccent string
 }
 
 // CreateUser inserts a new local user (there is normally exactly one: the admin).
 func (s *Store) CreateUser(username, passwordHash string) (int64, error) {
-	res, err := s.db.Exec(`INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)`,
-		username, passwordHash, now())
+	res, err := s.db.Exec(`INSERT INTO users (username, password_hash, created_at, theme_mode) VALUES (?, ?, ?, ?)`,
+		username, passwordHash, now(), DefaultThemeMode)
 	if err != nil {
 		return 0, fmt.Errorf("store: create user: %w", err)
 	}

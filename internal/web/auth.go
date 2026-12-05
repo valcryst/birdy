@@ -116,7 +116,7 @@ func (s *Server) handleLoginSubmit(w http.ResponseWriter, r *http.Request) {
 	// applied on the very first page, and follows them onto a new browser.
 	mode, accent := user.ThemeMode, user.ThemeAccent
 	if !themeModes[mode] {
-		mode = "system"
+		mode = store.DefaultThemeMode
 	}
 	if !themeAccents[accent] {
 		accent = "green"

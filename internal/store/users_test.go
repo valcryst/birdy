@@ -9,13 +9,13 @@ func TestSaveUserThemeRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A fresh user takes the schema defaults.
+	// A fresh user has no saved theme choice.
 	u, ok, err := s.GetUserByID(id)
 	if err != nil || !ok {
 		t.Fatal("user missing after create")
 	}
-	if u.ThemeMode != "system" || u.ThemeAccent != "green" {
-		t.Errorf("defaults = %q/%q, want system/green", u.ThemeMode, u.ThemeAccent)
+	if u.ThemeMode != "ng-dark" || u.ThemeAccent != "green" {
+		t.Errorf("defaults = %q/%q, want ng-dark/green", u.ThemeMode, u.ThemeAccent)
 	}
 
 	// Each setter writes a single column, so setting one never clobbers the other.

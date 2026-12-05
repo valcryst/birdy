@@ -17,6 +17,9 @@ func TestThemePersistsPerUser(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("theme accent status = %d, body=%s", rec.Code, rec.Body.String())
 	}
+	if cookie := findCookie(rec.Result().Cookies(), "birdy_theme"); cookie == nil || cookie.Value != "ng-dark.ocean" {
+		t.Errorf("theme cookie = %v, want ng-dark.ocean", cookie)
+	}
 	// The mode endpoint persists ONLY the mode.
 	rec = env.do(t, http.MethodPost, "/settings/theme/mode", url.Values{"mode": {"ng-dark"}})
 	if rec.Code != http.StatusNoContent {
