@@ -267,14 +267,6 @@ documentation ranges of [RFC 5398](https://www.rfc-editor.org/rfc/rfc5398),
 The UI is server-rendered `html/template` with `go:embed` and a little vanilla JavaScript. There is
 no node build step and there will not be one.
 
-## Contributors
-
-Built and maintained by **Bogdan — [AS210622](https://bgp.tools/as/210622)**.
-
-- **Aaran — [AS204208](https://bgp.tools/as/204208) / [AS47272](https://bgp.tools/as/47272)** — kernel export hardening, import community tagging, native HTTPS, HTTP/session security, dashboard model coverage, multi-instance observation, runtime optimization, and the modern guided operator interface.
-
-Contributions are welcome — open an issue or a pull request.
-
 ## License
 
 [BSD Zero Clause](LICENSE) — public-domain-equivalent. Do whatever you like with it; you owe no
