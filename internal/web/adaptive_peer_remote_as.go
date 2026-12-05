@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const remoteASRangeProblem = "Enter a remote AS number between 1 and 4294967295."

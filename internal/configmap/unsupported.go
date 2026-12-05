@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/valcryst/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
 // UnsupportedKind separates a construct that is a block of its own from one
 // statement inside a block birdy does model.

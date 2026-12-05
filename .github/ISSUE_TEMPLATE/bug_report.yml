@@ -7,7 +7,7 @@ body:
       value: |
         Thanks for the report. birdy-ng is beta software. Please include the versions and
         `birdy doctor` output below; they save a round-trip. **Do not report security issues
-        here.** See [SECURITY.md](https://github.com/valcryst/birdy/blob/ng/SECURITY.md).
+        here.** See [SECURITY.md](https://github.com/valcryst/birdy-ng/blob/ng/SECURITY.md).
   - type: textarea
     id: what
     attributes:

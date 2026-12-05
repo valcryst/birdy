@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // confirmSpec describes a destructive action's server-rendered confirmation.

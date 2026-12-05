@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // Creating and deleting a peer records an audit event attributed to the

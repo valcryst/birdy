@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // A community created in the library renders as a BIRD define in the candidate

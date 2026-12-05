@@ -3,7 +3,7 @@ package configmap
 import (
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // PeerSwitch is one BGP switch birdy writes as a bare "key;" statement and turns

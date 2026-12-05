@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // eventsVia reads /api/events with a session cookie or with a bearer token.

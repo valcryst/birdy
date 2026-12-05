@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
-	"github.com/valcryst/birdy/internal/configmap"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 type adaptivePolicyOption struct {

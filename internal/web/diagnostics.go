@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/netdiag"
+	"github.com/valcryst/birdy-ng/internal/netdiag"
 )
 
 type diagView struct {

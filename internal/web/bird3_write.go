@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/birdversion"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdversion"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 type bird3Writer interface {

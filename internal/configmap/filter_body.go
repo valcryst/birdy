@@ -3,7 +3,7 @@ package configmap
 import (
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // FilterBlockText renders a named filter the way a create writes it, which is

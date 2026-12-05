@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // TestParseProtocolOptionsSplitKeyAndValue pins where the key of an option ends:

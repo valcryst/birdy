@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"strings"
 
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // Peer templates: the shape of a session — role, chains, limits, safeguards,

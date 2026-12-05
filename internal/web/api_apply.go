@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/valcryst/birdy/internal/federation"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/federation"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // maxRemoteCommandBytes covers the three flags of an apply and one pending id.

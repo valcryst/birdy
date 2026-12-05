@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // statementTokens returns a statement's tokens in source order. The parser

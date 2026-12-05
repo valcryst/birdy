@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdversion"
+	"github.com/valcryst/birdy-ng/internal/birdversion"
 )
 
 // configureTimeout is generous: a reconfigure that restarts protocols can take

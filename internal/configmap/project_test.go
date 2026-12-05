@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const verizonConfig = `filter bgp_verizon_import_policy {

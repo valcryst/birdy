@@ -17,10 +17,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/poller"
-	"github.com/valcryst/birdy/internal/snapshot"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/poller"
+	"github.com/valcryst/birdy-ng/internal/snapshot"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // fakeClient implements both the poller's and the web layer's BIRD client

@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // adaptiveObjectPostPaths are the object writes the Adaptive pages post to; a form

@@ -6,9 +6,9 @@ package renderinput
 import (
 	"time"
 
-	"github.com/valcryst/birdy/internal/buildinfo"
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/buildinfo"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // BuildInput returns a reason instead of an error when no config can be

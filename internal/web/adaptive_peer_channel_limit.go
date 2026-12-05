@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 // maxImportLimit is the largest limit BIRD reads as a signed 32-bit number; zero

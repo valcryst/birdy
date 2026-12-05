@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // A secret is replaced where its literal stands, not by value: a two-byte password

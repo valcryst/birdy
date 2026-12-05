@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // templateForm is an IX route-server template: first-AS off, a 50k limit, the

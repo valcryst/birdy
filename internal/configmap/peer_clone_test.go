@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 // cloneSourceConfig is a peer the way the lab writes them: the template holds the

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 type communitiesView struct {

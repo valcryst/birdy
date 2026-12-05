@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // With no preferred source configured, kernel route installation is disabled.

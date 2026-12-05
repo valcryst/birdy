@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // A peer linked to a template whose block is not in the input renders in

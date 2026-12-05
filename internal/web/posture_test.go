@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // birdy ships bound to every interface with an allow-all access list, so it works

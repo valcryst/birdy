@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // An RTR server called "all" turns the restart button into BIRD's "restart

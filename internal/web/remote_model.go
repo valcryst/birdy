@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/valcryst/birdy/internal/federation"
+	"github.com/valcryst/birdy-ng/internal/federation"
 )
 
 var (

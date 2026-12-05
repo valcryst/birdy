@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/valcryst/birdy/internal/configdraft"
-	"github.com/valcryst/birdy/internal/configmap"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/configdraft"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // localDraftInstance keys this install's config draft row. A constant rather than

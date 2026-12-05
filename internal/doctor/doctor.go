@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/birdversion"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdversion"
 )
 
 type Status int

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // insertAnchor is the place one or more new statements go: a byte offset in one

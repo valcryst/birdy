@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // representativeInputs covers the generated sections a BIRD release must parse:

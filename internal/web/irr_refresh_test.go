@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/irr"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/irr"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // fakeIRR returns an irr.Client whose bgpq4 is replaced by a canned JSON reply.

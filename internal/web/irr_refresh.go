@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/valcryst/birdy/internal/irr"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/irr"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // Scheduled IRR refresh keeps the sets expanded from an IRR AS-SET current

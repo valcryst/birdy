@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // applyReady sets a router identity so a config can render, and returns the env.

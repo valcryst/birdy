@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // The widths a community's parts may take and the refusals a value outside them earns.

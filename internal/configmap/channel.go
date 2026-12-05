@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/valcryst/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
 func parseChannel(src string, node *birdcfg.Node) (Channel, bool) {
 	words := statementWords(node)

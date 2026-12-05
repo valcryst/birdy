@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
-	"github.com/valcryst/birdy/internal/birdversion"
-	birdconf "github.com/valcryst/birdy/internal/render"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdversion"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
 
 // cmdConfigCheck runs `bird -p` of BIRD 3.3.x; it opens no database or control

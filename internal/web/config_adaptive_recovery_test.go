@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // failPostArmRestore makes the restore right after arming fail and leaves the

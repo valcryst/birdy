@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // postBody sends a form-encoded POST of exactly body. chunked hides the length

@@ -1,6 +1,6 @@
 package render
 
-import "github.com/valcryst/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
 // MaskPasswords replaces every session secret of a bird.conf with
 // birdcfg.MaskedSecret: the string literal after `password` in a BGP, OSPF or RIP

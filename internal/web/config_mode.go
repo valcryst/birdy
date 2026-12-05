@@ -3,7 +3,7 @@ package web
 import (
 	"fmt"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // configMode returns the config mode this instance runs: native, where birdy's

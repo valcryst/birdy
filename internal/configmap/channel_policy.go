@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/valcryst/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
 // PolicyIssue names why the effective policy of one channel direction is not a
 // single "all", "none" or "filter NAME" statement birdy can rewrite.

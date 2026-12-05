@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/configmap"
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // adaptiveConfigMode reports whether this request runs in adaptive mode, where

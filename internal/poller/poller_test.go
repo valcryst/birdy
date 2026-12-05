@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // fakeClient lets tests script a sequence of "show protocols" results without

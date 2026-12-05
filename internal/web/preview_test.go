@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/netdiag"
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/netdiag"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // nopHeaderWriter lets render() write into a buffer: it only needs Header()

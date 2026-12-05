@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 var filterNone = &configmap.ChannelFilterRef{Mode: configmap.FilterNone}

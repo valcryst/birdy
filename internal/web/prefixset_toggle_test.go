@@ -3,7 +3,7 @@ package web
 import (
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // The list toggle switches a prefix set off and back on, the way a peer can be —

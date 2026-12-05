@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // fakeSMTP is a local mailserver that speaks just enough SMTP for net/smtp and

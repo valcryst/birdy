@@ -3,7 +3,7 @@ package configmap_test
 import (
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 func sourceAddressDraft(address string) configmap.Draft {

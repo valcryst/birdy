@@ -9,9 +9,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/snapshot"
-	"github.com/valcryst/birdy/internal/store"
-	"github.com/valcryst/birdy/internal/web"
+	"github.com/valcryst/birdy-ng/internal/snapshot"
+	"github.com/valcryst/birdy-ng/internal/store"
+	"github.com/valcryst/birdy-ng/internal/web"
 )
 
 func cmdInit(args []string) error {

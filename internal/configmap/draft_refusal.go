@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // draftTarget names one requested change the way a refusal reports it.

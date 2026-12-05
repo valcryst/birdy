@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // A rejected "birdy init" must leave nothing behind. The admin user used to be

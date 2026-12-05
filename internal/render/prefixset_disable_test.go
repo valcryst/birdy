@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 func originatedSet(disabled bool) store.PrefixSet {

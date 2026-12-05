@@ -6,9 +6,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
-	"github.com/valcryst/birdy/internal/birdmigrate"
-	birdconf "github.com/valcryst/birdy/internal/render"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdmigrate"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
 
 const diffContextLines = 3

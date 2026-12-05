@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configdraft"
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configdraft"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 // adaptivePeerConfInherited puts the neighbor statement into the template, which

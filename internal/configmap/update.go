@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"slices"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // ApplyDraft turns a draft into the edits that write it into one parsed config.

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdc"
 )
 
 // asPathTraceView is the AS-path trace tab: the routes that answer one prefix

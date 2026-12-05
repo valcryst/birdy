@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // The reader root stands in for "/", the config directory for the subtree a write targets.

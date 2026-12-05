@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // Deadlines for a whole SMTP exchange, dial to QUIT. net/smtp has no timeouts of

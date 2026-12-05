@@ -3,7 +3,7 @@ package birdmigrate_test
 import (
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdmigrate"
+	"github.com/valcryst/birdy-ng/internal/birdmigrate"
 )
 
 func TestMigrateChannelSplit(t *testing.T) {

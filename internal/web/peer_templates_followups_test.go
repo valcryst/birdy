@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // A linked peer can keep its own import limit — the one knob that genuinely

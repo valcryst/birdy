@@ -3,7 +3,7 @@ package birdmigrate
 import (
 	"fmt"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // BIRD 3 defines the master tables implicitly, but the declarations stay in place: a

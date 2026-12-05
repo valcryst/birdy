@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/configdraft"
+	"github.com/valcryst/birdy-ng/internal/configdraft"
 )
 
 // pendingDraftControl is a pending adaptive draft as Changes offers it for

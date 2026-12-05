@@ -2,7 +2,7 @@
 package buildinfo
 
 // Version is the build version. The release build overrides it with the git
-// tag via -ldflags "-X github.com/valcryst/birdy/internal/buildinfo.Version=...".
+// tag via -ldflags "-X github.com/valcryst/birdy-ng/internal/buildinfo.Version=...".
 // A source build leaves it at this default.
 var Version = "0.8.0-dev"
 

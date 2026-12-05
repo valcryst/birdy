@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // The bogon sets are named directly by generated filters. Offering them in a

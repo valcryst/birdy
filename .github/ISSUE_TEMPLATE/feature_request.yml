@@ -7,7 +7,7 @@ body:
       value: |
         birdy is **deliberately opinionated and narrow in scope** (one router, done well). Requests
         that fit the existing grain are far more likely to land than ones that broaden scope. Please
-        describe the use case. See [CONTRIBUTING.md](https://github.com/valcryst/birdy/blob/ng/CONTRIBUTING.md).
+        describe the use case. See [CONTRIBUTING.md](https://github.com/valcryst/birdy-ng/blob/ng/CONTRIBUTING.md).
   - type: textarea
     id: problem
     attributes:

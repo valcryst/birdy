@@ -1,4 +1,4 @@
-module github.com/valcryst/birdy
+module github.com/valcryst/birdy-ng
 
 go 1.26.0
 

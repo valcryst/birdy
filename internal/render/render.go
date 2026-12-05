@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // MaskedPassword replaces session secrets when rendering for the screen.

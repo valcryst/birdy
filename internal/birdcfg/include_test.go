@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 func TestParseConfigTreeFollowsIncludes(t *testing.T) {

@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 const pendingRestoreSuffix = ".pending-restore"

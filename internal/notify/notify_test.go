@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 func openStore(t *testing.T) *store.Store {

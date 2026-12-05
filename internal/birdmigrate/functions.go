@@ -3,7 +3,7 @@ package birdmigrate
 import (
 	"fmt"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // Only functions whose returns are all provably bool get the type BIRD 3 would

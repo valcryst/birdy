@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/configmap"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // StructuredPolicy is one Adaptive policy written as options instead of BIRD

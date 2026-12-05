@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/valcryst/birdy/internal/buildinfo"
+	"github.com/valcryst/birdy-ng/internal/buildinfo"
 )
 
 func main() {

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // withLiveFeed puts an enabled RTR server "cf" in the model and a matching RPKI

@@ -1,7 +1,7 @@
 package birdmigrate
 
 import (
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // The rename is only safe when otc names nothing else in the config: a define,

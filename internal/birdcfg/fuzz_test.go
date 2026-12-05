@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // FuzzParseConfig feeds arbitrary text through the lexer and the parser: a

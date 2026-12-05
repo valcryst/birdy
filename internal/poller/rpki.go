@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdc"
 )
 
 // rpkiInterval is how often the poller reads each RPKI protocol's detail. ROA

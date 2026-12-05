@@ -3,7 +3,7 @@ package web
 import (
 	"net/http"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // The theme lives on the user (in the DB), not in the browser, so it follows an

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/configdraft"
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/configdraft"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 // adaptiveRPKIConf is the RTR setup the lab routers run: one unnamed protocol rpki that

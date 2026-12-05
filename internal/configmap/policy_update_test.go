@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const filterWriteConfig = `router id 10.0.0.1;

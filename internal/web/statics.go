@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"strings"
 
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 type staticRoutesView struct {

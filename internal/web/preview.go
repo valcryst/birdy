@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"strings"
 
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // previewResp is the JSON a live preview endpoint returns: the generated BIRD

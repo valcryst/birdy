@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configfs"
+	"github.com/valcryst/birdy-ng/internal/configfs"
 )
 
 // A write that fails after earlier files were already replaced must leave the

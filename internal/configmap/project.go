@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/valcryst/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
 // ProjectConfig builds the model projection of one parsed config tree. It is a
 // pure read: no file, database or daemon is touched, and the parsed config is

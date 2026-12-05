@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // configVersionRow is the only shape of a stored version that leaves this

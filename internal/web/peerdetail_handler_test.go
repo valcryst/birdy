@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdc"
 )
 
 func TestPeersListShowsLiveState(t *testing.T) {

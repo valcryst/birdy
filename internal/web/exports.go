@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // csvSafe neutralizes spreadsheet formula injection. A cell a spreadsheet reads

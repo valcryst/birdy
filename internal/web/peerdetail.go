@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdc"
 )
 
 // SessionDetailView is the live view of one BIRD protocol, served at

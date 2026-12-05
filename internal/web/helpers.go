@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // serverError logs the real cause and shows the user a generic message. SQL

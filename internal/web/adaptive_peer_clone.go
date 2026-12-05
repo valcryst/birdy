@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 // adaptivePeerCloneView is the form that stages a copy of one protocol bgp block: the

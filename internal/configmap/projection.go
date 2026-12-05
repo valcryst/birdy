@@ -5,7 +5,7 @@
 // must show that value rather than the name.
 package configmap
 
-import "github.com/valcryst/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
 // ValueOrigin says where a projected value stands.
 type ValueOrigin uint8

@@ -81,7 +81,7 @@ Requires Go 1.26+. The binary is static (`CGO_ENABLED=0`); SQLite is
 `ng` is the default branch, so a plain clone lands on it:
 
 ```sh
-git clone https://github.com/valcryst/birdy.git
+git clone https://github.com/valcryst/birdy-ng.git birdy
 cd birdy
 CGO_ENABLED=0 go build -trimpath -o birdy ./cmd/birdy
 sudo install birdy /usr/local/bin/birdy
@@ -92,7 +92,7 @@ Or cross-compile from your workstation and copy one file to the router:
 ```sh
 COMMIT=$(git rev-parse HEAD)
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-  -ldflags="-s -w -X github.com/valcryst/birdy/internal/buildinfo.Commit=$COMMIT" \
+  -ldflags="-s -w -X github.com/valcryst/birdy-ng/internal/buildinfo.Commit=$COMMIT" \
   -o birdy ./cmd/birdy
 scp birdy root@router:/usr/local/bin/birdy
 ```

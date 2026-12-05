@@ -3,7 +3,7 @@ package configmap
 import (
 	"slices"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // sessionOptions dispatches the protocol-level options birdy models. A key

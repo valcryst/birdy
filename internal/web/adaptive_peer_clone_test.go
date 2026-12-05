@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 // adaptivePeerCloneCopy is the block a clone writes: the source's own statements with

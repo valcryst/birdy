@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/configmap"
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/configmap"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 type SettingsView struct {

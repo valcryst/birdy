@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 	"golang.org/x/crypto/bcrypt"
 )
 

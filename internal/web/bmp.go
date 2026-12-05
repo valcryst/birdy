@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // bmpView is the template data for GET /bmp and the JSON body of GET /api/bmp.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	birdconf "github.com/valcryst/birdy/internal/render"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
 )
 
 // snapshotConfig copies the current config — bird.conf plus every birdy.d/*.conf

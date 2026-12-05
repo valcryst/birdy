@@ -3,8 +3,8 @@ package web
 import (
 	"net/http"
 
-	birdconf "github.com/valcryst/birdy/internal/render"
-	"github.com/valcryst/birdy/internal/store"
+	birdconf "github.com/valcryst/birdy-ng/internal/render"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // apiChangeStatus gives the global navigation a cheap, explicit signal that

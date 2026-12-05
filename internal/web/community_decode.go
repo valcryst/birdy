@@ -1,6 +1,6 @@
 package web
 
-import "github.com/valcryst/birdy/internal/birdc"
+import "github.com/valcryst/birdy-ng/internal/birdc"
 
 // commChip is one route community annotated for display in the looking glass:
 // the tuple as BIRD writes it, plus a decoded label and a colour hint when the

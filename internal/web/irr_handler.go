@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/irr"
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/irr"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // handleIRRPrefixes expands an IRR AS-SET with bgpq4 and returns the prefixes as

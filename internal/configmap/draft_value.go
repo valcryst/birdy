@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // valueKind is the shape a draft value is written in, which decides how it is

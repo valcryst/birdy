@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // structureCategories is the inventory of what birdy's model cannot carry, one

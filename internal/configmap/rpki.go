@@ -3,7 +3,7 @@ package configmap
 import (
 	"slices"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 // rpkiInheritedValues is the reason a block that declares from a parent hides its

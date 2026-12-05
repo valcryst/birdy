@@ -3,7 +3,7 @@ package web
 import (
 	"slices"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 func stagedSetDrafts(sets []configmap.SetDraft) map[string]configmap.SetDraft {

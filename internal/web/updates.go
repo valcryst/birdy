@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/valcryst/birdy/internal/buildinfo"
-	"github.com/valcryst/birdy/internal/updatecheck"
+	"github.com/valcryst/birdy-ng/internal/buildinfo"
+	"github.com/valcryst/birdy-ng/internal/updatecheck"
 )
 
 type updateChecker interface {

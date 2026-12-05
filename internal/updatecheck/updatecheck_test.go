@@ -91,17 +91,17 @@ func TestStableAvailable(t *testing.T) {
 // taken from the API response when it points into birdy's own repository; any
 // other value falls back to the fixed releases page.
 func TestResultURLIsPinnedToTheRepository(t *testing.T) {
-	const good = "https://github.com/valcryst/birdy/releases/tag/v0.3.8"
+	const good = "https://github.com/valcryst/birdy-ng/releases/tag/v0.3.8"
 	for _, tc := range []struct{ name, htmlURL, want string }{
 		{"release in the repo", good, good},
-		{"commit in the repo", "https://github.com/valcryst/birdy/commit/abcdef1234567890", "https://github.com/valcryst/birdy/commit/abcdef1234567890"},
+		{"commit in the repo", "https://github.com/valcryst/birdy-ng/commit/abcdef1234567890", "https://github.com/valcryst/birdy-ng/commit/abcdef1234567890"},
 		{"another site", "https://example/release", releasesURL},
 		{"another repository", "https://github.com/someone/else/releases/tag/v9", releasesURL},
-		{"prefix without the slash", "https://github.com/valcryst/birdy-evil/releases", releasesURL},
-		{"lookalike host", "https://github.com.evil.example/valcryst/birdy/", releasesURL},
-		{"climbs out of the repo", "https://github.com/valcryst/birdy/../../evil/repo", releasesURL},
+		{"prefix without the slash", "https://github.com/valcryst/birdy-ng-evil/releases", releasesURL},
+		{"lookalike host", "https://github.com.evil.example/valcryst/birdy-ng/", releasesURL},
+		{"climbs out of the repo", "https://github.com/valcryst/birdy-ng/../../evil/repo", releasesURL},
 		{"script URL", "javascript:alert(1)", releasesURL},
-		{"plain http", "http://github.com/valcryst/birdy/releases", releasesURL},
+		{"plain http", "http://github.com/valcryst/birdy-ng/releases", releasesURL},
 		{"missing", "", releasesURL},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

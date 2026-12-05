@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // newestEvent is the latest row on the timeline, or a zero Event if empty.

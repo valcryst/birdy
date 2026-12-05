@@ -3,7 +3,7 @@ package configmap_test
 import (
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 // A set entry is copied verbatim into a comma separated list, so comment bytes or a

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdversion"
+	"github.com/valcryst/birdy-ng/internal/birdversion"
 )
 
 // requireBirdMajor skips when the bird binary these tests would start is not of

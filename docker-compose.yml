@@ -24,7 +24,7 @@ services:
   birdy:
     build: .
     # Or pull a published image instead of building:
-    # image: ghcr.io/valcryst/birdy:latest
+    # image: ghcr.io/valcryst/birdy-ng:latest
     restart: unless-stopped
     command: ["server", "--read-only", "--listen", "0.0.0.0:8080"]
     # Publish ONLY to the host's loopback — birdy has no TLS. Tunnel in over SSH.

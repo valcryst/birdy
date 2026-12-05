@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/configmap"
+	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 const adaptivePrefixSetConf = `router id 10.99.0.1;

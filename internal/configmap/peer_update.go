@@ -3,7 +3,7 @@ package configmap
 import (
 	"strconv"
 
-	"github.com/valcryst/birdy/internal/birdcfg"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 )
 
 const sourceAddressField = "source address"

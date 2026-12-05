@@ -15,13 +15,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/valcryst/birdy/internal/birdc"
-	"github.com/valcryst/birdy/internal/birdversion"
-	"github.com/valcryst/birdy/internal/notify"
-	"github.com/valcryst/birdy/internal/poller"
-	"github.com/valcryst/birdy/internal/snapshot"
-	"github.com/valcryst/birdy/internal/store"
-	"github.com/valcryst/birdy/internal/web"
+	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdversion"
+	"github.com/valcryst/birdy-ng/internal/notify"
+	"github.com/valcryst/birdy-ng/internal/poller"
+	"github.com/valcryst/birdy-ng/internal/snapshot"
+	"github.com/valcryst/birdy-ng/internal/store"
+	"github.com/valcryst/birdy-ng/internal/web"
 )
 
 func cmdServer(args []string) error {

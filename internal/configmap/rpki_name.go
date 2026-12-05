@@ -1,6 +1,6 @@
 package configmap
 
-import "github.com/valcryst/birdy/internal/birdcfg"
+import "github.com/valcryst/birdy-ng/internal/birdcfg"
 
 const reasonRPKINameNamed = "birdy adds a name only to a block that states none; a named protocol keeps its name"
 

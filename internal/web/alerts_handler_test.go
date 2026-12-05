@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/valcryst/birdy/internal/store"
+	"github.com/valcryst/birdy-ng/internal/store"
 )
 
 // The bell counts only unread fault events, and clears once the viewer's "seen"
