@@ -3,6 +3,8 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/floreabogdan/birdy/internal/birdc"
@@ -15,12 +17,17 @@ type asPathTraceView struct {
 	// Remote marks a page answered by the selected Birdy instance.
 	Remote bool
 	Target string
-	Ran    bool
-	Err    string
-	Routes int
-	Tables []traceTable
-	Graph  traceGraph
-	Pager  Pager
+	// Table is the routing table the operator chose, empty for BIRD's default
+	// lookup. TableNames is the inventory the choice is offered from; it stays
+	// empty when the router could not list its tables.
+	Table      string
+	TableNames []string
+	Ran        bool
+	Err        string
+	Routes     int
+	Tables     []traceTable
+	Graph      traceGraph
+	Pager      Pager
 }
 
 // traceTable groups the traced routes under the BIRD table they came from.
@@ -107,6 +114,16 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 	v := asPathTraceView{
 		Remote: selectedInstanceID(r) != 0,
 		Target: strings.TrimSpace(r.URL.Query().Get("target")),
+		Table:  strings.TrimSpace(r.URL.Query().Get("table")),
+	}
+	if id := selectedInstanceID(r); id != 0 {
+		v.TableNames = s.remoteTableNames(r, id)
+	} else {
+		v.TableNames = s.localTableNames(r.Context())
+	}
+	if v.Table != "" && len(v.TableNames) > 0 && !slices.Contains(v.TableNames, v.Table) {
+		v.Err = "unknown routing table " + strconv.Quote(v.Table)
+		return v
 	}
 	if v.Target == "" {
 		return v
@@ -115,7 +132,7 @@ func (s *Server) runAsPathTrace(r *http.Request) asPathTraceView {
 		v.Err = traceASNRefusal
 		return v
 	}
-	lg := s.answerLookingGlass(r, LGView{Type: "for", Target: v.Target, All: true, Offset: offset, Limit: limit})
+	lg := s.answerLookingGlass(r, LGView{Type: "for", Target: v.Target, Table: v.Table, All: true, Offset: offset, Limit: limit})
 	v.Remote, v.Err = lg.Remote, lg.Err
 	if v.Err != "" {
 		return v

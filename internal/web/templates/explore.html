@@ -114,6 +114,15 @@
 								<label for="trace-target">Prefix or IP address</label>
 								<input type="text" id="trace-target" name="target" class="mono" value="{{.Target}}" placeholder="a prefix or an IP address" spellcheck="false" autocomplete="off" required>
 							</div>
+							{{if .TableNames}}
+							<div class="field trace-table-field">
+								<label for="trace-table">Routing table</label>
+								<select id="trace-table" name="table">
+									<option value="">BIRD default tables</option>
+									{{$chosen := .Table}}{{range .TableNames}}<option value="{{.}}" {{if eq . $chosen}}selected{{end}}>{{.}}</option>{{end}}
+								</select>
+							</div>
+							{{end}}
 							<button class="btn btn-primary" type="submit">{{template "icon-search"}}Trace</button>
 						</form>
 						<div class="hint">Read-only. BIRD answers the routes for the target and the AS path of each. Only the hops the AS_PATH states are drawn: an AS_SET or a confederation segment is one group, because the path gives no order inside it.</div>

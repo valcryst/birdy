@@ -34,6 +34,8 @@ import (
 type birdClient interface {
 	ProtocolDetail(ctx context.Context, name string) (birdc.ProtocolDetail, error)
 	RoutesForPage(ctx context.Context, prefixOrIP string, all bool, offset, limit int) (birdc.RoutePage, error)
+	RoutesForTablePage(ctx context.Context, prefixOrIP, table string, all bool, offset, limit int) (birdc.RoutePage, error)
+	RoutingTables(ctx context.Context) ([]string, error)
 	RoutesByProtocolPage(ctx context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error)
 	RoutesExportPage(ctx context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error)
 	RoutesNoExportPage(ctx context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error)

@@ -47,6 +47,20 @@ func ValidateProtocolName(name string) error {
 	return nil
 }
 
+// ValidateRoutingTableName guards a routing table name about to be written into
+// a command. "show route table all" means every table, so the keyword is refused
+// as a name, the same way ValidateProtocolName refuses it; "ALL" and "All" are
+// ordinary names.
+func ValidateRoutingTableName(name string) error {
+	if !SymbolName(name) {
+		return fmt.Errorf("birdc: invalid routing table name %q", name)
+	}
+	if name == "all" {
+		return fmt.Errorf("birdc: %q is a BIRD keyword meaning every table, not a table name birdy will send", name)
+	}
+	return nil
+}
+
 func validPrefixOrIP(s string) error {
 	if _, _, err := net.ParseCIDR(s); err == nil {
 		return nil
@@ -247,6 +261,36 @@ func (c *Client) RoutesForPage(ctx context.Context, prefixOrIP string, all bool,
 		cmd += " all"
 	}
 	return c.paginate(ctx, cmd, offset, limit)
+}
+
+// RoutesForTablePage is RoutesForPage asked of one routing table. BIRD does the
+// restriction ("show route for <prefix> table <name> all"); filtering a default
+// answer afterwards would page through the wrong routes.
+func (c *Client) RoutesForTablePage(ctx context.Context, prefixOrIP, table string, all bool, offset, limit int) (RoutePage, error) {
+	if err := validPrefixOrIP(prefixOrIP); err != nil {
+		return RoutePage{}, err
+	}
+	if err := ValidateRoutingTableName(table); err != nil {
+		return RoutePage{}, err
+	}
+	cmd := fmt.Sprintf("show route for %s table %s", prefixOrIP, table)
+	if all {
+		cmd += " all"
+	}
+	return c.paginate(ctx, cmd, offset, limit)
+}
+
+// RoutingTables runs "show symbols table", the one answer that lists every
+// routing table the running config defines, including tables no route is in yet.
+func (c *Client) RoutingTables(ctx context.Context) ([]string, error) {
+	r, err := c.Command(ctx, "show symbols table")
+	if err != nil {
+		return nil, err
+	}
+	if r.IsError() {
+		return nil, fmt.Errorf("birdc: %s", r.Terminal.Lines[0])
+	}
+	return ParseRoutingTables(r), nil
 }
 
 // RoutesByProtocolPage is the paginated form of RoutesByProtocol. With all=true

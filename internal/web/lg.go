@@ -31,16 +31,22 @@ type LGView struct {
 	ReadOnly bool   `json:"readOnly"`
 	// Remote stays out of the JSON: a token holder reads a router's routes, not
 	// this view's origin.
-	Remote  bool      `json:"-"`
-	Type    string    `json:"type"`
-	Target  string    `json:"target"`
-	All     bool      `json:"all"`
-	Tables  []lgTable `json:"tables,omitempty"`
-	Err     string    `json:"err,omitempty"`
-	Ran     bool      `json:"ran"`
-	Offset  int       `json:"offset"`
-	Limit   int       `json:"limit"`
-	HasMore bool      `json:"hasMore"`
+	Remote bool   `json:"-"`
+	Type   string `json:"type"`
+	Target string `json:"target"`
+	All    bool   `json:"all"`
+	// Table restricts a prefix lookup to one routing table; empty keeps BIRD's
+	// default tables. A target echoes it back so a node that ignores it is caught.
+	Table string `json:"table,omitempty"`
+	// TableNames is the routing-table inventory, filled only by the API when a
+	// caller asks for it with tables=1.
+	TableNames []string  `json:"tableNames,omitempty"`
+	Tables     []lgTable `json:"tables,omitempty"`
+	Err        string    `json:"err,omitempty"`
+	Ran        bool      `json:"ran"`
+	Offset     int       `json:"offset"`
+	Limit      int       `json:"limit"`
+	HasMore    bool      `json:"hasMore"`
 	// Pager draws the page controls, the same ones every other table in birdy has.
 	Pager Pager `json:"-"`
 }
@@ -60,6 +66,7 @@ func (s *Server) runLookingGlass(r *http.Request) LGView {
 		Type:     r.URL.Query().Get("type"),
 		Target:   strings.TrimSpace(r.URL.Query().Get("target")),
 		All:      r.URL.Query().Get("all") == "1",
+		Table:    strings.TrimSpace(r.URL.Query().Get("table")),
 		Offset:   offset,
 		Limit:    limit,
 	}
@@ -86,6 +93,16 @@ func (s *Server) answerLookingGlass(r *http.Request, v LGView) LGView {
 		v.Err = "unknown query type"
 		return v
 	}
+	if v.Table != "" {
+		if v.Type != "for" {
+			v.Err = "a routing table applies to a prefix lookup only"
+			return v
+		}
+		if birdc.ValidateRoutingTableName(v.Table) != nil {
+			v.Err = "invalid routing table name"
+			return v
+		}
+	}
 	if id != 0 {
 		return s.remoteLookingGlass(r, id, v)
 	}
@@ -97,6 +114,10 @@ func (s *Server) localLookingGlass(r *http.Request, v LGView) LGView {
 	var err error
 	switch v.Type {
 	case "for":
+		if v.Table != "" {
+			page, err = s.client.RoutesForTablePage(r.Context(), v.Target, v.Table, v.All, v.Offset, v.Limit)
+			break
+		}
 		page, err = s.client.RoutesForPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
 	case "protocol":
 		page, err = s.client.RoutesByProtocolPage(r.Context(), v.Target, v.All, v.Offset, v.Limit)
@@ -132,6 +153,7 @@ type remoteLGAnswer struct {
 	Type    *string          `json:"type"`
 	Target  *string          `json:"target"`
 	All     *bool            `json:"all"`
+	Table   *string          `json:"table"`
 	Offset  *int             `json:"offset"`
 	Limit   *int             `json:"limit"`
 	Ran     *bool            `json:"ran"`
@@ -200,6 +222,11 @@ func decodeRemoteLG(body []byte, sent LGView) (remoteLGAnswer, error) {
 		return remoteLGAnswer{}, fmt.Errorf("the answer echoes another query: type %q target %q offset %d limit %d",
 			*answer.Type, *answer.Target, *answer.Offset, *answer.Limit)
 	}
+	// An older Birdy drops the unknown parameter and answers its default tables;
+	// taking that for the chosen table would show the wrong routes as right.
+	if sent.Table != "" && (answer.Table == nil || *answer.Table != sent.Table) {
+		return remoteLGAnswer{}, errors.New("the answer does not echo the routing table")
+	}
 	if !*answer.Ran {
 		return remoteLGAnswer{}, errors.New("the answer reports no finished query")
 	}
@@ -242,7 +269,52 @@ func lookingGlassQuery(v LGView) url.Values {
 	q.Set("all", all)
 	q.Set("offset", strconv.Itoa(v.Offset))
 	q.Set("limit", strconv.Itoa(v.Limit))
+	if v.Table != "" {
+		q.Set("table", v.Table)
+	}
 	return q
+}
+
+// localTableNames returns no names when BIRD cannot list them: the inventory is a
+// convenience, and the default lookup must keep working without it.
+func (s *Server) localTableNames(ctx context.Context) []string {
+	names, err := s.client.RoutingTables(ctx)
+	if err != nil {
+		s.log.Warn("could not list the routing tables", "error", err)
+		return nil
+	}
+	return names
+}
+
+// remoteTableNames asks the selected instance for its inventory through the
+// looking-glass contract. An older Birdy ignores tables=1 and sends none, which
+// leaves the table choice out rather than guessing it.
+func (s *Server) remoteTableNames(r *http.Request, id int64) []string {
+	instance, ok, err := s.store.GetInstance(id)
+	if err != nil || !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	body, err := s.remote(instance.BaseURL, instance.Token).FetchLookingGlass(ctx, url.Values{"type": {"for"}, "tables": {"1"}})
+	if err != nil {
+		s.log.Warn("could not list the remote routing tables", "instance", id, "error", err)
+		return nil
+	}
+	var answer struct {
+		TableNames []string `json:"tableNames"`
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		s.log.Warn("invalid remote routing-table inventory", "instance", id, "error", err)
+		return nil
+	}
+	names := make([]string, 0, len(answer.TableNames))
+	for _, name := range answer.TableNames {
+		if birdc.ValidateRoutingTableName(name) == nil {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // Neither side knows a total, so the pager offers only the pages it can prove
@@ -282,5 +354,10 @@ func (s *Server) blankLG() LGView {
 }
 
 func (s *Server) apiLookingGlass(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, s.runLookingGlass(r))
+	v := s.runLookingGlass(r)
+	// Only the API carries the inventory; the HTML looking glass has no table choice.
+	if r.URL.Query().Get("tables") == "1" && selectedInstanceID(r) == 0 {
+		v.TableNames = s.localTableNames(r.Context())
+	}
+	writeJSON(w, v)
 }

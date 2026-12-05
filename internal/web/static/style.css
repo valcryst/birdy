@@ -1630,6 +1630,7 @@ body.sidebar-collapsed .sidebar-nav > a { justify-content: center; padding-left:
    inside it. */
 .trace-form { display: flex; gap: var(--space-3); align-items: flex-end; flex-wrap: wrap; }
 .trace-form .field { margin: 0; flex: 1; min-width: 260px; }
+.trace-form .trace-table-field { flex: 0 1 220px; min-width: 180px; }
 .trace-count {
 	font-family: var(--font-mono); font-size: var(--fs-2xs); color: var(--text-muted);
 	border: 1px solid var(--border); border-radius: var(--radius-badge); padding: 1px 6px;

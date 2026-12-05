@@ -271,6 +271,20 @@ func configuredSeconds(val string) int {
 	return n
 }
 
+// ParseRoutingTables returns the routing table names of a "show symbols table"
+// reply, sorted because BIRD prints its symbol hash in no stable order.
+func ParseRoutingTables(r Reply) []string {
+	var names []string
+	for _, line := range r.Lines() {
+		f := strings.Fields(line)
+		if len(f) == 3 && f[1] == "routing" && f[2] == "table" && ValidateRoutingTableName(f[0]) == nil {
+			names = append(names, f[0])
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
 var reRouteCount = regexp.MustCompile(`^(\d+) of (\d+) routes for (\d+) networks in table (\S+)`)
 
 // ParseRouteCount parses the reply to "show route count": per-table counts

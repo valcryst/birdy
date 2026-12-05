@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -130,8 +131,8 @@ func TestTraceRefusesAnASNWithoutQuerying(t *testing.T) {
 }
 
 // TestTraceReadsTheSelectedRouterThroughTheLookingGlass pins that a remote trace
-// is one ordinary looking-glass query: the trace adds no federation route and no
-// second query shape.
+// is one ordinary looking-glass query after the inventory read: the trace adds
+// no federation route.
 func TestTraceReadsTheSelectedRouterThroughTheLookingGlass(t *testing.T) {
 	target, queries := newRecordingLookingGlassTarget(t)
 	env := newRemoteSelectionEnv(t, target)
@@ -142,9 +143,17 @@ func TestTraceReadsTheSelectedRouterThroughTheLookingGlass(t *testing.T) {
 	}
 	var got url.Values
 	select {
-	case got = <-queries:
+	case inventory := <-queries:
+		if encoded, want := inventory.Encode(), "tables=1&type=for"; encoded != want {
+			t.Errorf("the inventory read was %q, want %q", encoded, want)
+		}
 	default:
 		t.Fatal("the trace never asked the target")
+	}
+	select {
+	case got = <-queries:
+	default:
+		t.Fatal("the trace never asked the target for the routes")
 	}
 	want := url.Values{"type": {"for"}, "target": {"203.0.113.0/24"}, "all": {"1"}, "offset": {"0"}, "limit": {"50"}}
 	if encoded := got.Encode(); encoded != want.Encode() {
@@ -155,5 +164,53 @@ func TestTraceReadsTheSelectedRouterThroughTheLookingGlass(t *testing.T) {
 	}
 	if page := rec.Body.String(); !strings.Contains(page, "203.0.113.0/24") {
 		t.Error("the page does not show the target's route")
+	}
+}
+
+func TestTraceTableSelectionDrivesTheBirdQuery(t *testing.T) {
+	env := newTestEnv(t, false)
+	env.fc.tables = []string{"master4", "vrf_b"}
+	env.fc.routes = map[string][]birdc.RouteTable{
+		"for:203.0.113.0/24@vrf_b": {{Name: "vrf_b", Routes: []birdc.RouteEntry{{Network: "203.0.113.0/24", Protocol: "peer_b"}}}},
+	}
+
+	rec := env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24&table=vrf_b", nil)
+	page := rec.Body.String()
+	if !strings.Contains(page, `<option value="vrf_b" selected>`) || !strings.Contains(page, `<option value="master4" >`) {
+		t.Error("the selector is not the router's inventory with the choice selected")
+	}
+	if calls := env.fc.routeCalls; len(calls) != 1 || calls[0] != "for:203.0.113.0/24@vrf_b" {
+		t.Errorf("BIRD was asked %v", calls)
+	}
+
+	env.fc.routeCalls = nil
+	rec = env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24&table=nope", nil)
+	if !strings.Contains(rec.Body.String(), `unknown routing table &#34;nope&#34;`) || len(env.fc.routeCalls) != 0 {
+		t.Errorf("an uninventoried table reached BIRD: %v", env.fc.routeCalls)
+	}
+
+	env.fc.tablesErr = errors.New("no socket")
+	env.fc.routeCalls = nil
+	rec = env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24", nil)
+	if strings.Contains(rec.Body.String(), `name="table"`) || len(env.fc.routeCalls) != 1 {
+		t.Errorf("a missing inventory broke the default lookup: %v", env.fc.routeCalls)
+	}
+}
+
+func TestLookingGlassRefusesTheAllKeywordAsTable(t *testing.T) {
+	env := newTestEnv(t, false)
+	rec := env.do(t, http.MethodGet, "/api/lg?type=for&target=203.0.113.0%2F24&table=all", nil)
+	if !strings.Contains(rec.Body.String(), "invalid routing table name") || len(env.fc.routeCalls) != 0 {
+		t.Errorf("table=all reached BIRD: %v %s", env.fc.routeCalls, rec.Body.String())
+	}
+}
+
+func TestTraceRefusesARemoteThatDoesNotEchoTheTable(t *testing.T) {
+	target, _ := newRecordingLookingGlassTarget(t)
+	env := newRemoteSelectionEnv(t, target)
+
+	rec := env.do(t, http.MethodGet, "/lg?tab=trace&target=203.0.113.0%2F24&table=vrf_b")
+	if page := rec.Body.String(); !strings.Contains(page, errRemoteLGView.Error()) || strings.Contains(page, "data-trace-route=") {
+		t.Error("the page showed default-table routes for a chosen table")
 	}
 }

@@ -32,6 +32,9 @@ type fakeClient struct {
 	details      map[string]birdc.ProtocolDetail
 	routes       map[string][]birdc.RouteTable // keyed "type:target"
 	routeErr     error
+	// tables is what RoutingTables answers; tablesErr makes it fail.
+	tables    []string
+	tablesErr error
 	// invalidCounts is what BIRD answers to the filtered "show route ... count" the
 	// RPKI dry run asks for.
 	invalidCounts []birdc.RouteCountEntry
@@ -166,6 +169,12 @@ func (e *notFoundErr) Error() string { return "unknown protocol " + e.name }
 
 func (f *fakeClient) RoutesForPage(_ context.Context, prefixOrIP string, all bool, offset, limit int) (birdc.RoutePage, error) {
 	return f.lookup("for:" + prefixOrIP)
+}
+func (f *fakeClient) RoutesForTablePage(_ context.Context, prefixOrIP, table string, all bool, offset, limit int) (birdc.RoutePage, error) {
+	return f.lookup("for:" + prefixOrIP + "@" + table)
+}
+func (f *fakeClient) RoutingTables(_ context.Context) ([]string, error) {
+	return f.tables, f.tablesErr
 }
 func (f *fakeClient) RoutesByProtocolPage(_ context.Context, name string, all bool, offset, limit int) (birdc.RoutePage, error) {
 	return f.lookup("protocol:" + name)
