@@ -225,6 +225,40 @@ protocol bgp P {
 			}}},
 			reason: "the config already declares this name",
 		},
+		{
+			name:  "new rpki server binding a table the config does not declare",
+			files: birdConf(rpkiTableConfig),
+			draft: configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{{
+				Name: "RTR_LAB", Kind: configmap.ChangeCreate, Host: pointer("192.0.2.30"), Port: pointer(int64(3323)),
+				ROA4Table: pointer("r9"),
+			}}},
+			reason: "the config declares no table with this name",
+		},
+		{
+			name:  "new rpki server binding a table of another network type",
+			files: birdConf("ipv4 table r4;\n"),
+			draft: configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{{
+				Name: "RTR_LAB", Kind: configmap.ChangeCreate, Host: pointer("192.0.2.30"), Port: pointer(int64(3323)),
+				ROA4Table: pointer("r4"),
+			}}},
+			reason: "the name is declared for another network type",
+		},
+		{
+			name:  "new rpki server without a channel",
+			files: birdConf(rpkiTableConfig),
+			draft: configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{{
+				Name: "RTR_LAB", Kind: configmap.ChangeCreate, Host: pointer("192.0.2.30"), Port: pointer(int64(3323)),
+			}}},
+			reason: "a new protocol rpki block needs at least one roa4 or roa6 channel",
+		},
+		{
+			name:  "update carrying a channel binding only a create writes",
+			files: birdConf(serverConfig),
+			draft: configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{{
+				Kind: configmap.ChangeUpdate, ROA4Table: pointer("r4"),
+			}}},
+			reason: "an update cannot carry a field only a create writes",
+		},
 	}
 }
 

@@ -21,6 +21,7 @@
 				<div class="card-header">
 					<h1 class="card-title">{{template "icon-shield"}}RTR servers in your config files {{template "help-button" "adaptive-rpki-help"}}</h1>
 					<div class="card-header-actions">
+						{{if .CanEdit}}<a class="btn btn-success" href="/rpki/new">{{template "icon-plus"}}Add RTR server</a>{{end}}
 						<a class="btn" href="/changes" title="Preview the pending draft and apply it">{{template "icon-changes"}}Changes</a>
 					</div>
 				</div>
@@ -33,13 +34,17 @@
 					<p>
 						A save rewrites the values the block already states: <span class="mono">remote</span> with its port, and
 						<span class="mono">retry</span>, <span class="mono">refresh</span> and <span class="mono">expire</span>.
-						The <span class="mono">roa4</span>/<span class="mono">roa6</span> channels stay read-only, and so do the
-						table declarations they bind. birdy does not add a block here; write it into the file, then edit it on this
-						page.
+						The <span class="mono">roa4</span>/<span class="mono">roa6</span> channels of a declared block stay read-only.
 					</p>
 					<p>
-						birdy does not remove a block here either: without reading which table a filter checks, a removal could
-						leave every <span class="mono">roa_check</span> answering unknown. Remove it from the config file by hand.
+						A new server binds a table your config already declares and writes no table of its own. Without a
+						declared <span class="mono">roa4</span> or <span class="mono">roa6</span> table the page stays read-only:
+						declare the table in the file first.
+					</p>
+					<p>
+						A removal takes the <span class="mono">protocol rpki</span> block and nothing else. The ROA tables and the
+						filters stay, so a table that no remaining server feeds loses its data and its
+						<span class="mono">roa_check</span> answers unknown until another server fills it.
 					</p>
 				</div>
 
@@ -63,7 +68,7 @@
 				{{if not .Err}}
 				<div class="table-scroll">
 				<table>
-					<thead><tr><th>Name</th><th>Remote</th><th class="num">Retry</th><th class="num">Refresh</th><th class="num">Expire</th><th>ROA channels</th><th class="num">Actions</th></tr></thead>
+					<thead><tr><th>Name</th><th>Remote</th><th class="num">Retry</th><th class="num">Refresh</th><th class="num">Expire</th><th>ROA channels</th><th>In BIRD</th><th>Data</th><th class="num">Actions</th></tr></thead>
 					<tbody data-search-target>
 						{{range .Servers}}
 						<tr>
@@ -77,17 +82,31 @@
 							<td class="num mono">{{if .Refresh}}{{.Refresh}}{{else}}<span class="text-muted">default</span>{{end}}</td>
 							<td class="num mono">{{if .Expire}}{{.Expire}}{{else}}<span class="text-muted">default</span>{{end}}</td>
 							<td class="mono">{{if .Channels}}{{.Channels}}{{else}}<span class="text-muted">none</span>{{end}}</td>
+							<td>
+								{{if .Live.Name}}{{sessionBadge .Live.Up .Live.BGPState}}
+								{{else if .Name}}<span class="badge" title="birdy has not seen this protocol in BIRD's running config.">not running</span>
+								{{else}}<span class="badge" title="BIRD assigns its own name to an unnamed block, so birdy cannot match its live state.">name assigned by BIRD</span>{{end}}
+							</td>
+							<td class="rtr-server-data">{{template "rtr-feed-data" .Feed}}</td>
 							<td class="row-actions">
 								{{if $.CanEdit}}
 									{{if .EditRefusal}}<span class="badge" title="{{.EditRefusal}}">read-only</span>
 									{{else}}
 									<a class="icon-action a-primary" href="/rpki/{{.Segment}}/edit" title="Edit {{.Subject}}" aria-label="Edit {{.Subject}}">{{template "icon-edit"}}</a>
+									{{if .DeleteConfirm}}
+									<form method="post" action="/rpki/{{.Segment}}/delete" data-confirm="{{.DeleteConfirm}}">
+										<input type="hidden" name="draftView" value="{{$.DraftView}}">
+										<button type="submit" class="icon-action a-danger" title="Stage the removal of {{.Subject}}" aria-label="Stage the removal of {{.Subject}}">{{template "icon-trash"}}</button>
+									</form>
+									{{end}}
 									{{end}}
 								{{else}}<a class="badge" href="/rpki/{{.Segment}}/edit" title="birdy may not save to these files here, so the page stays read-only.">read-only</a>{{end}}
 							</td>
 						</tr>
 						{{else}}
-						<tr><td colspan="7" class="empty">No <span class="mono">protocol rpki</span> in your config files. birdy does not add the block; write it into the file and it shows up here.</td></tr>
+						<tr><td colspan="9" class="empty">No <span class="mono">protocol rpki</span> in your config files.
+							{{if .CanEdit}}<a href="/rpki/new">Add one</a> to fetch ROAs, or write the block into the file and it shows up here.{{else}}Write the block into the file and it shows up here.{{end}}
+						</td></tr>
 						{{end}}
 					</tbody>
 				</table>
@@ -110,7 +129,7 @@
 					</p>
 					<p>
 						A function cannot be attached to a BIRD channel. Assign a filter that calls it on the peer page, in the
-						Policies card: enter <span class="mono">filter NAME</span> in the import field. A filter that calls a listed function
+						Policies card: choose the filter in the import dropdown. A filter that calls a listed function
 						is created or changed on <a href="/policies">Policies</a>. birdy reads the effective import filter from the
 						peer's channels and template; a peer whose template chain it cannot resolve is not counted.
 					</p>

@@ -90,6 +90,17 @@ func (s *Server) beginAdaptiveObjectWrite(w http.ResponseWriter, r *http.Request
 const staleAdaptiveFormRefusal = "The form was loaded in adaptive mode; this page no longer edits the local config files." +
 	" Nothing was saved. Reload the page."
 
+// refuseRemotePinOnLocalSelection answers a form whose page still names a remote
+// target while the switcher moved to Local: the local file must not take the change.
+// It writes the refusal and reports true when the handler must stop.
+func (s *Server) refuseRemotePinOnLocalSelection(w http.ResponseWriter, r *http.Request, reload string) bool {
+	if !remotePinnedFormOnLocalSelection(r) {
+		return false
+	}
+	s.flashRedirect(w, r, reload, remoteModelPeerPinChanged, true)
+	return true
+}
+
 // guardAdaptiveObjectPost refuses a stale Adaptive object form before dispatch and
 // marks a live one for dispatch. The hidden draftView field, present even when empty,
 // marks such a form: the native handler would write a model row from fields the form

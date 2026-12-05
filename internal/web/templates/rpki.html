@@ -91,11 +91,7 @@
 								{{else}}<span class="badge badge-warning" title="It is in the candidate config, but birdy has not applied one.">not applied</span>{{end}}
 							</td>
 							<td class="rtr-server-data">
-								{{$feed := index $.Feeds .Name}}
-								{{if $feed.Live}}
-								<div class="mono">{{if $feed.HasSession}}session {{$feed.SessionID}} &middot; serial {{$feed.Serial}}{{else}}{{$feed.NoDataText}}{{end}} <span class="text-muted">&middot; {{$feed.RTRVersionText}}</span></div>
-								<div class="text-muted" style="font-size:0.75rem" title="ROAs this feed holds (IPv4 + IPv6), and how long birdy has seen its serial stand still. BIRD's own &quot;last update&quot; resets on every refresh, even when nothing changed. Compare the ROA count with another router on the same cache: a feed that falls behind while its serial stands still is stale, and a restart gives it a new connection.">{{$feed.ROACountText}} &middot; serial unchanged for {{$feed.SerialAge}}</div>
-								{{else}}<span class="text-muted">&mdash;</span>{{end}}
+								{{$feed := index $.Feeds .Name}}{{template "rtr-feed-data" $feed}}
 							</td>
 							{{if not (remoteView $)}}<td class="row-actions">
 								{{if and (not $.ReadOnly) .Enabled $feed.Live}}
@@ -145,8 +141,8 @@
 								{{else if .Feed.HasSession}}<span class="mono">session {{.Feed.SessionID}} &middot; serial {{.Feed.Serial}}</span>
 								{{else}}<span class="text-muted">{{.Feed.NoDataText}}</span>{{end}}
 							</td>
-							<td>{{if and .Feed.Live .Feed.HasSession}}<span class="mono">{{.Feed.ROACountText}}</span>{{else}}<span class="text-muted">-</span>{{end}}</td>
-							<td>{{if and .Feed.Live .Feed.HasSession}}<span class="text-muted" title="How long birdy has seen this serial stand still. A healthy cache can go hours without a new serial, so compare the ROA count with another router on the same cache.">{{.Feed.SerialAge}}</span>{{else}}<span class="text-muted">-</span>{{end}}</td>
+							<td>{{if and .Feed.Live .Feed.HasSession}}{{with .Feed.ROACountText}}<span class="mono">{{.}}</span>{{else}}<span class="text-muted">-</span>{{end}}{{else}}<span class="text-muted">-</span>{{end}}</td>
+							<td>{{if and .Feed.Live .Feed.HasSession}}{{with .Feed.SerialAgeText}}<span class="text-muted" title="How long birdy has seen this serial stand still. A healthy cache can go hours without a new serial, so compare the ROA count with another router on the same cache.">{{.}}</span>{{else}}<span class="text-muted">-</span>{{end}}{{else}}<span class="text-muted">-</span>{{end}}</td>
 						</tr>
 						{{end}}
 					</tbody>

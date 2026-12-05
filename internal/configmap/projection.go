@@ -223,6 +223,11 @@ type RPKIServer struct {
 	Retry   ModelValue
 	Refresh ModelValue
 	Expire  ModelValue
+	// ROA4 and ROA6 are the tables the block's channels fill. A channel that states
+	// no table leaves Origin zero: BIRD then fills the first table of that family the
+	// config declares, so the name is nowhere in the block.
+	ROA4 ModelValue
+	ROA6 ModelValue
 
 	Unsupported []UnsupportedConstruct
 }

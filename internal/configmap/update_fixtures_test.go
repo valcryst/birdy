@@ -95,6 +95,13 @@ protocol bmp {
 }
 `
 
+// rpkiTableConfig declares the two ROA tables a new RTR block can bind, without
+// the block itself.
+const rpkiTableConfig = `router id 10.99.0.1;
+roa4 table r4;
+roa6 table r6;
+`
+
 const routerConfig = `# lab: stderr instead of syslog
 router id 10.99.0.1;
 
@@ -218,6 +225,26 @@ protocol bmp collector {
   monitoring rib in pre_policy;
   monitoring rib in post_policy;
   tx buffer limit 128;
+}
+`),
+		},
+		{
+			name:  "new rpki server binding declared ROA tables",
+			files: birdConf(rpkiTableConfig),
+			draft: configmap.Draft{RPKIServers: []configmap.RPKIServerDraft{{
+				Name: "RTR_LAB", Kind: configmap.ChangeCreate,
+				Host: pointer("192.0.2.30"), Port: pointer(int64(3323)),
+				Retry: pointer(int64(90)), Refresh: pointer(int64(900)), Expire: pointer(int64(172800)),
+				ROA4Table: pointer("r4"), ROA6Table: pointer("r6"),
+			}}},
+			want: birdConf(rpkiTableConfig + `
+protocol rpki RTR_LAB {
+  roa4 { table r4; };
+  roa6 { table r6; };
+  remote 192.0.2.30 port 3323;
+  retry keep 90;
+  refresh keep 900;
+  expire keep 172800;
 }
 `),
 		},

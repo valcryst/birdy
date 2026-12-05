@@ -12,12 +12,20 @@ func (u *draftBuilder) applyRPKIServers(servers []RPKIServerDraft) {
 		if !u.claim("rpki:"+draft.Name, object, "") {
 			continue
 		}
+		if draft.Kind == ChangeCreate {
+			u.createRPKIServer(draft, object)
+			continue
+		}
 		ref, ok := u.protocolRef("rpki", draft.Name, object)
 		if !ok {
 			continue
 		}
 		switch draft.Kind {
 		case ChangeUpdate:
+			if draft.ROA4Table != nil || draft.ROA6Table != nil {
+				u.block(object, "roa4", reasonUpdateCreateField, ref.node.Span)
+				continue
+			}
 			if !u.nameRPKIServer(draft, ref, object) {
 				continue
 			}
@@ -25,9 +33,125 @@ func (u *draftBuilder) applyRPKIServers(servers []RPKIServerDraft) {
 		case ChangeDelete:
 			u.edits = append(u.edits, deleteStatement(ref))
 		default:
-			u.block(object, "", reasonCreateBlockMissing, birdcfg.Span{})
+			u.block(object, "", reasonKindUnknown, birdcfg.Span{})
 		}
 	}
+}
+
+// createRPKIServer renders the protocol rpki block a draft adds. The block goes to
+// the end of the entry file, which BIRD reads after every include and after every
+// table the channels bind.
+func (u *draftBuilder) createRPKIServer(draft RPKIServerDraft, object string) {
+	if draft.Name == "" {
+		u.block(object, "name", reasonCreateNeedsRPKIName, birdcfg.Span{})
+		return
+	}
+	if !u.newNameWritable(object, draft.Name) {
+		return
+	}
+	statements, ok := u.newRPKIStatements(draft, object)
+	if !ok {
+		return
+	}
+	u.appendBlock(u.index.entry(), renderConfigBlock("protocol rpki "+draft.Name, statements))
+}
+
+func (u *draftBuilder) newRPKIStatements(draft RPKIServerDraft, object string) ([]string, bool) {
+	channels, ok := u.newRPKIChannels(draft, object)
+	if !ok {
+		return nil, false
+	}
+	remote, ok := u.newRPKIRemote(draft, object)
+	if !ok {
+		return nil, false
+	}
+	timers, ok := u.newRPKITimers(draft, object)
+	if !ok {
+		return nil, false
+	}
+	return append(channels, append([]string{remote}, timers...)...), true
+}
+
+func (u *draftBuilder) newRPKIChannels(draft RPKIServerDraft, object string) ([]string, bool) {
+	channels := make([]string, 0, 2)
+	for _, channel := range []struct {
+		family string
+		table  *string
+	}{{"roa4", draft.ROA4Table}, {"roa6", draft.ROA6Table}} {
+		if channel.table == nil {
+			continue
+		}
+		statement, ok := u.newRPKIChannel(channel.family, *channel.table, object)
+		if !ok {
+			return nil, false
+		}
+		channels = append(channels, statement)
+	}
+	if len(channels) == 0 {
+		u.block(object, "roa4", reasonCreateNeedsChannel, birdcfg.Span{})
+		return nil, false
+	}
+	return channels, true
+}
+
+// newRPKIChannel binds one declared table. BIRD resolves the name where the
+// channel stands and refuses a name another table type already took, so the
+// declaration has to be the only one of that name and of this network type.
+func (u *draftBuilder) newRPKIChannel(family, name, object string) (string, bool) {
+	refs := u.index.blocks(declaration{kind: declareTable, name: name})
+	switch len(refs) {
+	case 0:
+		u.block(object, family, reasonTableUndeclared, birdcfg.Span{})
+		return "", false
+	case 1:
+		if declared, _ := tableDeclaration(refs[0].node); declared != family {
+			u.block(object, family, reasonTableFamily, refs[0].node.Span)
+			return "", false
+		}
+		return family + " { table " + name + "; };", true
+	}
+	u.block(object, family, reasonNameDuplicate, refs[0].node.Span)
+	return "", false
+}
+
+// newRPKIRemote renders the cache server a new block dials. BIRD refuses a block
+// without one, so both parts are required; the updater writes an address literal,
+// which BIRD takes unquoted.
+func (u *draftBuilder) newRPKIRemote(draft RPKIServerDraft, object string) (string, bool) {
+	if draft.Host == nil || draft.Port == nil {
+		u.block(object, "remote", reasonCreateNeedsRemote, birdcfg.Span{})
+		return "", false
+	}
+	if problem := validateDraftValue(valueAddress, *draft.Host); problem != "" {
+		u.block(object, "remote", problem, birdcfg.Span{})
+		return "", false
+	}
+	if *draft.Port < 1 || *draft.Port > 65535 {
+		u.block(object, "remote", reasonRTRPort, birdcfg.Span{})
+		return "", false
+	}
+	return "remote " + *draft.Host + " port " + strconv.FormatInt(*draft.Port, 10) + ";", true
+}
+
+// newRPKITimers renders the timers a new block states. A timer the draft leaves
+// out stays out, so BIRD's default applies; "keep" holds the value across a
+// reconfigure, the way birdy's own RTR blocks write it.
+func (u *draftBuilder) newRPKITimers(draft RPKIServerDraft, object string) ([]string, bool) {
+	var statements []string
+	for _, timer := range []struct {
+		keyword string
+		value   *int64
+	}{{"retry", draft.Retry}, {"refresh", draft.Refresh}, {"expire", draft.Expire}} {
+		if timer.value == nil {
+			continue
+		}
+		if problem := RPKITimerProblem(timer.keyword, *timer.value); problem != "" {
+			u.block(object, timer.keyword, problem, birdcfg.Span{})
+			return nil, false
+		}
+		statements = append(statements, timer.keyword+" keep "+strconv.FormatInt(*timer.value, 10)+";")
+	}
+	return statements, true
 }
 
 func (u *draftBuilder) applyBMPStations(stations []BMPStationDraft) {

@@ -144,7 +144,9 @@ type StaticRouteDraft struct {
 // RPKIServerDraft is a requested change to a protocol rpki block and its RTR
 // endpoint. An unnamed block, which BIRD accepts, is addressed by an empty name
 // when it is the only rpki protocol of the config. NewName adds a name to such a
-// block; a block that already states one is not renamed.
+// block; a block that already states one is not renamed. A create needs a name
+// and binds the roa4/roa6 tables the config already declares; it writes neither a
+// table declaration nor a filter.
 type RPKIServerDraft struct {
 	Name string
 	Kind ChangeKind
@@ -156,6 +158,12 @@ type RPKIServerDraft struct {
 	Retry   *int64
 	Refresh *int64
 	Expire  *int64
+
+	// ROA4Table and ROA6Table name the table a new block's channel fills. A nil
+	// value writes no channel of that family; a create needs at least one of the
+	// two, because BIRD refuses a protocol rpki without a channel.
+	ROA4Table *string
+	ROA6Table *string
 }
 
 // BMPStationDraft is a requested change to a protocol bmp block; Name follows

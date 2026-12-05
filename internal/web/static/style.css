@@ -1078,6 +1078,9 @@ label { display: block; font-size: var(--fs-xs); color: var(--text-muted); margi
 .inherit-note a { font-weight: 600; }
 .field-error { font-size: var(--fs-xs); color: var(--danger-deep); margin-top: 4px; font-weight: 500; }
 .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.rtr-form { max-width: 54rem; }
+.rtr-form input[inputmode=numeric], .rtr-form input[type=number] { max-width: 12rem; }
+.rtr-form .rtr-timers { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
 .checks { display: flex; flex-direction: column; gap: var(--space-2); margin-top: 4px; }
 /* The peer form hides the other role's checkbox group with the hidden attribute. */
 .checks[hidden] { display: none; }

@@ -436,8 +436,9 @@ func withParsedFeed(t *testing.T, env *testEnv, reply birdc.Reply) {
 }
 
 // RTR version 0 is RFC 6810 and BIRD negotiates it, session and serial 0 are
-// values, and a family whose count BIRD printed is a reading even at zero. The
-// missing IPv6 channel is named instead of being counted as zero.
+// values, and a family whose count BIRD printed is a reading even at zero. The family
+// BIRD printed nothing for is left out of the count, so the reading cannot be mistaken
+// for a total.
 func TestRPKIPageFeedSummaryKeepsAReportedZero(t *testing.T) {
 	env := newTestEnv(t, false)
 	withParsedFeed(t, env, rpkiDetailReply("cf", "Established",
@@ -453,7 +454,7 @@ func TestRPKIPageFeedSummaryKeepsAReportedZero(t *testing.T) {
 	))
 
 	body := html.UnescapeString(env.do(t, "GET", "/rpki", nil).Body.String())
-	for _, want := range []string{"session 0", "serial 0", "RTR v0", "IPv4 0, IPv6 not reported"} {
+	for _, want := range []string{"session 0", "serial 0", "RTR v0", "IPv4 0 ROAs"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the feed summary lost the reported zero: missing %q", want)
 		}
@@ -463,19 +464,20 @@ func TestRPKIPageFeedSummaryKeepsAReportedZero(t *testing.T) {
 	}
 }
 
-// A protocol BIRD does not run has no cache block, so there is no version and no
-// status. Neither may be zero-filled into "RTR v0" and a dangling ", no data yet".
+// A protocol BIRD does not run has no cache block, so there is no version, no status
+// and no count. None of them may be zero-filled into "RTR v0", a dangling
+// ", no data yet" or a count that names the families it never read.
 func TestRPKIPageFeedSummaryWithoutACacheBlock(t *testing.T) {
 	env := newTestEnv(t, false)
 	withParsedFeed(t, env, rpkiDetailReply("cf", ""))
 
 	body := html.UnescapeString(env.do(t, "GET", "/rpki", nil).Body.String())
-	for _, want := range []string{"no data yet", "not reported", "IPv4 not reported, IPv6 not reported"} {
+	for _, want := range []string{"no data yet", "not reported"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the feed summary invents a value where BIRD printed none: missing %q", want)
 		}
 	}
-	for _, forbidden := range []string{"v0", ", no data yet", "session -1"} {
+	for _, forbidden := range []string{"v0", ", no data yet", "session -1", "IPv4", "IPv6", "serial unchanged"} {
 		if strings.Contains(body, forbidden) {
 			t.Errorf("the feed summary renders %q for a cache BIRD never printed", forbidden)
 		}

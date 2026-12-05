@@ -53,7 +53,7 @@ const (
 	reasonBFDBlock          = "birdy models BFD timers as peer fields, not as a bfd block"
 	reasonRPKIReload        = "birdy does not model the rpki reload option"
 	reasonNextHopAddress    = "birdy models next hop self as a switch, not an explicit next hop address"
-	reasonRoATable          = "birdy renders its own ROA tables"
+	reasonRoATable          = "ROA channel bindings are not rewritten"
 	reasonStaticRouteShape  = "birdy's static route model needs a prefix and an action"
 	reasonStaticAction      = "birdy's static route model takes via, blackhole, drop, unreachable, reject or prohibit"
 	reasonStaticExtra       = "birdy's static route model carries only a prefix, an action and a next hop"
@@ -71,6 +71,12 @@ const (
 	reasonCommunityList     = "birdy's community library stores one community per name; a list is not modeled"
 	reasonEmptySet          = "an empty set has no entry to classify"
 )
+
+// AnonymousProtocol reports the entry that marks a protocol block stating no name, so
+// a page that offers a name field does not list it again as a gap in birdy's model.
+func (u UnsupportedConstruct) AnonymousProtocol() bool {
+	return u.Keyword == "protocol" && u.Reason == reasonAnonymous
+}
 
 // unsupportedOption reports one statement of a modeled block.
 func unsupportedOption(src string, node *birdcfg.Node, reason string) UnsupportedConstruct {

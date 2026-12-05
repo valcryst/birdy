@@ -1,0 +1,11 @@
+{{/* One RTR feed as the RPKI pages show it: the session and serial the cache handed out,
+     the negotiated RTR version, and the ROA counts with how long that serial has stood
+     still. A feed birdy only carries forward draws a dash: the numbers it last saw are
+     not a reading. A count no family reported and an age below a minute are left out:
+     neither is a reading either. */}}
+{{define "rtr-feed-data"}}
+{{if .Live}}
+<div class="mono">{{if .HasSession}}session {{.SessionID}} &middot; serial {{.Serial}}{{else}}{{.NoDataText}}{{end}} <span class="text-muted">&middot; {{.RTRVersionText}}</span></div>
+{{if or .ROACountText .SerialAgeText}}<div class="text-muted" style="font-size:0.75rem" title="ROAs this feed holds (IPv4 + IPv6), and how long birdy has seen its serial stand still. BIRD's own &quot;last update&quot; resets on every refresh, even when nothing changed. Compare the ROA count with another router on the same cache: a feed that falls behind while its serial stands still is stale, and a restart gives it a new connection.">{{with .ROACountText}}{{.}}{{end}}{{if and .ROACountText .SerialAgeText}} &middot; {{end}}{{with .SerialAgeText}}serial unchanged for {{.}}{{end}}</div>{{end}}
+{{else}}<span class="text-muted">&mdash;</span>{{end}}
+{{end}}

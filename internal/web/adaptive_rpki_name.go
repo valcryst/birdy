@@ -48,6 +48,16 @@ func adaptiveRPKILiveNames(servers []configmap.RPKIServer, live []poller.RPKIPro
 	return map[string]string{unnamed[0].Span.String(): candidates[0]}
 }
 
+// adaptiveRPKIBirdName is the name BIRD runs a block under: the name the files
+// state or, for the one unnamed block, the name birdy observed BIRD assigning.
+// Empty means no observed name, so the block has no live protocol to match.
+func adaptiveRPKIBirdName(server configmap.RPKIServer, liveNames map[string]string) string {
+	if server.Name != "" {
+		return server.Name
+	}
+	return liveNames[server.Span.String()]
+}
+
 // adaptiveRPKIDisplayName is the name a page writes for one block: the name the
 // files state, the name BIRD was observed running, or a neutral dash.
 func adaptiveRPKIDisplayName(name, birdName string) string {

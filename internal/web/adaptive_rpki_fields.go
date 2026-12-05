@@ -15,17 +15,14 @@ const (
 	adaptiveHostShapeProblem      = "An RTR host is a single IPv4 or IPv6 address."
 	adaptivePortRangeProblem      = "An RTR port is a whole number between 1 and 65535."
 	adaptiveTimerShapeProblem     = "A timer is a whole number of seconds."
-	adaptiveRetryRangeProblem     = "A retry interval is 1 to 7200 seconds; BIRD refuses a config outside that."
-	adaptiveRefreshRangeProblem   = "A refresh interval is 1 to 86400 seconds; BIRD refuses a config outside that."
-	adaptiveExpireRangeProblem    = "An expire interval is 600 to 172800 seconds; BIRD refuses a config outside that."
 	adaptiveExpireOutlastsRefresh = "Expire has to be longer than refresh, or the ROA table times out " +
 		"between updates and every route comes back unknown."
 )
 
-// BIRD's documented defaults for the two intervals whose order decides whether the
-// ROA table survives an unreachable cache; a block that states neither runs exactly
-// these.
+// BIRD's documented defaults for the three intervals. A block that states none runs
+// exactly these, and the refresh/expire pair has to stay ordered against them.
 const (
+	adaptiveRPKIRetryDefault   int64 = 600
 	adaptiveRPKIRefreshDefault int64 = 3600
 	adaptiveRPKIExpireDefault  int64 = 7200
 )
@@ -44,6 +41,7 @@ func pendingRPKIFields(draft configmap.RPKIServerDraft) configmap.RPKIServerDraf
 // an address literal only.
 func adaptiveRPKIHostValue(v *adaptiveRPKIFormView, server configmap.RPKIServer, staged configmap.RPKIServerDraft) bool {
 	if construct, found := rpkiStatementProblem(server.Unsupported, "remote"); found {
+		v.HostWhere = construct.Span.String()
 		v.HostOrigin = "The remote statement is one birdy cannot rewrite: " + construct.Reason
 		return false
 	}
@@ -52,8 +50,8 @@ func adaptiveRPKIHostValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 		return false
 	}
 	v.Host = server.Host.Value
-	v.HostOrigin = "Stated in this block (" + server.Host.Span.String() +
-		"). An IPv4 or IPv6 address; an unchanged field keeps it."
+	v.HostWhere = server.Host.Span.String()
+	v.HostOrigin = "An IPv4 or IPv6 address; an unchanged field keeps it."
 	if _, err := netip.ParseAddr(server.Host.Value); err != nil {
 		v.HostOrigin = "The block names " + server.Host.Value + ". birdy writes only an IPv4 or IPv6 address here," +
 			" so the field stays read-only."
@@ -70,6 +68,7 @@ func adaptiveRPKIHostValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 // it. It rewrites the port the remote statement states; it adds none.
 func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer, staged configmap.RPKIServerDraft) bool {
 	if construct, found := rpkiStatementProblem(server.Unsupported, "remote"); found {
+		v.PortWhere = construct.Span.String()
 		v.PortOrigin = "The remote statement is one birdy cannot rewrite: " + construct.Reason
 		return false
 	}
@@ -79,7 +78,8 @@ func adaptiveRPKIPortValue(v *adaptiveRPKIFormView, server configmap.RPKIServer,
 		return false
 	}
 	v.Port = server.Port.Value
-	v.PortOrigin = "Stated in this block (" + server.Port.Span.String() + "); an unchanged field keeps it."
+	v.PortWhere = server.Port.Span.String()
+	v.PortOrigin = "An unchanged field keeps it."
 	if staged.Port != nil {
 		v.Port = strconv.FormatInt(*staged.Port, 10)
 		v.PortOrigin = "Staged in the pending draft; the files still spell " + server.Port.Value + "."
@@ -127,7 +127,8 @@ func (f *adaptiveRPKITimerField) fill(constructs []configmap.UnsupportedConstruc
 		return
 	}
 	f.Value = f.stated.Value
-	f.Origin = "Stated in this block (" + f.stated.Span.String() + "). Seconds; an unchanged field keeps it."
+	f.Where = f.stated.Span.String()
+	f.Origin = "Seconds; an unchanged field keeps it."
 	f.Editable = true
 	if f.staged != nil {
 		f.Value = strconv.FormatInt(*f.staged, 10)
@@ -287,16 +288,20 @@ func adaptiveTimerChanges(r *http.Request, v *adaptiveRPKIFormView, change *conf
 			continue
 		}
 		changed = true
-		switch field.Keyword {
-		case "retry":
-			change.Retry = value
-		case "refresh":
-			change.Refresh = value
-		case "expire":
-			change.Expire = value
-		}
+		setRPKITimer(change, field.Keyword, *value)
 	}
 	return changed
+}
+
+func setRPKITimer(change *configmap.RPKIServerDraft, keyword string, value int64) {
+	switch keyword {
+	case "retry":
+		change.Retry = &value
+	case "refresh":
+		change.Refresh = &value
+	case "expire":
+		change.Expire = &value
+	}
 }
 
 // adaptiveHostDraft is the address a form stages for the RTR endpoint. A host name is no
@@ -347,29 +352,12 @@ func adaptiveTimerDraft(keyword, shown, typed string) (*int64, string) {
 	return &value, ""
 }
 
-// adaptiveTimerRange validates a typed timer against BIRD's own bounds: BIRD refuses the
-// whole config outside them, so the form does instead of staging a candidate that the
-// apply's parse check would reject.
 func adaptiveTimerRange(keyword, typed string) (int64, string) {
 	value, err := strconv.ParseInt(typed, 10, 64)
 	if err != nil {
 		return 0, adaptiveTimerShapeProblem
 	}
-	switch keyword {
-	case "retry":
-		if value < 1 || value > 7200 {
-			return 0, adaptiveRetryRangeProblem
-		}
-	case "refresh":
-		if value < 1 || value > 86400 {
-			return 0, adaptiveRefreshRangeProblem
-		}
-	case "expire":
-		if value < 600 || value > 172800 {
-			return 0, adaptiveExpireRangeProblem
-		}
-	}
-	return value, ""
+	return value, configmap.RPKITimerProblem(keyword, value)
 }
 
 // adaptiveExpireProblem refuses a save that stages a timer whose effective pair would

@@ -1,7 +1,7 @@
 <!doctype html>
 <html>
 <head>
-	<title>birdy - {{.Title}}</title>
+	<title>birdy - {{if .IsNew}}new RTR server{{else}}{{.Title}}{{end}}</title>
 	{{template "head" .}}
 </head>
 <body>
@@ -11,12 +11,12 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<span class="page-eyebrow">Edit RTR server</span>
-				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/rpki">RPKI</a><span class="sep">/</span><span class="current mono">{{.Title}}</span></div>
+				<span class="page-eyebrow">{{if .IsNew}}New RTR server{{else}}Edit RTR server{{end}}</span>
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/rpki">RPKI</a><span class="sep">/</span><span class="current mono">{{if .IsNew}}new{{else}}{{.Display}}{{end}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>
-					<h1>Edit {{.Title}}</h1>
+					<h1>{{if .IsNew}}Add RTR server{{else}}Edit {{.Title}}{{end}}</h1>
 				</div>
 			</div>
 
@@ -45,14 +45,17 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/rpki/{{.Segment}}/edit">
+			<form class="rtr-form" method="post" action="{{if .IsNew}}/rpki/new{{else}}/rpki/{{.Segment}}/edit{{end}}">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-shield"}}RTR endpoint</span></div>
 				<div class="card-body">
 					<div class="field">
-						<label>Name</label>
-						{{if .NameEditable}}
+						<label for="name">Name</label>
+						{{if .IsNew}}
+						<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="rtr_primary" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+						<div class="hint">Becomes the BIRD protocol name, e.g. <span class="mono">rtr_primary</span>.</div>
+						{{else if .NameEditable}}
 						<input type="text" id="name" name="name" class="mono" value="{{.NameInput}}" placeholder="{{.Display}}" autocomplete="off">
 						{{else}}
 						<div class="mono">{{.Display}}</div>
@@ -60,17 +63,21 @@
 						{{if .NameOrigin}}<div class="hint">{{.NameOrigin}}</div>{{end}}
 						{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 					</div>
-					<div class="field">
-						<label for="host">Remote host</label>
-						<input type="text" id="host" name="host" class="mono" value="{{.Host}}" autocomplete="off"{{if not .HostEditable}} disabled{{end}}>
-						<div class="hint">{{.HostOrigin}}</div>
-						{{with index .Errs "host"}}<div class="field-error">{{.}}</div>{{end}}
-					</div>
-					<div class="field">
-						<label for="port">Remote port</label>
-						<input type="text" inputmode="numeric" id="port" name="port" class="mono" value="{{.Port}}" autocomplete="off"{{if not .PortEditable}} disabled{{end}}>
-						<div class="hint">{{.PortOrigin}}</div>
-						{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
+					<div class="field-row">
+						<div class="field">
+							<div class="field-label">
+								<label for="host">Remote host</label>{{template "config-details" (configDetails "rtr-host" "Remote host" .HostWhere .HostOrigin)}}
+							</div>
+							<input type="text" id="host" name="host" class="mono" value="{{.Host}}" autocomplete="off"{{if or (not .HostEditable) (not $.CanSave)}} disabled{{end}}>
+							{{with index .Errs "host"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
+						<div class="field">
+							<div class="field-label">
+								<label for="port">Remote port</label>{{template "config-details" (configDetails "rtr-port" "Remote port" .PortWhere .PortOrigin)}}
+							</div>
+							<input type="text" inputmode="numeric" id="port" name="port" class="mono" value="{{.Port}}" autocomplete="off"{{if or (not .PortEditable) (not $.CanSave)}} disabled{{end}}>
+							{{with index .Errs "port"}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
 					</div>
 				</div>
 			</div>
@@ -78,31 +85,60 @@
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-clock"}}Timers</span></div>
 				<div class="card-body">
-					{{range .Timers}}
-					<div class="field">
-						<label for="{{.Input}}">{{.Label}}</label>
-						<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off"{{if not .Editable}} disabled{{end}}>
-						<div class="hint">{{.Origin}}</div>
-						{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+					<div class="field-row rtr-timers">
+						{{range .Timers}}
+						<div class="field">
+							<div class="field-label">
+								<label for="{{.Input}}">{{.Label}}</label>{{template "config-details" (configDetails (printf "rtr-%s" .Input) .Label .Where .Origin)}}
+							</div>
+							<input type="text" inputmode="numeric" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off"{{if or (not .Editable) (not $.CanSave)}} disabled{{end}}>
+							{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
+						</div>
+						{{end}}
 					</div>
-					{{end}}
 				</div>
 			</div>
 
-			{{if .ROAChannels}}
+			{{if .IsNew}}
 			<div class="card">
-				<div class="card-header"><span class="card-title">{{template "icon-info"}}ROA channels (read-only)</span></div>
+				<div class="card-header"><span class="card-title">{{template "icon-info"}}ROA channels</span></div>
 				<div class="card-body">
 					<p class="text-muted">
-						These statements bind the ROA tables this block fills. birdy renders its own tables in the native model and
-						never rewrites or removes them here; a filter's <span class="mono">roa_check</span> has to match the table
-						name it names.
+						A channel binds a ROA table your config already declares; birdy writes the
+						<span class="mono">roa4</span>/<span class="mono">roa6</span> statement and never the table. Pick at least one.
 					</p>
-					{{range .ROAChannels}}
 					<div class="field">
-						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-						<div class="hint">{{.Reason}} ({{.Origin}})</div>
-						<div class="hint">{{.Where}}</div>
+						<label for="roa4">roa4 channel</label>
+						<select id="roa4" name="roa4"{{if not .CanSave}} disabled{{end}}>
+							<option value="">no roa4 channel</option>
+							{{$selected := .ROA4Table}}{{range .ROA4Choices}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
+						</select>
+						{{with index .Errs "roa4"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					<div class="field">
+						<label for="roa6">roa6 channel</label>
+						<select id="roa6" name="roa6"{{if not .CanSave}} disabled{{end}}>
+							<option value="">no roa6 channel</option>
+							{{$selected := .ROA6Table}}{{range .ROA6Choices}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
+						</select>
+						{{with index .Errs "roa6"}}<div class="field-error">{{.}}</div>{{end}}
+					</div>
+					{{if .ROATableProblems}}
+					<ul class="lint-list">{{range .ROATableProblems}}<li class="lint-warning mono">{{.}}</li>{{end}}</ul>
+					{{end}}
+				</div>
+			</div>
+			{{end}}
+
+			{{if .ROAChannels}}
+			<div class="card">
+				<div class="card-header"><span class="card-title">{{template "icon-info"}}ROA channels {{template "config-details" (configDetails "rtr-channels" "ROA channels" "" "Changing a binding can leave filters checking a table this server no longer fills. Edit the binding and affected filters in the config files together.")}}</span></div>
+				<div class="card-body">
+					{{range $i, $_ := .ROAChannels}}
+					<div class="field">
+						<span class="mono">{{.Family}}</span>
+						{{if .Table}}<span class="text-muted">&rarr;</span> <span class="mono">{{.Table}}</span>{{else}}<span class="text-muted">fills no table</span>{{end}}
+						<span class="badge">read-only</span>{{template "config-details" (configDetails (printf "rtr-channel-%d" $i) (printf "%s channel" .Family) .Where .Note)}}
 					</div>
 					{{end}}
 				</div>
@@ -113,11 +149,9 @@
 			<div class="card">
 				<div class="card-header"><span class="card-title">{{template "icon-info"}}Read-only: not in birdy's model</span></div>
 				<div class="card-body">
-					{{range .Unsupported}}
+					{{range $at, $construct := .Unsupported}}
 					<div class="field">
-						<span class="mono">{{.Text}}</span> <span class="badge">read-only</span>
-						<div class="hint">{{.Reason}} ({{.Origin}})</div>
-						<div class="hint">{{.Where}}</div>
+						<span class="mono">{{$construct.Text}}</span> <span class="badge">read-only</span>{{template "config-details" (configDetails (printf "unsupported-%d" $at) $construct.Text $construct.Where $construct.Reason)}}
 					</div>
 					{{end}}
 				</div>
@@ -126,7 +160,7 @@
 
 			<div class="form-actions">
 				{{if .CanSave}}
-				<button type="submit" class="btn btn-primary">Stage change</button>
+				<button type="submit" class="btn btn-primary">{{if .IsNew}}Stage new server{{else}}Stage change{{end}}</button>
 				<a class="btn" href="/rpki">Cancel</a>
 				{{else}}
 				<a class="btn" href="/rpki">Back to RPKI</a>

@@ -58,7 +58,7 @@
 								<td class="mono">{{if .Feed.Live}}{{.Feed.RTRVersionText}}{{else}}<span class="text-muted">not read yet</span>{{end}}</td>
 								<td>{{sessionBadge .Established .State}}</td>
 								<td class="mono">{{if .Feed.HasSession}}session {{.Feed.SessionID}} &middot; serial {{.Feed.Serial}}{{else}}<span class="text-muted">no data yet</span>{{end}}</td>
-								<td class="num mono">{{if .Feed.HasSession}}{{.Feed.ROACountText}}{{else}}<span class="text-muted">-</span>{{end}}</td>
+								<td class="num mono">{{if .Feed.HasSession}}{{with .Feed.ROACountText}}{{.}}{{else}}<span class="text-muted">-</span>{{end}}{{else}}<span class="text-muted">-</span>{{end}}</td>
 								<td class="text-muted" style="font-size:0.8rem">
 									{{if .Invalid}}<span class="badge badge-danger">can't import</span> {{.Invalid}}
 									{{else}}{{.Note}}{{end}}

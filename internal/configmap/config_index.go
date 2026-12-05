@@ -15,6 +15,10 @@ const (
 	declareTemplate
 	declareFilter
 	declareDefine
+	// declareTable indexes a top-level table declaration by name alone: BIRD keeps
+	// every network type in one namespace, so a caller binding a table has to see a
+	// same-named declaration of another type too.
+	declareTable
 )
 
 // declaration identifies one named object of a config: a protocol or template of
@@ -168,6 +172,10 @@ func (i *configIndex) collectDeclaration(file *birdcfg.File, node *birdcfg.Node)
 		i.add(declareFilter, "", secondWord(node), ref)
 	case birdcfg.NodeDefine:
 		i.add(declareDefine, "", secondWord(node), ref)
+	case birdcfg.NodeTable:
+		if _, name := tableDeclaration(node); name != "" {
+			i.add(declareTable, "", name, ref)
+		}
 	case birdcfg.NodeRouterID:
 		i.routerID = append(i.routerID, ref)
 	}

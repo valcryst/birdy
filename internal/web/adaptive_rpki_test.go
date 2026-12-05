@@ -51,6 +51,9 @@ func TestAdaptiveRPKIEditStagesTheEndpointAndTimersInPlace(t *testing.T) {
 	if !strings.Contains(row, `>-</a>`) {
 		t.Errorf("an unnamed block without a live reading should show a neutral dash: %s", row)
 	}
+	if !strings.Contains(row, "name assigned by BIRD") {
+		t.Errorf("an unnamed block with no observed name must not claim BIRD is not running it: %s", row)
+	}
 	for _, gone := range []string{"Declared at", "the files and BIRD see nothing"} {
 		if strings.Contains(page, gone) {
 			t.Errorf("the list still carries %q", gone)
@@ -67,6 +70,11 @@ func TestAdaptiveRPKIEditStagesTheEndpointAndTimersInPlace(t *testing.T) {
 		if !strings.Contains(form, want) {
 			t.Errorf("the form should contain %q", want)
 		}
+	}
+	// The name field is the answer to an unnamed protocol, so the page does not also
+	// list the missing name as a gap in birdy's model.
+	if strings.Contains(form, "birdy's model needs a name") {
+		t.Errorf("the form repeats the unnamed warning beside the name field: %s", form)
 	}
 
 	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
@@ -116,7 +124,7 @@ func assertRPKIFormShowsTheStagedChange(t *testing.T, env *testEnv, segment stri
 	if !strings.Contains(form, `name="refresh" class="mono" value="1800"`) {
 		t.Error("the form does not show the staged refresh")
 	}
-	if !strings.Contains(form, "ROA channels (read-only)") || strings.Contains(form, `name="roa4"`) {
+	if !strings.Contains(form, `<span class="mono">r4</span>`) || strings.Contains(form, `name="roa4"`) {
 		t.Error("the form must show the ROA channels without offering an input for them")
 	}
 }
@@ -138,37 +146,111 @@ func TestAdaptiveRPKIPartialSaveKeepsTheStagedFields(t *testing.T) {
 	})
 }
 
-// birdy cannot see which ROA table a filter checks, so adaptive mode stages no removal
-// for any configured block, not even one of two feeds.
-func TestAdaptiveRPKIRemovalIsNeverStaged(t *testing.T) {
-	const twoServers = `router id 10.99.0.1;
+const rpkiTwoFeedConf = `router id 10.99.0.1;
 roa4 table r4;
+roa6 table r6;
+
 protocol rpki RTR_A {
   roa4 { table r4; };
+  roa6 { table r6; };
   remote 192.0.2.10 port 3323;
 }
+
 protocol rpki RTR_B {
   roa4 { table r4; };
+  roa6 { table r6; };
   remote 192.0.2.20 port 3323;
 }
+
+function is_v4_rpki_invalid() -> bool {
+  case roa_check(r4, net, bgp_path.last_nonaggregated) {
+    ROA_INVALID: return true;
+    else: return false;
+  }
+}
+
+filter rpki_import {
+  if is_v4_rpki_invalid() then reject;
+  accept;
+}
+
 include "bgp.d/*.conf";
 cli "/run/birdy/bird.ctl";
 `
-	env := rpkiEnv(t, twoServers)
-	page := env.do(t, "GET", "/rpki", nil).Body.String()
-	for _, segment := range []string{"RTR_A", "RTR_B"} {
-		if strings.Contains(page, "/rpki/"+segment+"/delete") {
-			t.Errorf("the list offers a removal for %s: %s", segment, page)
-		}
+
+func TestAdaptiveRPKIDeleteStagesTheBlockAndKeepsTablesAndFilters(t *testing.T) {
+	env := rpkiEnv(t, rpkiTwoFeedConf)
+	row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/RTR_A/edit")
+	if !strings.Contains(row, `action="/rpki/RTR_A/delete"`) {
+		t.Errorf("the row offers no removal: %s", row)
 	}
+	if !strings.Contains(row, "Affected tables lose this server&#39;s ROAs on apply.") {
+		t.Errorf("the confirmation does not name what the removal costs: %s", row)
+	}
+	if strings.Contains(row, "last RTR server") {
+		t.Errorf("two feeds must not read as the last one: %s", row)
+	}
+
 	rec := env.do(t, "POST", "/rpki/RTR_A/delete", url.Values{
 		"draftView": {shownDraftView(t, env, "/rpki/RTR_A/edit")},
 	})
-	if flash := flashOf(rec); !strings.Contains(flash, "does not stage the removal") {
-		t.Fatalf("flash = %q, want the removal refusal", flash)
+	assertSeeOther(t, rec, "delete")
+	if flash := flashOf(rec); flash != "Staged the removal of RTR server RTR_A (draft revision 1). The ROA tables and the filters stay." {
+		t.Errorf("flash = %q", flash)
 	}
-	if draft, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
-		t.Fatalf("the refused removal left a draft (ok=%v, err=%v, %+v)", ok, err, draft.Changes)
+	draft := storedDraft(t, env)
+	if len(draft.Changes.RPKIServers) != 1 {
+		t.Fatalf("staged servers = %+v, want one change", draft.Changes.RPKIServers)
+	}
+	if change := draft.Changes.RPKIServers[0]; change.Name != "RTR_A" || change.Kind != configmap.ChangeDelete {
+		t.Fatalf("staged change = %+v", change)
+	}
+	const removed = `router id 10.99.0.1;
+roa4 table r4;
+roa6 table r6;
+
+protocol rpki RTR_B {
+  roa4 { table r4; };
+  roa6 { table r6; };
+  remote 192.0.2.20 port 3323;
+}
+
+function is_v4_rpki_invalid() -> bool {
+  case roa_check(r4, net, bgp_path.last_nonaggregated) {
+    ROA_INVALID: return true;
+    else: return false;
+  }
+}
+
+filter rpki_import {
+  if is_v4_rpki_invalid() then reject;
+  accept;
+}
+
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf", removed)
+	if got := readAdaptiveFile(t, env.confPath); got != rpkiTwoFeedConf {
+		t.Error("the delete wrote a config file")
+	}
+	if event := newestEvent(t, env); event.Message !=
+		"saved pending config draft revision 1: rpki server RTR_A removed" {
+		t.Errorf("event = %q", event.Message)
+	}
+}
+
+func TestAdaptiveRPKIDeleteConfirmationNamesTheLastFeed(t *testing.T) {
+	env := rpkiEnv(t, adaptiveRPKIConf)
+	row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/unnamed/edit")
+	for _, want := range []string{
+		`action="/rpki/unnamed/delete"`,
+		"This would remove the last RTR server.",
+		"Its ROA tables will lose their RTR data on apply.",
+	} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the last feed's confirmation should contain %q: %s", want, row)
+		}
 	}
 }
 
@@ -242,6 +324,7 @@ cli "/run/birdy/bird.ctl";
 	const templateConf = `router id 10.99.0.1;
 roa4 table r4;
 template rpki upstream {
+  roa4 { table r4; };
   refresh 900;
 }
 protocol rpki RTR_A from upstream {
@@ -337,6 +420,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 }
 
 protocol bgp AS8881_SR3_V4 {
+  local as 197269;
   neighbor 10.77.1.2 as 8881;
   ipv4 {
     import filter plain_import;
@@ -503,20 +587,202 @@ func TestAdaptiveRPKISeedWritesNoModelRow(t *testing.T) {
 	}
 }
 
-func TestAdaptiveRPKICreateWritesNoModelRowAndSaysWhy(t *testing.T) {
+func TestAdaptiveRPKICreateStagesANamedBlockFromDeclaredTables(t *testing.T) {
 	env := rpkiEnv(t, adaptiveRPKIConf)
-	rec := env.do(t, "POST", "/rpki/new", url.Values{
-		"name": {"RTR_NEW"}, "host": {"192.0.2.30"}, "port": {"3323"},
-		"retry": {"90"}, "refresh": {"900"}, "expire": {"172800"}, "enabled": {"on"},
-	})
-	if flash := flashOf(rec); !strings.Contains(flash, "does not add a protocol rpki block") {
-		t.Fatalf("flash = %q, want the create refusal", flash)
+	if list := env.do(t, "GET", "/rpki", nil).Body.String(); !strings.Contains(list, `href="/rpki/new"`) {
+		t.Error("the list does not offer adding a server")
 	}
-	if srv, err := env.store.GetRPKIServerByName("RTR_NEW"); err == nil {
+
+	form := env.do(t, "GET", "/rpki/new", nil).Body.String()
+	for _, want := range []string{
+		`action="/rpki/new"`, `name="name"`, `value="323"`, `value="900"`,
+		`<option value="r4" selected>`, `<option value="r6" selected>`, "Stage new server",
+	} {
+		if !strings.Contains(form, want) {
+			t.Errorf("the create form does not show %q", want)
+		}
+	}
+	for _, unwanted := range []string{`name="enabled"`, `name="description"`, `name="maxVersion"`} {
+		if strings.Contains(form, unwanted) {
+			t.Errorf("the create form offers %q, which the config files do not carry", unwanted)
+		}
+	}
+	assertRPKIInputsReadOnly(t, form, map[string]bool{"name": false, "host": false, "port": false, "retry": false})
+	if strings.Contains(form, `<select id="roa4" name="roa4" disabled`) {
+		t.Error("the create form must offer the channel choice")
+	}
+
+	rec := postAdaptiveForm(t, env, "/rpki/new", url.Values{
+		"name": {"RTR_LAB"}, "host": {"198.51.100.30"}, "port": {"3323"},
+		"roa4": {"r4"}, "roa6": {"r6"}, "retry": {"90"}, "refresh": {"900"}, "expire": {"172800"},
+	})
+	assertSeeOther(t, rec, "create")
+	if flash := flashOf(rec); !strings.Contains(flash, "Staged a new RTR server RTR_LAB") {
+		t.Errorf("flash = %q", flash)
+	}
+	draft := storedDraft(t, env)
+	host, port, retry, refresh, expire, roa4, roa6 := "198.51.100.30", int64(3323), int64(90), int64(900),
+		int64(172800), "r4", "r6"
+	assertStagedRPKIServer(t, draft, configmap.RPKIServerDraft{
+		Name: "RTR_LAB", Kind: configmap.ChangeCreate, Host: &host, Port: &port,
+		Retry: &retry, Refresh: &refresh, Expire: &expire, ROA4Table: &roa4, ROA6Table: &roa6,
+	})
+	const created = adaptiveRPKIConf + `
+protocol rpki RTR_LAB {
+  roa4 { table r4; };
+  roa6 { table r6; };
+  remote 198.51.100.30 port 3323;
+  retry keep 90;
+  refresh keep 900;
+  expire keep 172800;
+}
+`
+	assertAdaptiveCandidateExact(t, env, draft.Changes, "bird.conf", created)
+	if got := readAdaptiveFile(t, env.confPath); got != adaptiveRPKIConf {
+		t.Error("the create wrote a config file")
+	}
+	if srv, err := env.store.GetRPKIServerByName("RTR_LAB"); err == nil {
 		t.Errorf("an adaptive create wrote the model row %+v", srv)
 	}
-	page := env.do(t, "GET", "/rpki", nil).Body.String()
-	if strings.Contains(page, "Add RTR server") {
-		t.Error("the adaptive list must not offer a create the updater refuses")
+	if event := newestEvent(t, env); event.Message !=
+		"saved pending config draft revision 1: rpki server RTR_LAB created roa4 r4 roa6 r6 remote 198.51.100.30 port 3323 retry 90 refresh 900 expire 172800" {
+		t.Errorf("event = %q", event.Message)
+	}
+}
+
+func TestAdaptiveRPKICreateStaysReadOnlyWithoutADeclaredROATable(t *testing.T) {
+	env := rpkiEnv(t, adaptiveBirdConf)
+	form := env.do(t, "GET", "/rpki/new", nil).Body.String()
+	if !strings.Contains(form, adaptiveRPKINoROATable) {
+		t.Errorf("the create page does not name the missing table: %s", form)
+	}
+	if strings.Contains(form, "Stage new server") {
+		t.Error("the page offers a save it cannot stage")
+	}
+
+	rec := postAdaptiveForm(t, env, "/rpki/new", url.Values{
+		"name": {"RTR_LAB"}, "host": {"192.0.2.30"}, "port": {"3323"}, "roa4": {"r4"},
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), adaptiveRPKINoROATable) {
+		t.Fatalf("code=%d, want the refusal without a declared table: %s", rec.Code, rec.Body.String())
+	}
+	if draft, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("the refused create left a draft (ok=%v, err=%v, %+v)", ok, err, draft.Changes)
+	}
+	if srv, err := env.store.GetRPKIServerByName("RTR_LAB"); err == nil {
+		t.Errorf("the refused create wrote the model row %+v", srv)
+	}
+}
+
+func TestAdaptiveRPKICreateRefusesATableTheConfigDoesNotOffer(t *testing.T) {
+	const twoTables = `router id 10.99.0.1;
+roa4 table r4;
+roa4 table r_alt;
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+	env := rpkiEnv(t, twoTables)
+	form := env.do(t, "GET", "/rpki/new", nil).Body.String()
+	if !strings.Contains(form, `<option value="r_alt">`) || strings.Contains(form, `<option value="r4" selected>`) {
+		t.Errorf("two tables must be offered without a preselection: %s", form)
+	}
+	rec := postAdaptiveForm(t, env, "/rpki/new", url.Values{
+		"name": {"RTR_LAB"}, "host": {"192.0.2.30"}, "port": {"3323"}, "roa4": {"r9"},
+		"retry": {"90"}, "refresh": {"900"}, "expire": {"172800"},
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), adaptiveRPKITableChoiceProblem) {
+		t.Fatalf("code=%d, want the channel choice refused: %s", rec.Code, rec.Body.String())
+	}
+	if draft, ok, err := localDrafts(t, env).CurrentDraft(); err != nil || ok {
+		t.Fatalf("the refused create left a draft (ok=%v, err=%v, %+v)", ok, err, draft.Changes)
+	}
+}
+
+func withAdaptiveFeed(t *testing.T, env *testEnv, name string, cache birdc.RPKICache) {
+	t.Helper()
+	env.fc.protocols = append(env.fc.protocols, birdc.ProtocolSummary{
+		Name: name, Proto: "RPKI", Table: "---", State: "up", Since: "2026-12-06", Info: "Established",
+	})
+	env.fc.details[name] = birdc.ProtocolDetail{
+		RPKI: &cache,
+		Channels: []birdc.ChannelDetail{
+			{AFI: "roa4", State: "UP", RoutesImported: 795569, RoutesReported: true},
+			{AFI: "roa6", State: "UP", RoutesImported: 237784, RoutesReported: true},
+		},
+	}
+	env.srv.poller.Run(cancelledCtx())
+}
+
+func TestAdaptiveRPKIListShowsTheFeedStatusAndData(t *testing.T) {
+	const conf = `router id 10.99.0.1;
+roa4 table r4;
+protocol rpki RTR_A {
+  roa4 { table r4; };
+  remote 192.0.2.10 port 3323;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+	env := rpkiEnv(t, conf)
+	withAdaptiveFeed(t, env, "RTR_A", birdc.RPKICache{
+		Status: "Established", Version: 2, VersionReported: true, SessionID: 25012, Serial: 7,
+		LastUpdate: "before 621.000 s", CacheServer: "192.0.2.10", CachePort: 3323, Transport: "Unprotected over TCP",
+	})
+
+	row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/RTR_A/edit")
+	for _, want := range []string{
+		`badge-success"><span class="dot"></span>Established`,
+		"session 25012", "serial 7", "RTR v2", "795,569", "237,784 ROAs",
+	} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the row should contain %q: %s", want, row)
+		}
+	}
+	// The poller saw this session sync a moment ago, which is the normal case for a
+	// fresh read and not a reading of its own.
+	if strings.Contains(row, "serial unchanged for") {
+		t.Errorf("the row prints an age below a minute: %s", row)
+	}
+}
+
+// A channel that names no table still fills one: BIRD keeps the first declaration of
+// a type as that type's default, so the form names the table a filter has to match
+// instead of leaving the channel without a binding.
+func TestAdaptiveRPKIChannelShowsTheTableBIRDDefaultsTo(t *testing.T) {
+	const conf = `router id 10.99.0.1;
+roa4 table r4;
+roa4 table r_alt;
+protocol rpki RTR_A {
+  roa4 { };
+  remote 192.0.2.10 port 3323;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+	env := rpkiEnv(t, conf)
+	form := env.do(t, "GET", "/rpki/RTR_A/edit", nil).Body.String()
+	if !strings.Contains(form, "the first roa4 table the config declares") {
+		t.Errorf("the form does not say why it names a table the channel never states: %s", form)
+	}
+	if !strings.Contains(form, ">r4<") {
+		t.Errorf("the form does not name the table BIRD fills: %s", form)
+	}
+	if strings.Contains(form, "r_alt") {
+		t.Error("the form names a table the channel does not fill")
+	}
+}
+
+func TestAdaptiveRPKIFeedFollowsTheObservedNameOfAnUnnamedBlock(t *testing.T) {
+	env := rpkiEnv(t, adaptiveRPKIConf)
+	withAdaptiveFeed(t, env, "rpki1", birdc.RPKICache{
+		Status: "Established", Version: 1, VersionReported: true, SessionID: 4242, Serial: 11,
+		LastUpdate: "before 8.000 s", CacheServer: "192.0.2.10", CachePort: 3323, Transport: "Unprotected over TCP",
+	})
+
+	row := tableRowNaming(t, env.do(t, "GET", "/rpki", nil).Body.String(), "/rpki/unnamed/edit")
+	for _, want := range []string{"session 4242", "serial 11", "RTR v1"} {
+		if !strings.Contains(row, want) {
+			t.Errorf("the row should contain %q: %s", want, row)
+		}
 	}
 }

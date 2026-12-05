@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/floreabogdan/birdy/internal/birdcfg"
 	"github.com/floreabogdan/birdy/internal/configmap"
 )
 
@@ -18,21 +20,6 @@ const adaptiveRPKIPath = "/rpki"
 const unnamedRPKISegment = "unnamed"
 
 const (
-	// adaptiveRPKICreateRefusal answers the native create path in adaptive mode. The
-	// updater builds no protocol block, so a form here would promise a save it must
-	// refuse.
-	adaptiveRPKICreateRefusal = "birdy's config updater does not add a protocol rpki block: the ROA channels " +
-		"it binds and the file it would go into are not part of birdy's model. Add the block to the config file by " +
-		"hand; it then shows up here, and editing an existing block works."
-
-	// adaptiveRPKIRemovalRefusal answers the removal path in adaptive mode. The config
-	// updater removes the block as a whole and birdy cannot read which ROA table a filter
-	// checks, so a staged removal could leave every roa_check answering unknown.
-	adaptiveRPKIRemovalRefusal = "birdy does not stage the removal of a protocol rpki block: the block leaves " +
-		"the config with the ROA channels it binds, and birdy cannot see which filter checks which ROA table, so " +
-		"the config could keep parsing while every roa_check answered unknown. Remove the block from the config " +
-		"files by hand if that is what you want."
-
 	adaptiveRPKIPendingRemoval = "A pending draft removes this protocol rpki. " +
 		"Apply or discard that draft under Changes first."
 )
@@ -51,9 +38,17 @@ type adaptiveRPKIRow struct {
 	Refresh  string
 	Expire   string
 	Channels string
+	// Live is the protocol BIRD runs for this block and Feed what that session says
+	// about its data; both stay empty when the last poll named no protocol for the
+	// block, so the page draws no reading rather than an old one.
+	Live protoRow
+	Feed rpkiFeedRow
 	// EditRefusal names what keeps one row read-only: an address no draft can single
 	// out.
 	EditRefusal string
+	// DeleteConfirm is the confirmation a removal asks for; empty when the row offers
+	// none because the block is already pending removal.
+	DeleteConfirm string
 	// PendingEdit and PendingRemoval mark what a pending draft stages; the files still
 	// declare the block as it stands.
 	PendingEdit    bool
@@ -83,6 +78,7 @@ type adaptiveRPKITimerField struct {
 	Label    string
 	Input    string
 	Value    string
+	Where    string
 	Origin   string
 	Editable bool
 	// stated and staged are what the form was filled from; the template has no use for
@@ -91,10 +87,24 @@ type adaptiveRPKITimerField struct {
 	staged *int64
 }
 
+// adaptiveRPKIChannel is one roa4/roa6 statement of the block: the table the channel
+// fills and where that binding is written. The channel itself stays as the files write
+// it, so the row has no input of its own.
+type adaptiveRPKIChannel struct {
+	Family string
+	Table  string
+	Where  string
+	Note   string
+}
+
 type adaptiveRPKIFormView struct {
 	Active   string
 	ReadOnly bool
 	Flash    string
+	// IsNew marks the form that stages a new protocol rpki block: its name, endpoint,
+	// timers and ROA channels are choices of this form, and it writes no table and no
+	// filter of its own.
+	IsNew bool
 	// Name is the draft name: empty for a block the config does not name. Segment is
 	// the path segment its form posts back to.
 	Name    string
@@ -109,18 +119,29 @@ type adaptiveRPKIFormView struct {
 	NameEditable bool
 
 	Host         string
+	HostWhere    string
 	HostOrigin   string
 	HostEditable bool
 	Port         string
+	PortWhere    string
 	PortOrigin   string
 	PortEditable bool
 	Timers       []adaptiveRPKITimerField
 
-	// ROAChannels are the roa4/roa6 statements the block binds. birdy renders its own
-	// ROA tables, so they stay read-only; Unsupported holds the rest of what the model
-	// cannot carry.
-	ROAChannels []adaptiveConstruct
+	// ROAChannels are the roa4/roa6 statements the block carries, each with the table
+	// it fills. No draft rewrites a channel, so they stay read-only; Unsupported holds
+	// the rest of what the model cannot carry.
+	ROAChannels []adaptiveRPKIChannel
 	Unsupported []adaptiveConstruct
+
+	// ROA4Choices and ROA6Choices are the declared tables a new block may bind, one
+	// name per declaration. ROATableProblems names a declaration birdy will not
+	// offer, and ROA4Table/ROA6Table are what the form has selected so far.
+	ROA4Choices      []string
+	ROA6Choices      []string
+	ROA4Table        string
+	ROA6Table        string
+	ROATableProblems []string
 	// Err stops the form because the files cannot be read; Why is a refusal that leaves
 	// the page readable.
 	Err       string
@@ -156,23 +177,25 @@ func (s *Server) handleAdaptiveRPKIList(w http.ResponseWriter, r *http.Request) 
 	v.DraftView = held.Status.ViewToken
 	v.CanEdit = draftErr == nil && adaptiveObjectRefusal(state, v.Draft, "RTR server") == ""
 	servers := configmap.ProjectConfig(source.parsed).RPKIServers
-	liveNames := adaptiveRPKILiveNames(servers, s.poller.RPKIState().Protocols)
+	rtr := s.poller.RPKIState()
+	liveNames := adaptiveRPKILiveNames(servers, rtr.Protocols)
+	live, feeds := rpkiLiveRows(rtr.Protocols), feedRows(rtr.Feeds, time.Now())
 	staged := stagedRPKIServers(held.Pending)
+	feedsLeft := adaptiveRPKIFeedCount(servers, staged)
 	var rows []adaptiveRPKIRow
 	for _, server := range servers {
-		row := adaptiveRPKIRowOf(server, staged[server.Name], liveNames[server.Span.String()])
+		birdName := adaptiveRPKIBirdName(server, liveNames)
+		row := adaptiveRPKIRowOf(server, staged[server.Name], birdName)
+		row.Live, row.Feed = live[birdName], feeds[birdName]
 		row.EditRefusal = adaptiveRPKIAddressProblem(servers, server)
+		if !row.PendingRemoval {
+			row.DeleteConfirm = adaptiveRPKIRemovalConfirm(server.Name, feedsLeft <= 1)
+		}
 		rows = append(rows, row)
 	}
 	v.Servers = pageModelRows(r, rows, &v.Pager)
 	v.Policies = adaptiveRPKIPolicyRows(source, held.Pending)
 	render(w, s.log, "adaptive_rpki.html", v)
-}
-
-// handleAdaptiveRPKICreate answers the native create path: adaptive mode renders no form
-// there, and the refusal names why the updater cannot build the block.
-func (s *Server) handleAdaptiveRPKICreate(w http.ResponseWriter, r *http.Request) {
-	s.flashRedirect(w, r, adaptiveRPKIPath, adaptiveRPKICreateRefusal, true)
 }
 
 func (s *Server) handleAdaptiveRPKIForm(w http.ResponseWriter, r *http.Request) {
@@ -200,8 +223,8 @@ func (s *Server) adaptiveRPKIFormEntity(w http.ResponseWriter, r *http.Request) 
 	return v, false
 }
 
-// handleAdaptiveRPKISave stages a changed RTR endpoint as the pending draft. It writes
-// no config file and no model row.
+// handleAdaptiveRPKISave stages a changed RTR endpoint as the pending draft, or a
+// new block when the form names none. It writes no config file and no model row.
 func (s *Server) handleAdaptiveRPKISave(w http.ResponseWriter, r *http.Request) {
 	finish, shown, ok := s.beginAdaptiveObjectWrite(w, r, "the RPKI page")
 	if !ok {
@@ -210,10 +233,17 @@ func (s *Server) handleAdaptiveRPKISave(w http.ResponseWriter, r *http.Request) 
 	defer finish()
 	// The switcher can move to Local while a remote page is open; the form still names
 	// its target, so the local file must not take the change.
-	if remotePinnedFormOnLocalSelection(r) {
-		s.flashRedirect(w, r, adaptiveRPKIPath, remoteModelPeerPinChanged, true)
+	if s.refuseRemotePinOnLocalSelection(w, r, adaptiveRPKIPath) {
 		return
 	}
+	if r.PathValue("name") == "" {
+		s.saveAdaptiveRPKICreate(w, r, shown)
+		return
+	}
+	s.saveAdaptiveRPKIEdit(w, r, shown)
+}
+
+func (s *Server) saveAdaptiveRPKIEdit(w http.ResponseWriter, r *http.Request, shown string) {
 	v, ok := s.adaptiveRPKIFormEntity(w, r)
 	if !ok {
 		return
@@ -253,13 +283,6 @@ func (s *Server) handleAdaptiveRPKISave(w http.ResponseWriter, r *http.Request) 
 		subject, outcome.Revision), false)
 }
 
-// handleAdaptiveRPKIDelete answers the adaptive removal path. birdy cannot prove which
-// ROA table a filter checks, so it stages no removal here; the native path keeps the
-// model row delete, which the config files of this mode never read.
-func (s *Server) handleAdaptiveRPKIDelete(w http.ResponseWriter, r *http.Request) {
-	s.flashRedirect(w, r, adaptiveRPKIPath, adaptiveRPKIRemovalRefusal, true)
-}
-
 // adaptiveRPKIForm reads the files once and builds the page of one block. A block the
 // files do not declare is errAdaptiveRPKIServerMissing; everything else that stops an
 // edit is a sentence on the page, so the form still shows what it read.
@@ -280,7 +303,7 @@ func (s *Server) adaptiveRPKIForm(segment string) (adaptiveRPKIFormView, error) 
 		return v, errAdaptiveRPKIServerMissing
 	}
 	birdName := adaptiveRPKILiveNames(servers, s.poller.RPKIState().Protocols)[server.Span.String()]
-	adaptiveRPKIFormServer(&v, server, birdName)
+	adaptiveRPKIFormServer(&v, server, birdName, source.parsed)
 	adaptiveRPKIFormDraft(s, &v, source, server)
 	return v, nil
 }
@@ -296,28 +319,22 @@ func adaptiveRPKIFormShell(segment string, readOnly bool) adaptiveRPKIFormView {
 		Errs: map[string]string{}}
 }
 
-func adaptiveRPKIFormServer(v *adaptiveRPKIFormView, server configmap.RPKIServer, birdName string) {
+func adaptiveRPKIFormServer(v *adaptiveRPKIFormView, server configmap.RPKIServer, birdName string,
+	parsed *birdcfg.ParsedConfig) {
 	v.Name = server.Name
 	v.Display = adaptiveRPKIDisplayName(server.Name, birdName)
 	v.Title = adaptiveRPKISubject(server.Name, birdName)
 	v.server = server
-	channels, rest := rpkiROAChannels(server.Unsupported)
-	v.ROAChannels, v.Unsupported = adaptiveConstructsOf(channels), adaptiveConstructsOf(rest)
+	channels, _ := rpkiROAChannels(server.Unsupported)
+	v.ROAChannels = adaptiveRPKIChannelsOf(channels, server, parsed)
 }
 
 // adaptiveRPKIFormDraft fills what the pending draft and the files let the form show
 // and edit. A draft that cannot be read leaves the reason on the page.
 func adaptiveRPKIFormDraft(s *Server, v *adaptiveRPKIFormView, source adaptiveConfig,
 	server configmap.RPKIServer) {
-	held, draftErr := s.readAdaptiveObjectDraft(source)
-	if draftErr != nil {
-		v.Why = "The pending config draft cannot be read: " + draftErr.Error()
-	}
-	if held.Present {
-		v.Draft = &held.Status
-	}
-	v.DraftView = held.Status.ViewToken
-	staged := stagedRPKIServers(held.Pending)[server.Name]
+	pending, _ := s.adaptiveRPKIFormDraftState(source, v)
+	staged := stagedRPKIServers(pending)[server.Name]
 	stagedFields := pendingRPKIFields(staged)
 	v.stagedServer = staged
 	if stagedFields.NewName != nil {
@@ -341,6 +358,90 @@ func adaptiveRPKIFormDraft(s *Server, v *adaptiveRPKIFormView, source adaptiveCo
 	for at := range v.Timers {
 		v.Timers[at].Editable = v.CanSave && v.Timers[at].Editable
 	}
+	v.Unsupported = adaptiveRPKIUnsupported(server, v.NameEditable)
+}
+
+// adaptiveRPKIUnsupported lists what the model cannot carry. A block whose protocol
+// states no name is not one of them while the form offers the name field: that field
+// is the answer to it, and the list would only repeat the warning.
+func adaptiveRPKIUnsupported(server configmap.RPKIServer, nameEditable bool) []adaptiveConstruct {
+	_, rest := rpkiROAChannels(server.Unsupported)
+	kept := make([]configmap.UnsupportedConstruct, 0, len(rest))
+	for _, construct := range rest {
+		if nameEditable && construct.AnonymousProtocol() {
+			continue
+		}
+		kept = append(kept, construct)
+	}
+	return adaptiveConstructsOf(kept)
+}
+
+// adaptiveRPKIChannelsOf reads the ROA channels of one block. A channel that states no
+// table fills the first table of its family the config declares: BIRD keeps that
+// declaration as its default of the type, so a filter reads the same name without the
+// block ever spelling it.
+func adaptiveRPKIChannelsOf(constructs []configmap.UnsupportedConstruct, server configmap.RPKIServer,
+	parsed *birdcfg.ParsedConfig) []adaptiveRPKIChannel {
+	defaults := declaredROATables(parsed)
+	channels := make([]adaptiveRPKIChannel, 0, len(constructs))
+	for _, construct := range constructs {
+		channel := adaptiveRPKIChannel{Family: construct.Keyword, Where: construct.Span.String()}
+		if stated := rpkiChannelTable(server, construct.Keyword); stated.Origin != 0 {
+			channel.Table, channel.Where = stated.Value, stated.Span.String()
+		} else {
+			channel.Table = defaults[construct.Keyword]
+			channel.Note = rpkiDefaultChannelNote(construct.Keyword, channel.Table)
+		}
+		channels = append(channels, channel)
+	}
+	return channels
+}
+
+func rpkiChannelTable(server configmap.RPKIServer, family string) configmap.ModelValue {
+	if family == "roa6" {
+		return server.ROA6
+	}
+	return server.ROA4
+}
+
+// declaredROATables names the table each family is declared with first. BIRD keeps the
+// first declaration of a type as that type's default, which is what a channel without a
+// table statement fills.
+func declaredROATables(parsed *birdcfg.ParsedConfig) map[string]string {
+	defaults := make(map[string]string, 2)
+	for _, declaration := range configmap.TableDeclarations(parsed) {
+		if declaration.Family != "roa4" && declaration.Family != "roa6" {
+			continue
+		}
+		if _, held := defaults[declaration.Family]; !held {
+			defaults[declaration.Family] = declaration.Name
+		}
+	}
+	return defaults
+}
+
+func rpkiDefaultChannelNote(family, table string) string {
+	if table == "" {
+		return "The channel names no table and the config declares no " + family +
+			" table, so BIRD has no table to fill from it."
+	}
+	return "The channel names no table, so BIRD fills the first " + family +
+		" table the config declares."
+}
+
+// adaptiveRPKIFormDraftState puts the pending draft on the form and returns what it
+// stages, so a page names the draft view it was rendered against. A draft that
+// cannot be read leaves Why set and reports false: no save may run on a guess.
+func (s *Server) adaptiveRPKIFormDraftState(source adaptiveConfig, v *adaptiveRPKIFormView) (configmap.Draft, bool) {
+	held, err := s.readAdaptiveObjectDraft(source)
+	if err != nil {
+		v.Why = "The pending config draft cannot be read: " + err.Error()
+	}
+	if held.Present {
+		v.Draft = &held.Status
+	}
+	v.DraftView = held.Status.ViewToken
+	return held.Pending, err == nil
 }
 
 // adaptiveRPKIServerBySegment resolves the path segment of a block's page. A duplicated
@@ -494,13 +595,27 @@ func mergeRPKIDraft(pending configmap.Draft, change configmap.RPKIServerDraft) c
 }
 
 // adaptiveRPKIAudit names what a save staged. An unnamed block stays readable as the
-// subject, and an added name appears in the row the operator reads.
+// subject, and an added name or a new channel appears in the row the operator reads.
 func adaptiveRPKIAudit(revision int64, change configmap.RPKIServerDraft) string {
 	subject := change.Name
 	if subject == "" {
 		subject = "unnamed"
 	}
 	message := fmt.Sprintf("saved pending config draft revision %d: rpki server %s", revision, subject)
+	switch change.Kind {
+	case configmap.ChangeDelete:
+		return message + " removed"
+	case configmap.ChangeCreate:
+		message += " created"
+		for _, binding := range []struct {
+			family string
+			table  *string
+		}{{"roa4", change.ROA4Table}, {"roa6", change.ROA6Table}} {
+			if binding.table != nil {
+				message += " " + binding.family + " " + *binding.table
+			}
+		}
+	}
 	if change.NewName != nil {
 		message += " named " + *change.NewName
 	}

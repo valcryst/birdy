@@ -170,20 +170,29 @@ func (r rpkiFeedRow) NoDataText() string {
 	return r.Status + ", no data yet"
 }
 
-// ROACountText renders the ROA counts the feed holds, IPv4 first. A family the
-// answer did not report is named instead of being counted as zero.
+// ROACountText renders the ROA counts the feed holds, IPv4 first. A family the answer
+// did not report is left out rather than named: the counts that were read are the
+// reading, and a family it named is named so a partial count cannot pass for a total.
+// Neither family read leaves the text empty, which a page leaves out entirely.
 func (r rpkiFeedRow) ROACountText() string {
-	if r.roas4Reported() && r.roas6Reported() {
+	switch {
+	case r.roas4Reported() && r.roas6Reported():
 		return comma(r.ROAs4) + " + " + comma(r.ROAs6) + " ROAs"
+	case r.roas4Reported():
+		return "IPv4 " + comma(r.ROAs4) + " ROAs"
+	case r.roas6Reported():
+		return "IPv6 " + comma(r.ROAs6) + " ROAs"
 	}
-	return "IPv4 " + reportedROAs(r.ROAs4, r.roas4Reported()) + ", IPv6 " + reportedROAs(r.ROAs6, r.roas6Reported())
+	return ""
 }
 
-func reportedROAs(n int, reported bool) string {
-	if !reported {
-		return "not reported"
+// SerialAgeText is the age a page prints, and empty below the precision it renders:
+// a feed that synced a moment ago is the normal case, not a reading.
+func (r rpkiFeedRow) SerialAgeText() string {
+	if r.SerialAge == serialAgeUnderMinute {
+		return ""
 	}
-	return comma(n)
+	return r.SerialAge
 }
 
 // defaultRTRPort is the port BIRD omits a "Cache port" line for. SSH is the one
@@ -278,12 +287,17 @@ func feedRows(feeds map[string]poller.RPKIFeed, now time.Time) map[string]rpkiFe
 	return rows
 }
 
+// serialAgeUnderMinute is what ageText renders for an age below its precision. It is
+// one literal because SerialAgeText suppresses that reading, and the wire carries the
+// same text to a page that renders another instance's feed.
+const serialAgeUnderMinute = "under a minute"
+
 // ageText renders a duration at the precision an operator reads it at: "4d 2h",
 // "3h 10m", "7m".
 func ageText(d time.Duration) string {
 	switch {
 	case d < time.Minute:
-		return "under a minute"
+		return serialAgeUnderMinute
 	case d < time.Hour:
 		return fmt.Sprintf("%dm", int(d.Minutes()))
 	case d < 48*time.Hour:
@@ -495,7 +509,7 @@ func (s *Server) handleRPKINew(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		s.handleAdaptiveRPKICreate(w, r)
+		s.handleAdaptiveRPKINew(w, r)
 		return
 	}
 	// Timers that match what most operators run: refresh every 15 minutes,
@@ -536,10 +550,6 @@ func (s *Server) handleRPKISave(w http.ResponseWriter, r *http.Request) {
 	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
 		return
 	} else if adaptive {
-		if r.PathValue("name") == "" {
-			s.handleAdaptiveRPKICreate(w, r)
-			return
-		}
 		s.handleAdaptiveRPKISave(w, r)
 		return
 	}

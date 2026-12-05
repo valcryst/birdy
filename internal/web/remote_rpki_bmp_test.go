@@ -657,9 +657,9 @@ func TestRemoteRPKIPageListsUnmanagedRTRSessions(t *testing.T) {
 		// An older target supplies its numbers with no presence flag, and a supplied
 		// zero is a value: RTR version 0 is RFC 6810, and 0 IPv6 ROAs is a count.
 		"rpki2", "RTR v0", "session 4102", "serial 0", "640 + 0 ROAs",
-		// rpki3's presence field says no version and no ROA count was read: both
-		// stay unreported, per address family, rather than becoming zero.
-		"rpki3", "IPv4 not reported, IPv6 not reported",
+		// rpki3's presence field says no version and no ROA count was read: the version
+		// stays unreported and the count is left out rather than named per family.
+		"rpki3", "not reported",
 		// rpki4 is a feed the target only retains: its old session and its old
 		// endpoint are not current, whatever the payload still says about them.
 		"rpki4", "not read yet",
@@ -670,6 +670,9 @@ func TestRemoteRPKIPageListsUnmanagedRTRSessions(t *testing.T) {
 	}
 	for _, forbidden := range []string{
 		`href="/rpki/seed"`, `href="/rpki/rpki1/edit"`, `action="/rpki/rpki1/restart"`, `class="row-actions"`,
+		// A count the target did not report is not a reading, and naming the family
+		// it never read would read as a count of zero.
+		"IPv4 not reported", "IPv6 not reported",
 		// A retained feed's numbers and endpoint must not come back as current.
 		"session 999", "5 + 6 ROAs", "192.0.2.40:3323",
 	} {

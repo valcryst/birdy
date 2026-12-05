@@ -11,6 +11,27 @@ import (
 // statement this block does not carry may still be set.
 const rpkiInheritedValues = "the block declares from a template or another protocol, so BIRD applies values this block does not state"
 
+// RPKITimerProblem reports why BIRD refuses one RTR timer value, or an empty string
+// when it takes it. The bounds are BIRD's parse-time checks, so a draft that writes
+// a new block cannot stage one BIRD would reject.
+func RPKITimerProblem(keyword string, value int64) string {
+	switch keyword {
+	case "retry":
+		if value < 1 || value > 7200 {
+			return "BIRD takes a retry interval of 1 to 7200 seconds."
+		}
+	case "refresh":
+		if value < 1 || value > 86400 {
+			return "BIRD takes a refresh interval of 1 to 86400 seconds."
+		}
+	case "expire":
+		if value < 600 || value > 172800 {
+			return "BIRD takes an expire interval of 600 to 172800 seconds."
+		}
+	}
+	return ""
+}
+
 func (p *Projection) projectRPKIServer(src string, node *birdcfg.Node) {
 	if !isBlock(src, node) {
 		p.Unsupported = append(p.Unsupported, unsupportedWhole(src, node, reasonNoBody))
@@ -57,11 +78,24 @@ func projectRPKIChild(src string, node *birdcfg.Node, server *RPKIServer) {
 		projectRPKITimer(src, node, &server.Refresh, &server.Unsupported)
 	case "expire":
 		projectRPKITimer(src, node, &server.Expire, &server.Unsupported)
-	case "roa4", "roa6":
-		server.Unsupported = append(server.Unsupported, unsupportedOption(src, node, reasonRoATable))
+	case "roa4":
+		server.ROA4 = projectRPKIChannel(src, node, &server.Unsupported)
+	case "roa6":
+		server.ROA6 = projectRPKIChannel(src, node, &server.Unsupported)
 	default:
 		server.Unsupported = append(server.Unsupported, unsupportedOption(src, node, reasonNotModeled))
 	}
+}
+
+// projectRPKIChannel keeps a ROA channel read-only and reads the table it fills. No
+// draft rewrites a channel: the table name is what a filter's roa_check has to match.
+func projectRPKIChannel(src string, node *birdcfg.Node, unsupported *[]UnsupportedConstruct) ModelValue {
+	*unsupported = append(*unsupported, unsupportedOption(src, node, reasonRoATable))
+	channel, ok := parseChannel(src, node)
+	if !ok {
+		return ModelValue{}
+	}
+	return channel.Table
 }
 
 func projectRPKIRemote(src string, node *birdcfg.Node, server *RPKIServer) {
