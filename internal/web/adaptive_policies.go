@@ -46,6 +46,7 @@ type adaptivePoliciesView struct {
 	Ownership string
 	CanEdit   bool
 	Policies  []adaptivePolicyRow
+	PeerLinks []adaptivePolicyPeerLink
 	Pager     Pager
 	Draft     *adaptiveDraftStatus
 	DraftErr  string
@@ -109,7 +110,11 @@ func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Reque
 	}
 	v.DraftView = held.Status.ViewToken
 	v.CanEdit = err == nil && adaptiveObjectRefusal(state, v.Draft, "filter") == ""
-	v.Policies = pageModelRows(r, adaptivePolicyRows(source, held.Pending), &v.Pager)
+	projection := configmap.ProjectConfig(source.parsed)
+	v.Policies = pageModelRows(r, adaptivePolicyRows(projection.Policies, held.Pending), &v.Pager)
+	if v.CanEdit && !v.ReadOnly {
+		v.PeerLinks = adaptivePolicyPeerLinks(projection.Peers, held.Pending)
+	}
 	render(w, s.log, "adaptive_policies.html", v)
 }
 
@@ -479,8 +484,7 @@ func adaptiveFirstBGPFile(parsed *birdcfg.ParsedConfig) string {
 // adaptivePolicyRows lists every named filter the files declare. A name declared
 // twice stays one row per declaration and carries the reason no draft can address
 // it, because a removal names a filter and the updater refuses the double.
-func adaptivePolicyRows(source adaptiveConfig, pending configmap.Draft) []adaptivePolicyRow {
-	policies := configmap.ProjectConfig(source.parsed).Policies
+func adaptivePolicyRows(policies []configmap.Policy, pending configmap.Draft) []adaptivePolicyRow {
 	declared := make(map[string]int, len(policies))
 	for _, policy := range policies {
 		declared[policy.Name]++

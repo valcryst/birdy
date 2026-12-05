@@ -46,6 +46,8 @@ func TestAdaptivePoliciesListShowsCustomFiltersAndTheirActions(t *testing.T) {
 	for _, want := range []string{
 		"Filters in your config files",
 		`href="/policies/new"`,
+		`href="/peers/AS702_SR3_V4/edit#policies"`,
+		`Assign policies`,
 		`href="/policies/orphan_export/edit"`,
 		`action="/policies/orphan_export/delete"`,
 		`<span class="badge">CUSTOM</span>`,

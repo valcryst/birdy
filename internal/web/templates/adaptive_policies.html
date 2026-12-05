@@ -76,6 +76,14 @@
 				{{template "pager" .Pager}}
 				{{end}}
 			</div>
+			{{with .PeerLinks}}
+			<div class="card">
+				<div class="card-header"><h2 class="card-title">Assign policies</h2></div>
+				<div class="card-body">
+					<div class="attr-chips">{{range .}}<a class="btn btn-sm mono" href="{{.Href}}">{{.Name}}</a>{{end}}</div>
+				</div>
+			</div>
+			{{end}}
 		</div>
 	</div>
 </div>
