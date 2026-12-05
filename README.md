@@ -348,9 +348,7 @@ documentation ranges of [RFC 5398](https://www.rfc-editor.org/rfc/rfc5398),
 [RFC 5737](https://www.rfc-editor.org/rfc/rfc5737) and [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849).
 
 The UI is server-rendered `html/template` with `go:embed` and a little vanilla JavaScript. There is
-no node build step and there will not be one. [`PLAN.md`](PLAN.md) is the original design document —
-the reasoning behind the data model and the milestone thinking — kept as a record; the product has
-since moved past it, so read it as design intent, not current truth.
+no node build step and there will not be one.
 
 ## Contributors
 
