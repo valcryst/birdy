@@ -97,6 +97,23 @@ const adaptivePeerConfWithoutTemplate = `protocol bgp AS702_SR3_V4 {
 }
 `
 
+func TestAdaptivePeerTemplatesListsConfigDeclarations(t *testing.T) {
+	env := localPeerEnv(t)
+	page := env.do(t, "GET", "/peers/templates", nil).Body.String()
+	for _, want := range []string{
+		"bgp.d/verizon.conf:",
+		"/peers/AS702_SR3_V4/edit",
+		"/peers/new?template=verizon",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the templates page should contain %q", want)
+		}
+	}
+	if strings.Contains(page, "What a template owns") {
+		t.Error("the Adaptive page should not show the Native template panel")
+	}
+}
+
 func TestAdaptivePeersListShowsPeersFromTheConfigFiles(t *testing.T) {
 	env := localPeerEnv(t)
 

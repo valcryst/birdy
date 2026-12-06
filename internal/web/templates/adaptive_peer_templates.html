@@ -1,0 +1,43 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - BGP templates</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current">Templates</span></div>
+			</div>
+			<div class="page-header"><h1>BGP templates</h1></div>
+			{{if .Err}}
+			<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>
+			{{else}}
+			<div class="card table-scroll">
+				<table>
+					<thead><tr><th>Name</th><th>Declared in</th><th>Declared channels</th><th>Peers using it directly</th>{{if not .ReadOnly}}<th class="num">Actions</th>{{end}}</tr></thead>
+					<tbody data-search-target>
+						{{range .Rows}}
+						<tr>
+							<td class="mono">{{.Name}}{{if .Parent}}<div class="text-muted">from {{.Parent}}</div>{{end}}</td>
+							<td class="mono">{{.Source}}</td>
+							<td>{{range .Channels}}<span class="chip chip-primary">{{.Family}}</span> {{else}}<span class="text-muted">&mdash;</span>{{end}}</td>
+							<td>{{range .Peers}}<a class="chip mono" href="{{.Href}}">{{.Name}}</a> {{else}}<span class="text-muted">&mdash;</span>{{end}}</td>
+							{{if not $.ReadOnly}}<td class="row-actions"><a class="btn" href="{{.NewPeer}}" aria-label="Add peer from {{.Name}}">{{template "icon-plus"}}Add peer</a></td>{{end}}
+						</tr>
+						{{else}}
+						<tr><td colspan="{{if .ReadOnly}}4{{else}}5{{end}}" class="empty">No BGP templates in the config files.</td></tr>
+						{{end}}
+					</tbody>
+				</table>
+			</div>
+			{{end}}
+		</div>
+	</div>
+</div>
+</body>
+</html>

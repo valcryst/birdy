@@ -122,6 +122,14 @@ func (s *Server) selectedPeerTemplatesView(r *http.Request) (peerTemplatesView, 
 }
 
 func (s *Server) handlePeerTemplatesList(w http.ResponseWriter, r *http.Request) {
+	if selectedInstanceID(r) == 0 {
+		if adaptive, ok := s.adaptiveConfigMode(w); !ok {
+			return
+		} else if adaptive {
+			s.handleAdaptivePeerTemplates(w)
+			return
+		}
+	}
 	v, err := s.selectedPeerTemplatesView(r)
 	if err != nil {
 		s.serverError(w, "read the peer templates page", err)
