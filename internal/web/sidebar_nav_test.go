@@ -52,6 +52,17 @@ func TestSidebarMarksThePageYouAreOn(t *testing.T) {
 	}
 }
 
+// A sub-navigation names pages of its own group: /changes belongs to the Changes
+// group, so a shortcut there could never be the entry the page is on.
+func TestPeersSubnavStaysInsideThePeersGroup(t *testing.T) {
+	env := newTestEnv(t, false)
+	rec := env.do(t, http.MethodGet, "/peers", nil)
+	subnav := sidebarSubnav(t, rec.Body.String())
+	if strings.Contains(subnav, `href="/changes"`) {
+		t.Errorf("the peers sub-navigation links into the changes group: %s", subnav)
+	}
+}
+
 // sidebarSubnav cuts the open sub-navigation out of a page, so a marker in the
 // group links or elsewhere on the page cannot pass for one inside it.
 func sidebarSubnav(t *testing.T, body string) string {
