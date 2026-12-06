@@ -11,13 +11,11 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<span class="page-eyebrow">Adaptive peer</span>
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current mono">{{.Name}}</span></div>
 			</div>
 			<div class="page-header">
 				<div>
 					<h1><span class="mono">{{.Name}}</span> {{template "config-details" (configDetails "peer" .Name .Where "")}}</h1>
-					{{if .Template}}<div class="page-sub">Template: <span class="mono">{{.Template}}</span></div>{{end}}
 				</div>
 			</div>
 
@@ -53,6 +51,13 @@
 					<div class="card">
 						<div class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></div>
 						<div class="card-body">
+							<div class="field">
+								<label for="template">Template</label>
+								<select id="template" name="template"{{if not .CanSave}} disabled{{end}}>
+									<option value="">No template</option>
+									{{range .TemplateChoices}}<option value="{{.}}"{{if eq . $.Template}} selected{{end}}>{{.}}</option>{{end}}
+								</select>
+							</div>
 							<div class="field">
 								<div class="field-label"><label for="neighbor">Neighbor address</label>{{template "config-details" (configDetails "peer-neighbor" "Neighbor address" .NeighborWhere .NeighborOrigin)}}</div>
 								<input type="text" id="neighbor" name="neighbor" class="mono" value="{{.Neighbor}}" autocomplete="off" required{{if not .NeighborEditable}} disabled{{end}}>
@@ -91,6 +96,25 @@
 						</div>
 					</div>
 
+					<div class="card">
+						<div class="card-header"><span class="card-title">{{template "icon-list"}}Channels</span></div>
+						<div class="card-body">
+							{{range .ChannelToggles}}
+							<div class="field">
+								{{if .Inherited}}
+								<span class="mono">{{.Family}}</span> <span class="badge">Inherited from {{.Inherited}}</span>
+								{{else}}
+								<label for="channel_{{.Family}}">{{.Family}}</label>
+								<select id="channel_{{.Family}}" name="channel_{{.Family}}"{{if or .Locked (not $.CanSave)}} disabled{{end}}>
+									<option value="on"{{if .Present}} selected{{end}}>Enabled</option>
+									<option value="off"{{if not .Present}} selected{{end}}>Disabled</option>
+								</select>
+								{{end}}
+							</div>
+							{{end}}
+						</div>
+					</div>
+
 					{{if .ChannelFilters}}
 					<div class="card" id="policies">
 						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></div>
@@ -99,7 +123,7 @@
 							{{$field := .}}
 							<div class="field">
 								{{$label := printf "%s %s" .Family .Direction}}
-								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
+								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}{{if .Inherited}} <span class="badge">Inherited from {{.Inherited}}</span>{{end}}</div>
 								{{if .Editable}}
 								<select id="{{.Input}}" name="{{.Input}}" class="mono">
 									{{if not .Value}}<option value="" selected>No explicit policy</option>{{end}}
@@ -148,23 +172,6 @@
 				</div>
 
 				<div>
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-file"}}What the config states</span></div>
-						<div class="card-body">
-							{{range $i, $_ := .Fields}}
-							<div class="field">
-								<span class="text-muted">{{.Label}}</span>
-								<span class="mono">{{.Value}}</span>
-								<span class="badge">{{.Origin}}</span>
-								{{template "config-details" (configDetails (printf "peer-field-%d" $i) .Label .Where .Reason)}}
-							</div>
-							{{else}}<div class="text-muted">The block states nothing birdy models.</div>{{end}}
-							{{if .Channels}}
-							<div class="field"><span class="text-muted">Channels</span> {{range .Channels}}<span class="chip chip-primary">{{.}}</span> {{end}}</div>
-							{{end}}
-						</div>
-					</div>
-
 					{{range .ChannelOptions}}
 					{{$family := .Family}}
 					<div class="card">

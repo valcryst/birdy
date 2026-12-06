@@ -114,7 +114,7 @@ func adaptiveImportLimitDraft(shown, typed string) (*int64, string) {
 func adaptiveChannelLimitChanges(r *http.Request, v *adaptivePeerFormView, changes []configmap.ChannelDraft) ([]configmap.ChannelDraft, bool) {
 	valid := true
 	for _, field := range v.ChannelLimits {
-		if !field.Editable {
+		if !field.Editable || adaptiveChannelPostedOff(r, field.Family) {
 			continue
 		}
 		limit, problem := adaptiveImportLimitDraft(field.Value, r.FormValue(field.Input))

@@ -16,6 +16,7 @@ type adaptiveChannelFilterField struct {
 	Value     string
 	Origin    string
 	Where     string
+	Inherited string
 	Editable  bool
 
 	// Removable is set for an option the channel states itself, the only kind a
@@ -32,7 +33,7 @@ type adaptivePolicyChoice struct {
 }
 
 func adaptivePolicyChoices(names []string, markers map[string]configmap.FilterChannelMarker, pending configmap.Draft) []adaptivePolicyChoice {
-	choices := []adaptivePolicyChoice{{Value: "all", Label: "All routes"}, {Value: "none", Label: "No routes"}}
+	choices := []adaptivePolicyChoice{{Value: "all", Label: "all"}, {Value: "none", Label: "none"}}
 	staged := stagedPolicies(pending)
 	for _, name := range names {
 		if staged[name].Kind != configmap.ChangeDelete {
@@ -82,7 +83,13 @@ var adaptiveFilterDirections = []string{"import", "export"}
 // the staged draft, so a pending draft can never make a blocked option editable.
 func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.ChannelDraft, canSave bool) []adaptiveChannelFilterField {
 	var fields []adaptiveChannelFilterField
-	for _, channel := range peer.Channels {
+	channels := append([]configmap.Channel(nil), peer.Channels...)
+	for _, family := range adaptiveNewPeerFamilies {
+		if !slices.ContainsFunc(channels, func(channel configmap.Channel) bool { return channel.Family == family }) {
+			channels = append(channels, configmap.Channel{Family: family})
+		}
+	}
+	for _, channel := range channels {
 		if channel.Family != "ipv4" && channel.Family != "ipv6" {
 			continue
 		}
@@ -97,6 +104,12 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 				RemoveInput: channel.Family + "_" + direction + "_remove", Removed: stagedRemoved,
 			}
 			adaptiveChannelFilterValue(&field, channel, filter, stagedRef, peer.InheritanceProblem)
+			if stagedRef == nil && !stagedRemoved {
+				field.Inherited = filter.InheritedFrom
+				if field.Inherited == "" {
+					field.Inherited = channel.PolicyBlockFor(direction).Construct.InheritedFrom
+				}
+			}
 			field.Editable = field.Editable && canSave
 			field.Removable = field.Editable && filter.Origin == configmap.OriginLocal
 			fields = append(fields, field)
@@ -177,7 +190,7 @@ func adaptiveChannelFilterChanges(r *http.Request, v *adaptivePeerFormView) ([]c
 	var changes []configmap.ChannelDraft
 	valid := true
 	for _, field := range v.ChannelFilters {
-		if !field.Editable {
+		if !field.Editable || adaptiveChannelPostedOff(r, field.Family) {
 			continue
 		}
 		ref, problem := adaptiveChannelFilterDraft(field.Value, r.FormValue(field.Input))
@@ -224,6 +237,13 @@ func channelDraftFor(changes []configmap.ChannelDraft, family string) ([]configm
 func adaptiveChannelAudit(drafts []configmap.ChannelDraft) string {
 	var message string
 	for _, draft := range drafts {
+		if draft.Present != nil && !*draft.Present {
+			message += " " + draft.Family + " disabled"
+			continue
+		}
+		if draft.Present != nil {
+			message += " " + draft.Family + " enabled"
+		}
 		for _, option := range []struct {
 			direction string
 			ref       *configmap.ChannelFilterRef

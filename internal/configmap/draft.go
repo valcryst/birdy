@@ -36,8 +36,9 @@ type PeerDraft struct {
 	// neighbor.
 	CloneSource *string
 
-	Template string
-	LocalAS  *int64
+	Template    string
+	SetTemplate *string
+	LocalAS     *int64
 
 	Neighbor      *string
 	RemoteAS      *int64
@@ -68,6 +69,7 @@ type BGPTemplateDraft struct {
 // or "none", and a draft that removes and sets the same option is refused.
 type ChannelDraft struct {
 	Family             string
+	Present            *bool
 	Import             *ChannelFilterRef
 	Export             *ChannelFilterRef
 	ImportLimit        *int64

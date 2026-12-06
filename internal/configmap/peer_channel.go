@@ -46,12 +46,6 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 		p.builder.block(p.object, "channel "+draft.Family, reasonRemoveAndSet, birdcfg.Span{})
 		return
 	}
-	if !p.builder.directionsWritable(p.object, p.ref.node, draft.Family, draft) {
-		return
-	}
-	if (draft.ImportLimit != nil || draft.RemoveImportLimit) && !p.builder.limitWritable(p.object, p.ref.node, draft.Family) {
-		return
-	}
 	blocks := p.localChannels(draft.Family)
 	if len(blocks) > 1 {
 		p.builder.block(p.object, "channel "+draft.Family, reasonDuplicateOption, blocks[1].node.Span)
@@ -60,11 +54,49 @@ func (p *peerUpdate) applyChannel(draft ChannelDraft) {
 	if len(blocks) == 1 {
 		channel.block, channel.hasBlock = blocks[0], true
 	}
+	if draft.Present != nil && !*draft.Present {
+		p.removeChannel(channel)
+		return
+	}
+	if !p.builder.directionsWritable(p.object, p.ref.node, draft.Family, draft) {
+		return
+	}
+	if (draft.ImportLimit != nil || draft.RemoveImportLimit) && !p.builder.limitWritable(p.object, p.ref.node, draft.Family) {
+		return
+	}
 	if !channel.setFilter("import", draft.Import) || !channel.setFilter("export", draft.Export) ||
 		!channel.setLimit(draft.ImportLimit) || !channel.removeOptions(draft) {
 		return
 	}
+	if draft.Present != nil && *draft.Present && !channel.hasBlock && len(channel.added) == 0 {
+		p.builder.insertStatement(p.ref, draft.Family+";", p.object, "channel "+draft.Family)
+		return
+	}
 	channel.write()
+}
+
+func (p *peerUpdate) removeChannel(channel channelEdit) {
+	if p.inheritsChannel(channel.family) {
+		p.builder.block(p.object, "channel "+channel.family, "remove the channel from its template to disable it", p.ref.node.Span)
+		return
+	}
+	if channel.hasBlock {
+		p.builder.edits = append(p.builder.edits, deleteStatement(channel.block))
+	}
+}
+
+func (p *peerUpdate) inheritsChannel(family string) bool {
+	for _, template := range p.builder.projection.PeerTemplates {
+		if template.Name != p.template {
+			continue
+		}
+		for _, channel := range template.Channels {
+			if channel.Family == family {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (d ChannelDraft) conflictsWithRemoval() bool {

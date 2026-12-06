@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/valcryst/birdy-ng/internal/birdc"
+	"github.com/valcryst/birdy-ng/internal/birdcfg"
 	"github.com/valcryst/birdy-ng/internal/configmap"
 	birdconf "github.com/valcryst/birdy-ng/internal/render"
 	"github.com/valcryst/birdy-ng/internal/store"
@@ -151,6 +152,8 @@ type adaptivePeerFormView struct {
 	Name             string
 	Where            string
 	Template         string
+	TemplateChoices  []string
+	ChannelToggles   []adaptiveChannelToggle
 	Neighbor         string
 	NeighborOrigin   string
 	NeighborWhere    string
@@ -186,8 +189,6 @@ type adaptivePeerFormView struct {
 	CanSave     bool
 	Why         string
 	Err         string
-	Fields      []adaptiveField
-	Channels    []string
 	Unsupported []adaptiveConstruct
 	Draft       *adaptiveDraftStatus
 	Errs        map[string]string
@@ -282,7 +283,7 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 }
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
-	return change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
+	return change.SetTemplate == nil && change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
 		change.Multihop == nil && adaptivePeerSwitchesUnchanged(change) && change.Password == nil && len(change.Channels) == 0
 }
 
@@ -291,6 +292,13 @@ func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
 // rewrite a field the page showed as read-only.
 func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (configmap.PeerDraft, bool) {
 	change := configmap.PeerDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
+	if r.PostForm.Has("template") {
+		name := r.PostFormValue("template")
+		if name != v.Template {
+			change.SetTemplate = &name
+			v.Template = name
+		}
+	}
 	if v.NeighborEditable {
 		neighbor := strings.TrimSpace(r.FormValue("neighbor"))
 		switch {
@@ -341,7 +349,7 @@ func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (confi
 	if channels, valid = adaptiveChannelLimitChanges(r, v, channels); !valid {
 		return change, false
 	}
-	change.Channels = channels
+	change.Channels = adaptiveChannelToggleChanges(r, v.ChannelToggles, channels)
 	if password := r.FormValue("password"); password != "" {
 		change.Password = &password
 	}
@@ -366,6 +374,13 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	}
 	if change.Multihop != nil {
 		message += fmt.Sprintf(" multihop %d", *change.Multihop)
+	}
+	if change.SetTemplate != nil {
+		if *change.SetTemplate == "" {
+			message += " template removed"
+		} else {
+			message += " template " + *change.SetTemplate
+		}
 	}
 	message += adaptiveSwitchAudit(change)
 	message += adaptiveChannelAudit(change.Channels)
@@ -396,13 +411,8 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	v.Where = peer.Span.String()
 	v.Template = peer.Template
-	v.Fields = adaptiveFieldsOf(peer)
 	v.Unsupported = adaptiveConstructsOf(peer.Unsupported)
 	v.PasswordOrigin, v.PasswordWhere = adaptivePeerPasswordOrigin(peer)
-	v.ChannelOptions = adaptiveChannelOptionsOf(peer)
-	for _, channel := range peer.Channels {
-		v.Channels = append(v.Channels, channel.Family)
-	}
 	held, err := s.readAdaptiveObjectDraft(source)
 	if err != nil {
 		v.Why = "The pending config draft cannot be read: " + err.Error()
@@ -412,6 +422,18 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	v.DraftView = held.Status.ViewToken
 	active := stagedPeerDrafts(held.Pending)[name]
+	for _, template := range projection.PeerTemplates {
+		v.TemplateChoices = append(v.TemplateChoices, template.Name)
+	}
+	if active.SetTemplate != nil {
+		v.Template = *active.SetTemplate
+	}
+	if v.Template != "" && !slices.Contains(v.TemplateChoices, v.Template) {
+		v.TemplateChoices = append(v.TemplateChoices, v.Template)
+	}
+	peer = s.adaptivePeerWithStagedTemplate(source, held.Pending, peer, active)
+	v.ChannelOptions = adaptiveChannelOptionsOf(peer)
+	v.ChannelToggles = adaptiveChannelToggles(peer, projection.PeerTemplates, active)
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
 	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS, peer.Unsupported)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
@@ -430,6 +452,24 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	v.PolicyChoices = adaptivePolicyChoices(configmap.PeerFilterNames(source.parsed, name), v.policyMarkers, held.Pending)
 	v.ChannelLimits = adaptiveChannelLimitFields(peer, active.Channels, v.CanSave)
 	return v, nil
+}
+
+func (s *Server) adaptivePeerWithStagedTemplate(source adaptiveConfig, pending configmap.Draft, peer configmap.BGPSession, active configmap.PeerDraft) configmap.BGPSession {
+	if active.SetTemplate == nil {
+		return peer
+	}
+	candidate, blockers, err := s.adaptiveEdits(source.parsed, pending)
+	if err != nil {
+		s.log.Error("read staged peer template", "peer", peer.Name, "error", err)
+		return peer
+	}
+	if len(blockers) == 0 {
+		projection := configmap.ProjectConfig(&birdcfg.ParsedConfig{Files: candidate.parsed.Files})
+		if staged, found, _ := adaptiveProjectedPeer(projection, peer.Name); found {
+			return staged
+		}
+	}
+	return peer
 }
 
 // adaptivePeerNeighborValue fills the form's edit field from the peer's neighbor
@@ -473,6 +513,7 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 		return change
 	}
 	merged := change
+	merged.SetTemplate = keepStagedValue(staged.SetTemplate, change.SetTemplate)
 	merged.Neighbor = keepStagedValue(staged.Neighbor, change.Neighbor)
 	merged.RemoteAS = keepStagedValue(staged.RemoteAS, change.RemoteAS)
 	merged.SourceAddress = keepStagedValue(staged.SourceAddress, change.SourceAddress)
@@ -497,6 +538,7 @@ func mergeChannelDrafts(staged, change []configmap.ChannelDraft) []configmap.Cha
 			continue
 		}
 		held := &merged[at]
+		held.Present = keepStagedValue(held.Present, draft.Present)
 		held.Import, held.RemoveImport = keepStagedOption(held.Import, held.RemoveImport, draft.Import, draft.RemoveImport)
 		held.Export, held.RemoveExport = keepStagedOption(held.Export, held.RemoveExport, draft.Export, draft.RemoveExport)
 		held.ImportLimit, held.RemoveImportLimit = keepStagedOption(held.ImportLimit, held.RemoveImportLimit, draft.ImportLimit, draft.RemoveImportLimit)
@@ -656,41 +698,8 @@ func adaptiveChannelStatement(text string) bool {
 	return slices.Contains(adaptiveChannelHeads, strings.Join(strings.Fields(text), " "))
 }
 
-// adaptiveFieldsOf lists the statements the peer block and its template supply,
-// in the order a form shows them. The password is left out: the value in the
-// config is the real session secret and the page goes to a browser.
-func adaptiveFieldsOf(peer configmap.BGPSession) []adaptiveField {
-	options := []struct {
-		label  string
-		value  configmap.ModelValue
-		isFlag bool
-	}{
-		{label: "Neighbor", value: peer.Neighbor},
-		{label: "Remote AS", value: peer.RemoteAS},
-		{label: "Source address", value: peer.SourceAddress},
-		{label: "Description", value: peer.Description},
-		{label: "Multihop", value: peer.Multihop},
-		{label: "Passive", value: peer.Passive, isFlag: true},
-		{label: "BFD", value: peer.BFD, isFlag: true},
-		{label: "RR client", value: peer.RRClient, isFlag: true},
-		{label: "TTL security", value: peer.GTSM, isFlag: true},
-	}
-	out := make([]adaptiveField, 0, len(options))
-	for _, option := range options {
-		if option.value.Origin == 0 {
-			continue
-		}
-		out = append(out, adaptiveFieldOf(option.label, option.value, option.isFlag))
-	}
-	return out
-}
-
-// A bare switch has no text of its own, so its presence is its value.
-func adaptiveFieldOf(label string, value configmap.ModelValue, isFlag bool) adaptiveField {
+func adaptiveFieldOf(label string, value configmap.ModelValue) adaptiveField {
 	field := adaptiveField{Label: label, Value: value.Value, Where: value.Span.String()}
-	if isFlag && value.Origin != 0 && value.Value == "" {
-		field.Value = "on"
-	}
 	switch value.Origin {
 	case configmap.OriginLocal:
 		field.Origin = "local"

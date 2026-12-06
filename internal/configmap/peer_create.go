@@ -8,6 +8,10 @@ import (
 )
 
 func (u *draftBuilder) createPeer(draft PeerDraft) {
+	if draft.SetTemplate != nil {
+		u.block("peer "+draft.Name, "template", "use Template when creating a peer", birdcfg.Span{})
+		return
+	}
 	if draft.CloneSource != nil {
 		u.clonePeer(draft)
 		return

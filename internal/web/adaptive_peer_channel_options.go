@@ -40,7 +40,7 @@ func adaptiveChannelOptionsOf(peer configmap.BGPSession) []adaptiveChannelOption
 			if option.value.Origin == 0 {
 				continue
 			}
-			field := adaptiveFieldOf(option.label, option.value, false)
+			field := adaptiveFieldOf(option.label, option.value)
 			if option.label == "Import limit" && option.value.Origin != configmap.OriginUnsupported {
 				field.Reason = importLimitDefaultAction
 			}
