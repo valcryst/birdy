@@ -123,6 +123,21 @@ func TestAdaptivePeerSaveRefusesAViewOfAnEarlierDraftThatHadTheSameRevision(t *t
 	}
 }
 
+func TestAdaptivePeerFormFoldsItsSectionsIntoOneAccordion(t *testing.T) {
+	env := localPeerEnv(t)
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	if got := strings.Count(page, `<details class="card collapse-card" name="peer-setup"`); got != 5 {
+		t.Errorf("the page has %d collapsible sections, want 5", got)
+	}
+	if got := strings.Count(page, `<details class="card collapse-card" name="peer-setup" open>`); got != 1 {
+		t.Errorf("the page opens %d sections, want 1", got)
+	}
+	if want := `<script src="/static/peer-form-accordion.js?v=dev-ui1"></script>`; !strings.Contains(page, want) {
+		t.Errorf("the page should load %q", want)
+	}
+}
+
 func TestAdaptivePeerFormCarriesTheRevisionOfAStaleDraft(t *testing.T) {
 	env := localPeerEnv(t)
 	routerID := "10.99.0.2"

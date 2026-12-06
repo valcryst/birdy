@@ -48,8 +48,8 @@
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="split">
 				<div>
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></div>
+					<details class="card collapse-card" name="peer-setup" open>
+						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></summary>
 						<div class="card-body">
 							<div class="field">
 								<label for="template">Template</label>
@@ -79,10 +79,10 @@
 								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 						</div>
-					</div>
+					</details>
 
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-activity"}}Session switches</span></div>
+					<details class="card collapse-card" name="peer-setup">
+						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session switches</span></summary>
 						<div class="card-body">
 							{{range .Switches}}
 							<div class="field">
@@ -94,10 +94,10 @@
 							</div>
 							{{end}}
 						</div>
-					</div>
+					</details>
 
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-list"}}Channels</span></div>
+					<details class="card collapse-card" name="peer-setup">
+						<summary class="card-header"><span class="card-title">{{template "icon-list"}}Channels</span></summary>
 						<div class="card-body">
 							{{range .ChannelToggles}}
 							<div class="field">
@@ -113,11 +113,11 @@
 							</div>
 							{{end}}
 						</div>
-					</div>
+					</details>
 
 					{{if .ChannelFilters}}
-					<div class="card" id="policies">
-						<div class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></div>
+					<details class="card collapse-card" name="peer-setup" id="policies">
+						<summary class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></summary>
 						<div class="card-body">
 						{{range .ChannelFilters}}
 							{{$field := .}}
@@ -138,11 +138,11 @@
 							</div>
 							{{end}}
 						</div>
-					</div>
+					</details>
 					{{end}}
 
-					<div class="card">
-						<div class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></div>
+					<details class="card collapse-card" name="peer-setup">
+						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></summary>
 						<div class="card-body">
 							{{range .ChannelLimits}}
 							<div class="field">
@@ -159,7 +159,7 @@
 								<div class="hint">Leave blank to keep the current password.</div>
 							</div>
 						</div>
-					</div>
+					</details>
 
 					<div class="form-actions">
 						{{if .CanSave}}
@@ -215,5 +215,6 @@
 		</div>
 	</div>
 </div>
+<script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
 </body>
 </html>
