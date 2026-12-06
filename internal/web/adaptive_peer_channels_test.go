@@ -201,8 +201,9 @@ func TestAdaptivePeerChannelFilterSaveOfTheInheritedValueStagesNoOverride(t *tes
 	for _, want := range []string{
 		`<select id="ipv4_import" name="ipv4_import"`,
 		`<select id="ipv4_export" name="ipv4_export"`,
-		`<option value="filter verizon_in" selected>`,
-		`<option value="none" selected>`,
+		`<summary class="inherited-policy">Inherited by template verizon: <span class="mono">filter verizon_in</span> (click to override)</summary>`,
+		`<summary class="inherited-policy">Inherited by template verizon: <span class="mono">none</span> (click to override)</summary>`,
+		`<option value="" selected>Use template verizon</option>`,
 		"Comes from template verizon",
 	} {
 		if !strings.Contains(page, want) {
@@ -211,9 +212,7 @@ func TestAdaptivePeerChannelFilterSaveOfTheInheritedValueStagesNoOverride(t *tes
 	}
 
 	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor":    {"10.77.3.3"},
-		"ipv4_import": {"filter  verizon_in"},
-		"ipv4_export": {"none"},
+		"neighbor": {"10.77.3.3"}, "ipv4_import": {""}, "ipv4_export": {""},
 	})
 	assertNothingSaved(t, env, rec, "an unchanged inherited import filter")
 	assertPeerFileUnchanged(t, env, adaptivePeerConf)
@@ -388,11 +387,13 @@ func TestAdaptivePeerChannelFilterRefusesAFilterDeclaredAfterThePeer(t *testing.
 
 type lockedChannelCase struct {
 	name, config, peer, neighbor, family, hint string
-	checkStaged                                bool
+	// origin names the template a locked direction inherits from, when it does.
+	origin      string
+	checkStaged bool
 }
 
 var lockedChannelCases = []lockedChannelCase{
-	{name: "inherited inline with comment", config: adaptivePeerConfInheritedInline, family: "ipv4", hint: "an inline filter has no equivalent", checkStaged: true},
+	{name: "inherited inline with comment", config: adaptivePeerConfInheritedInline, family: "ipv4", hint: "an inline filter has no equivalent", origin: "Inherited by template verizon", checkStaged: true},
 	{name: "duplicate local", config: adaptivePeerConfDuplicateImport, family: "ipv4", hint: "the option is set more than once"},
 	{name: "duplicate inherited", config: adaptivePeerConfInheritedDuplicate, family: "ipv4", hint: "the option is set more than once"},
 	{name: "where with comment", config: adaptivePeerConfWhereImport, family: "ipv4", hint: "birdy rewrites only all, none and filter NAME"},
@@ -432,6 +433,15 @@ func assertChannelFilterLocked(t *testing.T, tc lockedChannelCase, staged bool) 
 	}
 	if !strings.Contains(page, tc.hint) {
 		t.Errorf("the form should say %q", tc.hint)
+	}
+	// A staged change hides the inherited state in the view, so the badge only holds
+	// while the files' value is the one the field shows.
+	if tc.origin != "" && !staged {
+		start := strings.Index(page, `<label for="`+input+`">`)
+		end := strings.Index(page[start:], "<input")
+		if start < 0 || end < 0 || !strings.Contains(page[start:start+end], tc.origin) {
+			t.Errorf("the locked field should name its origin %q", tc.origin)
+		}
 	}
 
 	rec := postAdaptiveForm(t, env, "/peers/"+tc.peer+"/edit", url.Values{"neighbor": {tc.neighbor}, input: {"all"}})
@@ -576,8 +586,11 @@ func TestAdaptivePeerChannelFilterIgnoresAStaleDraft(t *testing.T) {
 	}
 
 	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if want := `<option value="none" selected>`; !strings.Contains(page, want) {
+	if want := `<summary class="inherited-policy">Inherited by template verizon: <span class="mono">none</span> (click to override)</summary>`; !strings.Contains(page, want) {
 		t.Errorf("the form should show the files' export, want %q", want)
+	}
+	if strings.Contains(page, `<option value="filter verizon_out" selected>`) {
+		t.Error("the stale draft reached the form")
 	}
 }
 

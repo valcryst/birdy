@@ -89,22 +89,20 @@
 									{{with index .Errs "remoteAS"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 							</div>
+							<div class="field-row">
+								<div class="field">
+									<label for="multihop">Multihop</label>
+									<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
+									<div class="hint">Optional, 1 to 255 hops.</div>
+									{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+							</div>
 						</div>
 					</details>
 
 					<details class="card collapse-card" name="peer-setup">
-						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></summary>
+						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session switches</span></summary>
 						<div class="card-body">
-							<div class="field">
-								<label for="multihop">Multihop</label>
-								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
-								<div class="hint">Optional, 1 to 255 hops.</div>
-								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
-							</div>
-							<div class="field">
-								<label for="password">Password</label>
-								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
-							</div>
 							{{range .SwitchRows}}
 							<div class="field">
 								<label class="check"><input type="checkbox" name="{{.Input}}" value="1"{{if .Checked}} checked{{end}}{{if not $.CanSave}} disabled{{end}}> {{.Label}}</label>
@@ -115,7 +113,7 @@
 					</details>
 
 					<details class="card collapse-card" name="peer-setup">
-						<summary class="card-header"><span class="card-title">{{template "icon-list"}}Channels</span></summary>
+						<summary class="card-header"><span class="card-title">{{template "icon-filter"}}Policies</span></summary>
 						<div class="card-body">
 							<div class="hint">Only set options this peer needs to declare or override.</div>
 							{{range .ChannelRows}}
@@ -140,6 +138,16 @@
 								{{end}}
 							</div>
 							{{end}}
+						</div>
+					</details>
+
+					<details class="card collapse-card" name="peer-setup">
+						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport</span></summary>
+						<div class="card-body">
+							<div class="field">
+								<label for="password">Password</label>
+								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
+							</div>
 						</div>
 					</details>
 

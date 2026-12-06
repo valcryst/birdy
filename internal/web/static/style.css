@@ -1087,6 +1087,9 @@ label { display: block; font-size: var(--fs-xs); color: var(--text-muted); margi
 	cursor: pointer;
 }
 .inherited-policy:hover { border-color: var(--primary-deep); color: var(--text); }
+summary.inherited-policy { display: block; list-style: none; font-weight: 400; }
+summary.inherited-policy::-webkit-details-marker { display: none; }
+.inherited-policy-details > select { margin-top: 6px; }
 
 /* ---------- forms ---------- */
 /* Not scoped to .field: some hints sit beside a checkbox, outside any field. */
