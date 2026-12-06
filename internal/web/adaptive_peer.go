@@ -617,6 +617,9 @@ func adaptiveNeighborValue(peer configmap.BGPSession) (address, note string) {
 func adaptiveRemoteASLabel(peer configmap.BGPSession) (label, note string) {
 	switch peer.RemoteAS.Origin {
 	case configmap.OriginLocal, configmap.OriginInherited:
+		if birdc.SymbolName(peer.RemoteAS.Value) {
+			return peer.RemoteAS.Value, ""
+		}
 		return "AS" + peer.RemoteAS.Value, ""
 	case configmap.OriginUnsupported:
 		if birdc.SymbolName(peer.RemoteAS.Value) {

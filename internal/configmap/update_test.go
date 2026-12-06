@@ -103,10 +103,10 @@ func peerRefusalCases() []refusalCase {
 			reason: "the config has no protocol bgp or template bgp with this name",
 		},
 		{
-			name:   "remote AS that names a symbol",
-			files:  map[string]string{"bird.conf": "protocol bgp P {\n  neighbor 10.0.0.2 as OWNAS;\n}\n"},
+			name:   "remote AS expression",
+			files:  map[string]string{"bird.conf": "protocol bgp P {\n  neighbor 10.0.0.2 as (65001);\n}\n"},
 			draft:  configmap.Draft{Peers: []configmap.PeerDraft{{Name: "P", Kind: configmap.ChangeUpdate, RemoteAS: pointer(int64(65000))}}},
-			reason: "birdy's model stores the remote AS as a number; a symbolic reference is not resolved",
+			reason: "birdy's peer model takes a neighbor address and an AS, not further neighbor sub-options",
 		},
 		{
 			name:   "neighbor with a sub-option birdy does not model",

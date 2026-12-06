@@ -10,10 +10,9 @@ import (
 
 const remoteASRangeProblem = "Enter a remote AS number between 1 and 4294967295."
 
-// adaptivePeerRemoteASValue fills the edit field and reports whether it may be
-// written. Only a number in the peer's own simple neighbor statement is rewritable:
-// a symbol is a reference to a define, and an inherited AS lives in the template.
+// An inherited AS lives in the template, so the peer form only edits a local AS token.
 func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelValue, staged *int64, unsupported []configmap.UnsupportedConstruct) bool {
+	v.RemoteAS = value.Value
 	switch {
 	case value.Origin == configmap.OriginUnsupported:
 		v.RemoteASOrigin = "The remote AS is one birdy cannot rewrite: " + value.Reason
@@ -30,7 +29,6 @@ func adaptivePeerRemoteASValue(v *adaptivePeerFormView, value configmap.ModelVal
 		v.RemoteASOrigin = "The neighbor statement is one birdy cannot rewrite: " + unsupported[i].Reason
 		return false
 	}
-	v.RemoteAS = value.Value
 	v.RemoteASWhere = value.Span.String()
 	v.RemoteASOrigin = "Changing to or from the local AS switches between iBGP and eBGP."
 	if staged != nil {
@@ -48,7 +46,7 @@ func isLocalNeighborConstruct(construct configmap.UnsupportedConstruct) bool {
 // bound is BIRD's 32-bit field, as on the create page.
 func adaptiveRemoteASDraft(shown, typed string) (*int64, string) {
 	typed = strings.TrimSpace(typed)
-	if typed == "" {
+	if typed == "" || typed == shown {
 		return nil, ""
 	}
 	value, err := strconv.ParseInt(typed, 10, 64)

@@ -141,7 +141,7 @@ func projectNeighbor(src string, node *birdcfg.Node, session *BGPSession) {
 		return
 	}
 	remote := ModelValue{Value: tokens[at+1].Text, Origin: OriginLocal, Span: tokens[at+1].Span}
-	if tokens[at+1].Kind != birdcfg.TokenNumber {
+	if !editableNeighborAS(tokens[at+1]) {
 		remote.Origin = OriginUnsupported
 		remote.Reason = reasonRemoteAS
 	}
@@ -149,6 +149,10 @@ func projectNeighbor(src string, node *birdcfg.Node, session *BGPSession) {
 	if at != 2 || len(words) != at+2 {
 		session.Unsupported = append(session.Unsupported, unsupportedOption(src, node, reasonNeighborExtra))
 	}
+}
+
+func editableNeighborAS(token birdcfg.Token) bool {
+	return token.Kind == birdcfg.TokenNumber || token.Kind == birdcfg.TokenIdentifier
 }
 
 func projectSourceAddress(src string, node *birdcfg.Node, session *BGPSession) {

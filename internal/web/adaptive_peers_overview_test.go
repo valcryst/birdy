@@ -157,7 +157,7 @@ func TestAdaptivePeersOverviewClaimsNoSessionWithoutAPoll(t *testing.T) {
 }
 
 func TestAdaptivePeersOverviewShowsOnlyReadableFileValues(t *testing.T) {
-	const symbolicAS = "birdy's model stores the remote AS as a number; a symbolic reference is not resolved"
+	const symbolicAS = "the remote AS is not a single number or symbol"
 	const unresolvedTemplate = "the template this protocol declares from itself declares from another template, which birdy does not resolve"
 	for _, tc := range []struct {
 		name     string
@@ -177,7 +177,7 @@ protocol bgp edge_sym {
 }
 `,
 			peers:    []string{"edge_sym"},
-			want:     []string{"192.0.2.2", `<span class="chip" title="` + html.EscapeString(symbolicAS) + `">PEER_AS</span>`},
+			want:     []string{"192.0.2.2", `<span class="chip">PEER_AS</span>`},
 			unwanted: []string{"ASPEER_AS"},
 		},
 		{

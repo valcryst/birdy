@@ -165,9 +165,7 @@ func (p *peerUpdate) passwordWritable() bool {
 }
 
 // applyNeighbor rewrites the address and the AS of the one statement they share. The
-// two values are edited where they stand, so the AS keeps its spelling when only the
-// address changes; an AS that names a symbol is refused instead of being replaced by
-// a number the config never had.
+// Editing the address leaves the original AS token intact, including a reference to a define.
 func (p *peerUpdate) applyNeighbor(draft PeerDraft) {
 	if draft.Neighbor == nil && draft.RemoteAS == nil {
 		return
@@ -205,13 +203,11 @@ func (p *peerUpdate) neighborAddress(address *string, span birdcfg.Span) bool {
 	return true
 }
 
-// neighborAS replaces the AS token only when it is a number: a symbolic AS is a
-// reference to a define, and birdy's model carries the AS as a number.
 func (p *peerUpdate) neighborAS(remoteAS *int64, token birdcfg.Token) {
 	if remoteAS == nil {
 		return
 	}
-	if token.Kind != birdcfg.TokenNumber {
+	if !editableNeighborAS(token) {
 		p.builder.block(p.object, "remote as", reasonRemoteAS, token.Span)
 		return
 	}

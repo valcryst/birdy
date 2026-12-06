@@ -45,7 +45,7 @@ const (
 	reasonLocalAS           = "the local AS is a router-wide setting in birdy, not a session field"
 	reasonLocalPort         = "birdy's peer model has no local or remote port"
 	reasonNeighborExtra     = "birdy's peer model takes a neighbor address and an AS, not further neighbor sub-options"
-	reasonRemoteAS          = "birdy's model stores the remote AS as a number; a symbolic reference is not resolved"
+	reasonRemoteAS          = "the remote AS is not a single number or symbol"
 	reasonChannelTable      = "birdy does not model a per-channel or import table"
 	reasonInlineFilter      = "an inline filter has no equivalent in birdy's policy model"
 	reasonKeepFiltered      = "birdy does not model import keep filtered"

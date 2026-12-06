@@ -42,14 +42,20 @@ func TestAdaptivePeerRemoteASRefusesWhatItCannotRewrite(t *testing.T) {
 		}
 		assertNoPeerDraft(t, env, "the remote AS "+typed)
 	}
+}
 
+func TestAdaptivePeerRemoteASReplacesOnlyThePeerReference(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), "define OWNAS = 702;\n"+strings.Replace(adaptivePeerConf, "as 702;", "as OWNAS;", 1))
-	adoptValidAdaptiveConfig(t, env)
-	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
-	if !strings.Contains(page, `name="remoteAS"`) || !strings.Contains(page, "The remote AS is one birdy cannot rewrite") {
-		t.Error("a symbolic remote AS should be shown as read-only with its reason")
+	const path = "/peers/AS702_SR3_V4/edit"
+	page := env.do(t, "GET", path, nil).Body.String()
+	if !strings.Contains(page, `value="OWNAS" autocomplete="off">`) {
+		t.Fatal("the symbolic AS should be visible and editable")
 	}
-	rec(env, "65000")
-	assertNoPeerDraft(t, env, "a symbolic remote AS")
+	form := url.Values{"neighbor": {"10.77.3.3"}, "remoteAS": {"OWNAS"}}
+	assertNothingSaved(t, env, postAdaptiveForm(t, env, path, form), "the unchanged symbolic AS")
+	form.Set("remoteAS", "64496")
+	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "save")
+	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
+		"define OWNAS = 702;", "neighbor 10.77.3.3 as 64496;")
 }
