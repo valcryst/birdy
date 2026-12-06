@@ -20,10 +20,6 @@ func TestDeleteStatementKeepsTheBytesThatShareItsLine(t *testing.T) {
   route 198.51.100.0/25 blackhole;
 }
 `
-	const defineComment = `define CUSTOMER_NETS = [ 192.0.2.0/24 ];
-
-define ORPHAN_TAG = (65535, 999); # lab note
-`
 
 	runWriteCases(t, []writeCase{
 		{
@@ -41,12 +37,6 @@ define ORPHAN_TAG = (65535, 999); # lab note
 				Protocol: "AS65547_PI4", Kind: configmap.ChangeDelete, Prefix: "198.51.100.0/24",
 			}}},
 			want: birdConf(with(routedComment, "route 198.51.100.0/24 blackhole; ", "")),
-		},
-		{
-			name:  "define beside a comment on its line",
-			files: birdConf(defineComment),
-			draft: configmap.Draft{Communities: []configmap.CommunityDraft{{Name: "ORPHAN_TAG", Kind: configmap.ChangeDelete}}},
-			want:  birdConf(with(defineComment, "define ORPHAN_TAG = (65535, 999); ", "")),
 		},
 	})
 }

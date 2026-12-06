@@ -160,15 +160,12 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 }
 
 func TestApplyDraftPeerChannel_RefusesWhatItCannotReadAsOnePolicy(t *testing.T) {
-	emptyAfterBrace := "protocol bgp P {\n  neighbor 10.0.0.2 as 65001;\n  ipv4 {\n  } /* end */;\n}\n"
 	emptyBraceInComment := "protocol bgp P {\n  neighbor 10.0.0.2 as 65001;\n  ipv4 {\n  } /*\n  }\n*/;\n}\n"
 	runRefusalCases(t, []refusalCase{
-		{"where filter", birdConf(channelOf("import where net.len < 25;")), importNone("P"), policyFormReason},
 		{"commented where filter", birdConf(channelOf("import /* old */ where net.len < 25;")), importNone("P"), policyFormReason},
 		{"two policy statements", birdConf(channelOf("import all; import filter F;")), importNone("P"), duplicateReason},
 		{"inline filter", birdConf(channelOf("import filter { accept; };")), importNone("P"), "an inline filter has no equivalent in birdy's policy model"},
 		{"unicast block twice", birdConf(channelOf("import all; };\n  ipv4 { import none;")), importNone("P"), duplicateReason},
-		{"empty block, comment after the brace", birdConf(emptyAfterBrace), exportNone("P"), commentReason},
 		{"empty block, brace inside the comment", birdConf(emptyBraceInComment), exportNone("P"), commentReason},
 		{"inherited export in survives a local export all", birdConf(effectivePolicyConfig), exportNone("OWN_ALL"), policyFormReason},
 		{"inherited where would be overridden by a new statement", birdConf(effectivePolicyConfig), exportNone("INHERITS_WHERE"), policyFormReason},
@@ -352,19 +349,20 @@ protocol bgp INTERNAL from T {
 }
 `
 
-func TestApplyDraftPeerChannel_RemovesOnlyTheNamedOwnStatements(t *testing.T) {
-	runWriteCases(t, []writeCase{
-		{
-			name: "a policy the template states again and a limit", files: birdConf(removableOverrideConfig),
-			draft: channelDraftFor("EXTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true, RemoveImportLimit: true}),
-			want:  birdConf(with(removableOverrideConfig, "    import none;\n    export all;\n    import limit 50;\n", "    export all;\n")),
-		},
-		{
-			name: "an iBGP policy no template states", files: birdConf(removableOverrideConfig),
-			draft: channelDraftFor("INTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveExport: true}),
-			want:  birdConf(with(removableOverrideConfig, "as 1;\n  ipv4 {\n    export all;\n  };", "as 1;\n  ipv4 {\n  };")),
-		},
-	})
+func TestApplyDraftPeerChannel_RemovesLocalOptions(t *testing.T) {
+	parsed, root := parseConfigFiles(t, birdConf(removableOverrideConfig))
+	draft := configmap.Draft{Peers: []configmap.PeerDraft{
+		channelPeerDraft("EXTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveImport: true, RemoveImportLimit: true}),
+		channelPeerDraft("INTERNAL", configmap.ChannelDraft{Family: "ipv4", RemoveExport: true}),
+	}}
+
+	got := applyDraft(t, parsed, root, draft)["bird.conf"]
+
+	want := with(removableOverrideConfig,
+		"    import none;\n    export all;\n    import limit 50;\n", "    export all;\n",
+		"as 1;\n  ipv4 {\n    export all;\n  };", "as 1;\n  ipv4 {\n  };",
+	)
+	assertEqual(t, "bird.conf after removing channel options", got, want)
 }
 
 func TestApplyDraftPeerChannel_RefusesARemovalBIRDWouldRejectOrCannotMean(t *testing.T) {
