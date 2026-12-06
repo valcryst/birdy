@@ -20,7 +20,7 @@ protocol bgp AS702_SR3_V4 from verizon {
 	writeAdaptiveFile(t, peerFile(env), conf)
 	const path = "/peers/AS702_SR3_V4/edit"
 	page := env.do(t, "GET", path, nil).Body.String()
-	for _, want := range []string{`<option value="verizon" selected>`, "Inherited by template verizon", `value="all">all</option>`, `value="none" selected>none</option>`} {
+	for _, want := range []string{`<option value="verizon" selected>`, `<select id="channel_ipv4" disabled>`, `value="all">all</option>`, `value="none" selected>none</option>`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("the edit page should contain %q", want)
 		}
@@ -35,8 +35,8 @@ protocol bgp AS702_SR3_V4 from verizon {
 	assertAdaptiveCandidateExact(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", want)
 
 	page = env.do(t, "GET", path, nil).Body.String()
-	if !strings.Contains(page, `<option value="replacement" selected>`) || !strings.Contains(page, "Inherited by template replacement") {
-		t.Error("the form should show the staged template and inherited options")
+	if !strings.Contains(page, `<option value="replacement" selected>`) || !strings.Contains(page, `<select id="channel_ipv4" disabled>`) {
+		t.Error("the form should show the staged template and lock the inherited channel")
 	}
 	form.Set("channel_ipv6", "on")
 	assertSeeOther(t, postAdaptiveForm(t, env, path, form), "restore a channel before apply")

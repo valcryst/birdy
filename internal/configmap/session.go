@@ -171,6 +171,22 @@ func projectLocal(src string, node *birdcfg.Node, session *BGPSession) {
 	}
 	reason := ""
 	for at := 1; at < len(words); at++ {
+		if words[at] == "as" {
+			value, ok := localASValue(tokens, at)
+			if !ok {
+				// Keep the field from falling back to the template's AS as if this
+				// block stated none.
+				session.LocalAS = ModelValue{Origin: OriginUnsupported, Reason: reasonLocalAS}
+				reason = reasonLocalAS
+				continue
+			}
+			if session.LocalAS.Origin != 0 {
+				session.localASRepeated = true
+			}
+			takeValue(&session.LocalAS, value, &session.Unsupported, unsupportedOption(src, node, reasonDuplicateOption))
+			at++
+			continue
+		}
 		switch word := projectLocalWord(src, node, tokens[at], session); {
 		case word == reasonLocalAS:
 			reason = word
@@ -183,13 +199,27 @@ func projectLocal(src string, node *birdcfg.Node, session *BGPSession) {
 	}
 }
 
+// localASValue is the AS a local statement names, when it is one plain number or
+// symbol and nothing but an optional "port" follows it. Anything else stays unread,
+// so the statement shows up as unsupported instead of half-read.
+func localASValue(tokens []birdcfg.Token, at int) (ModelValue, bool) {
+	if at+1 >= len(tokens) {
+		return ModelValue{}, false
+	}
+	value := tokens[at+1]
+	if value.Kind != birdcfg.TokenNumber && value.Kind != birdcfg.TokenIdentifier {
+		return ModelValue{}, false
+	}
+	if at+2 < len(tokens) && tokens[at+2].Text != "port" {
+		return ModelValue{}, false
+	}
+	return ModelValue{Value: value.Text, Origin: OriginLocal, Span: value.Span}, true
+}
+
 // projectLocalWord takes a source address and returns the reason any other word
-// of a local statement is not modeled; "as" outranks the rest, which the caller
-// applies.
+// of a local statement is not modeled. The caller handles the "as" option itself.
 func projectLocalWord(src string, node *birdcfg.Node, token birdcfg.Token, session *BGPSession) string {
 	switch {
-	case token.Text == "as":
-		return reasonLocalAS
 	case token.Text == "port":
 		return reasonLocalPort
 	case token.Kind == birdcfg.TokenIPv4 || token.Kind == birdcfg.TokenIPv6:
@@ -300,6 +330,11 @@ func mergePeerWithTemplate(peer, template BGPSession) BGPSession {
 	name := template.Name
 	merged.Neighbor = inheritValue(peer.Neighbor, template.Neighbor, name)
 	merged.RemoteAS = inheritValue(peer.RemoteAS, template.RemoteAS, name)
+	merged.LocalAS = inheritValue(peer.LocalAS, template.LocalAS, name)
+	merged.localASRepeated = peer.localASRepeated
+	if peer.LocalAS.Origin == 0 {
+		merged.localASRepeated = template.localASRepeated
+	}
 	merged.SourceAddress = inheritValue(peer.SourceAddress, template.SourceAddress, name)
 	merged.Interface = inheritValue(peer.Interface, template.Interface, name)
 	merged.Description = inheritValue(peer.Description, template.Description, name)
@@ -395,4 +430,10 @@ func inheritFilter(local, inherited ChannelFilter, template string) ChannelFilte
 		out.Origin = OriginInherited
 	}
 	return out
+}
+
+// LocalASAmbiguous reports whether the block that supplies the local AS states it more
+// than once, so the value in LocalAS is not the one BIRD uses.
+func (s BGPSession) LocalASAmbiguous() bool {
+	return s.localASRepeated
 }

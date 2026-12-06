@@ -143,18 +143,20 @@ func TestApplyDraftPeerChannel_WritesOnlyTheUnicastChannel(t *testing.T) {
 			want: birdConf(with(effectivePolicyConfig, "10.0.0.4 as 65001;\n  ipv4 { export all; };", "10.0.0.4 as 65001;\n  ipv4 { export none; };")),
 		},
 		{
-			name: "limit beside an unresolved template chain", files: birdConf(effectivePolicyConfig), draft: importLimit("CHAINED"),
-			want: birdConf(with(effectivePolicyConfig, "neighbor 10.0.0.5 as 65001;\n", "neighbor 10.0.0.5 as 65001;\n  ipv4 {\n    import limit 5;\n  };\n")),
-		},
-		{
 			name: "limit beside an inherited export in", files: birdConf(effectivePolicyConfig), draft: importLimit("OWN_ALL"),
 			want: birdConf(with(effectivePolicyConfig, "10.0.0.2 as 65001;\n  ipv4 { export all; };", "10.0.0.2 as 65001;\n  ipv4 { export all; import limit 5; };")),
 		},
 	})
-	runRefusalCases(t, []refusalCase{{
-		name: "filter declared below the peer", files: birdConf(forward), draft: namedF,
-		reason: "the filter is declared after this protocol, and BIRD resolves a filter name only above the statement that uses it",
-	}})
+	runRefusalCases(t, []refusalCase{
+		{
+			name: "filter declared below the peer", files: birdConf(forward), draft: namedF,
+			reason: "the filter is declared after this protocol, and BIRD resolves a filter name only above the statement that uses it",
+		},
+		{
+			name: "limit beside an unresolved template chain", files: birdConf(effectivePolicyConfig), draft: importLimit("CHAINED"),
+			reason: templateChainText,
+		},
+	})
 }
 
 func TestApplyDraftPeerChannel_RefusesWhatItCannotReadAsOnePolicy(t *testing.T) {
@@ -249,7 +251,7 @@ protocol bgp INC_BEFORE_EXPORT from T_INC_FIRST {
 	}
 	for _, test := range tests {
 		t.Run(test.peer, func(t *testing.T) {
-			parsed, root := parseConfigFiles(t, files)
+			parsed, _ := parseConfigFiles(t, files)
 			var session configmap.BGPSession
 			for _, peer := range configmap.ProjectConfig(parsed).Peers {
 				if peer.Name == test.peer {
@@ -266,10 +268,8 @@ protocol bgp INC_BEFORE_EXPORT from T_INC_FIRST {
 
 			assertRefused(t, parsed, changed, includeReason)
 
-			// The direction the draft leaves alone stays editable.
-			if got := applyDraft(t, parsed, root, importLimit(test.peer))["peers.conf"]; !strings.Contains(got, "import limit 5;") {
-				t.Errorf("import limit draft wrote no limit:\n%s", got)
-			}
+			// A plain-number limit would drop an action the include may state.
+			assertRefused(t, parsed, importLimit(test.peer), includeReason)
 		})
 	}
 	t.Run("a peer on a template without an include stays editable", func(t *testing.T) {
@@ -279,6 +279,9 @@ protocol bgp INC_BEFORE_EXPORT from T_INC_FIRST {
 
 		if got := applyDraft(t, parsed, root, exportNone("PLAIN"))["peers.conf"]; !strings.Contains(got, "export none;") {
 			t.Errorf("export none draft wrote nothing:\n%s", got)
+		}
+		if got := applyDraft(t, parsed, root, importLimit("PLAIN"))["peers.conf"]; !strings.Contains(got, "import limit 5;") {
+			t.Errorf("import limit draft wrote no limit:\n%s", got)
 		}
 	})
 }
@@ -445,4 +448,29 @@ func TestApplyDraftPeerChannel_TrustsTheBodyMarkerOverTheFilterName(t *testing.T
 			reason: markerUnreadableReason,
 		},
 	})
+}
+
+// A create may not replace a template limit birdy cannot reproduce: BIRD would apply
+// the default action to the plain number it writes.
+func TestApplyDraftPeerCreate_RefusesALimitTheTemplateWouldLose(t *testing.T) {
+	const config = `template bgp T {
+  local as 65000;
+  ipv4 {
+    import all;
+    export none;
+    import limit 5000 action warn;
+  };
+}
+
+protocol device {}
+`
+	parsed, _ := parseConfigFiles(t, birdConf(config))
+	neighbor, remoteAS, limit := "10.0.0.1", int64(65001), int64(6000)
+	draft := configmap.Draft{Peers: []configmap.PeerDraft{{
+		Name: "NEW", Kind: configmap.ChangeCreate, Template: "T",
+		Neighbor: &neighbor, RemoteAS: &remoteAS,
+		Channels: []configmap.ChannelDraft{{Family: "ipv4", ImportLimit: &limit}},
+	}}}
+
+	assertRefused(t, parsed, draft, "birdy reads only a plain number as an import limit; an action, off or a symbol stays as written")
 }

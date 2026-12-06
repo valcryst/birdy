@@ -392,3 +392,40 @@ func TestAdaptivePeerCreateKeepFilteredDeclaresItsChannel(t *testing.T) {
 		t.Error("declaring ipv6 must leave ipv4 undeclared")
 	}
 }
+
+// An import limit lives inside its channel, so typing one selects the family and the
+// block states the number.
+func TestAdaptivePeerCreateStagesAnImportLimit(t *testing.T) {
+	env := localPeerEnv(t)
+
+	rec := postNewPeerFilters(t, env, url.Values{"ipv4_import_limit": {"5000"}})
+	assertSeeOther(t, rec, "create")
+
+	channel := onlyPeerChange(t, storedDraft(t, env)).Channels
+	if len(channel) != 1 || channel[0].Family != "ipv4" || channel[0].ImportLimit == nil || *channel[0].ImportLimit != 5000 {
+		t.Errorf("channels = %+v, want the ipv4 import limit only", channel)
+	}
+	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf", newPeerFilterBlock+`  ipv4 {
+    import limit 5000;
+  };
+}`)
+}
+
+// A template limit with an action stays as written: an override would drop the action,
+// because BIRD applies disable when an override names none.
+func TestAdaptivePeerCreateRefusesToOverrideATemplateLimitWithAnAction(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import filter a_in;\n    export none;\n    import limit 5000 action warn;\n"))
+	adoptValidAdaptiveConfig(t, env)
+
+	rec := postNewPeerFilters(t, env, url.Values{"ipv4_import_limit": {"6000"}})
+
+	page := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(page, "cannot be overridden") {
+		t.Errorf("code=%d, want the refused form", rec.Code)
+	}
+	if !strings.Contains(page, `value="6000"`) {
+		t.Error("the refused form should keep the typed limit")
+	}
+	assertNoPeerDraft(t, env, "an overridden template limit")
+}

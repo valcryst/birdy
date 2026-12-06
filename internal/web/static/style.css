@@ -1070,6 +1070,8 @@ select:focus, textarea:focus {
 	outline: none;
 }
 label { display: block; font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+/* A control the form does not write has to look like it: the help says why. */
+input:disabled, select:disabled, textarea:disabled { opacity: 0.55; cursor: not-allowed; }
 .field { margin-bottom: 14px; }
 /* A channel policy the template supplies is not an input until the operator asks to
    override it: an empty select would make "inherit" and "accept everything" look alike. */

@@ -174,6 +174,12 @@ type adaptivePeerFormView struct {
 	SourceAddressWhere    string
 	SourceAddressEditable bool
 
+	// LocalAS is read-only: the updater refuses a local AS, so the form shows the
+	// statement the block or its template carries.
+	LocalAS       string
+	LocalASOrigin string
+	LocalASWhere  string
+
 	Multihop         string
 	MultihopOrigin   string
 	MultihopWhere    string
@@ -465,6 +471,7 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	local := adaptivePeerNeighborValue(&v, peer.Neighbor)
 	remoteAS := adaptivePeerRemoteASValue(&v, peer.RemoteAS, active.RemoteAS, peer.Unsupported)
 	sourceAddress := adaptivePeerSourceAddressValue(&v, peer.SourceAddress, active.SourceAddress)
+	adaptivePeerLocalASValue(&v, peer)
 	multihop := adaptivePeerMultihopValue(&v, peer.Multihop, active.Multihop, peer.Unsupported)
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)

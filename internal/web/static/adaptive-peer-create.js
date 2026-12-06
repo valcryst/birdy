@@ -5,9 +5,10 @@
 // read-only line until it is clicked; the select then offers the filters and "Use
 // template" to put the override back.
 //
-// A channel option only exists inside its channel. Choosing one therefore declares
-// the family, and unticking "Declare" clears that family's options instead of leaving
-// values the server would write into the channel the operator just removed.
+// A channel option only exists inside its channel. Choosing a filter, a limit or
+// keep-filtered therefore declares the family, and unticking "Declare" clears that
+// family's options instead of leaving values the server would write into the channel
+// the operator just removed.
 (function () {
 	var form = document.querySelector("form[data-peer-create]");
 	if (!form) return;
@@ -65,6 +66,8 @@
 	function clearFamily(family) {
 		var keep = form.elements.namedItem(family + "_keep_filtered");
 		if (keep) keep.checked = false;
+		var limit = form.elements.namedItem(family + "_import_limit");
+		if (limit) limit.value = "";
 		["import", "export"].forEach(function (direction) {
 			var input = family + "_" + direction;
 			var select = form.elements.namedItem(input);
@@ -81,6 +84,13 @@
 			opened[select.name] = false;
 			if (select.value) declare(family);
 			apply(select.name);
+		});
+	});
+
+	form.querySelectorAll("input[data-channel-limit]").forEach(function (input) {
+		var family = input.name.split("_")[0];
+		input.addEventListener("input", function () {
+			if (input.value.trim()) declare(family);
 		});
 	});
 

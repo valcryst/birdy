@@ -102,10 +102,25 @@ func adaptiveImportLimitDraft(shown, typed string) (*int64, string) {
 	if err != nil || value < 1 || value > maxImportLimit {
 		return nil, importLimitRangeProblem
 	}
-	if current, err := strconv.ParseInt(shown, 10, 64); err == nil && current == value {
+	if current, ok := importLimitNumber(shown); ok && current == value {
 		return nil, ""
 	}
 	return &value, ""
+}
+
+// importLimitNumber reads a limit the way the config lexer does: decimal, or hex with a
+// 0x prefix. The form input stays decimal, so this is the comparison side only.
+func importLimitNumber(text string) (int64, bool) {
+	text = strings.TrimSpace(text)
+	base := 10
+	if len(text) > 2 && (strings.HasPrefix(text, "0x") || strings.HasPrefix(text, "0X")) {
+		text, base = text[2:], 16
+	}
+	value, err := strconv.ParseInt(text, base, 64)
+	if err != nil {
+		return 0, false
+	}
+	return value, true
 }
 
 // adaptiveChannelLimitChanges adds the limits the form changed to the channel drafts.

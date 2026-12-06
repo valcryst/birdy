@@ -89,14 +89,6 @@
 									{{with index .Errs "remoteAS"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 							</div>
-							<div class="field-row">
-								<div class="field">
-									<label for="multihop">Multihop</label>
-									<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
-									<div class="hint">Optional, 1 to 255 hops.</div>
-									{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
-								</div>
-							</div>
 						</div>
 					</details>
 
@@ -142,8 +134,24 @@
 					</details>
 
 					<details class="card collapse-card" name="peer-setup">
-						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport</span></summary>
+						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></summary>
 						<div class="card-body">
+							<div class="field">
+								<label for="multihop">Multihop</label>
+								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
+								<div class="hint">Optional, 1 to 255 hops.</div>
+								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field-row">
+								{{range .ChannelRows}}
+								<div class="field">
+									<label for="{{.Family}}_import_limit">{{.Family}} import limit</label>
+									<input type="text" inputmode="numeric" id="{{.Family}}_import_limit" name="{{.Family}}_import_limit" class="mono" value="{{index $.Limits (printf "%s_import_limit" .Family)}}" autocomplete="off" placeholder="number of routes" data-channel-limit{{if not $.CanSave}} disabled{{end}}>
+									<div class="hint">Empty keeps the template's limit, or adds none.</div>
+									{{with index $.Errs (printf "%s_import_limit" .Family)}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+								{{end}}
+							</div>
 							<div class="field">
 								<label for="password">Password</label>
 								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
@@ -178,7 +186,7 @@
 	</div>
 </div>
 <script type="application/json" id="peer-create-template-states">{{.TemplateStates}}</script>
-<script src="/static/adaptive-peer-create.js?v=dev-ui1"></script>
+<script src="/static/adaptive-peer-create.js?v=dev-ui2"></script>
 <script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
 <script src="/static/live-preview.js?v=dev-ui2"></script>
 </body>

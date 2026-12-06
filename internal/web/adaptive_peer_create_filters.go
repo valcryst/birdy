@@ -153,6 +153,16 @@ func adaptiveNewPeerFilterInputs(r *http.Request) map[string]string {
 	return inputs
 }
 
+// adaptiveNewPeerLimitInputs reads the import limit fields as typed, so a refused save
+// shows them again.
+func adaptiveNewPeerLimitInputs(r *http.Request) map[string]string {
+	limits := make(map[string]string, len(adaptiveNewPeerFamilies))
+	for _, family := range adaptiveNewPeerFamilies {
+		limits[family+"_import_limit"] = strings.TrimSpace(r.FormValue(family + "_import_limit"))
+	}
+	return limits
+}
+
 func adaptiveNewPeerKeepFiltered(r *http.Request) map[string]bool {
 	values := make(map[string]bool, len(adaptiveNewPeerFamilies))
 	for _, family := range adaptiveNewPeerFamilies {
@@ -176,6 +186,7 @@ func adaptiveNewPeerChannels(v *adaptivePeerNewView) []configmap.ChannelDraft {
 			Family:             family,
 			Import:             adaptiveNewPeerFilter(v, family, "import"),
 			Export:             adaptiveNewPeerFilter(v, family, "export"),
+			ImportLimit:        adaptiveNewPeerLimit(v, family),
 			ImportKeepFiltered: v.KeepFiltered[family],
 		})
 	}
@@ -211,4 +222,33 @@ func adaptiveNewPeerTemplateFilter(v *adaptivePeerNewView, family, direction str
 		return ""
 	}
 	return field.Value
+}
+
+// adaptiveNewPeerLimit stages a typed import limit. It reads the same numbers as the edit
+// form and refuses an override the template's own limit forbids: a limit with an action
+// would lose it, because BIRD applies disable when an override names none. An empty
+// field keeps what the template states, or leaves the channel without a limit.
+func adaptiveNewPeerLimit(v *adaptivePeerNewView, family string) *int64 {
+	input := family + "_import_limit"
+	typed := v.Limits[input]
+	if typed == "" {
+		return nil
+	}
+	shown := ""
+	if templates := adaptiveNewPeerTemplates(v.templateSessions, v.Template); len(templates) == 1 {
+		if reason, _ := templates[0].ImportLimitProblem(family); reason != "" {
+			v.Errs[input] = "The template's import limit cannot be overridden: " + reason + "."
+			return nil
+		}
+		for _, channel := range templates[0].Channels {
+			if channel.Family == family {
+				shown = channel.ImportLimit.Value
+			}
+		}
+	}
+	limit, problem := adaptiveImportLimitDraft(shown, typed)
+	if problem != "" {
+		v.Errs[input] = problem
+	}
+	return limit
 }

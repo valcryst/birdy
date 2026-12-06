@@ -129,6 +129,15 @@ func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft, rea
 	if !u.newPeerPolicyWritable(draft, channel) {
 		return "", false
 	}
+	if channel.ImportLimit != nil && draft.Template != "" {
+		template, ok := u.templateForPeer(draft)
+		if !ok {
+			return "", false
+		}
+		if !u.limitWritable(object, template.node, channel.Family) {
+			return "", false
+		}
+	}
 	edit := channelEdit{peer: &peerUpdate{builder: u, object: object}, family: channel.Family, readLimit: readLimit}
 	if !edit.setFilter("import", channel.Import) {
 		return "", false
@@ -234,6 +243,9 @@ func plainLocalAS(block *birdcfg.Node) (as int64, stated, known bool) {
 			continue
 		}
 		if stated || at+1 >= len(words) || tokens[at+1].Kind != birdcfg.TokenNumber {
+			return 0, false, false
+		}
+		if at+2 < len(words) && words[at+2] != "port" {
 			return 0, false, false
 		}
 		number, err := strconv.ParseInt(words[at+1], 10, 64)

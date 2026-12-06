@@ -39,6 +39,9 @@ type adaptivePeerNewView struct {
 	Channels []string
 	// Filters are the typed filter fields keyed family_direction, as the edit form names them.
 	Filters map[string]string
+	// Limits are the typed import limits keyed family_import_limit, as the edit form
+	// names them.
+	Limits map[string]string
 	// PolicyChoices are the filters the config declares, for the channel selects.
 	PolicyChoices []adaptivePolicyChoice
 	// TemplateStates says what each template supplies per channel field, so the form
@@ -62,7 +65,8 @@ type adaptivePeerNewView struct {
 // box is unticked; a refused save then re-renders the boxes the operator meant.
 func (v adaptivePeerNewView) HasChannel(family string) bool {
 	return slices.Contains(v.Channels, family) || v.KeepFiltered[family] ||
-		v.Filters[family+"_import"] != "" || v.Filters[family+"_export"] != ""
+		v.Filters[family+"_import"] != "" || v.Filters[family+"_export"] != "" ||
+		v.Limits[family+"_import_limit"] != ""
 }
 
 // handleAdaptivePeerNew renders the form that stages a new peer block. It reads the
@@ -152,6 +156,7 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Switched = switched
 	v.Channels = adaptiveChannelsFromForm(r)
 	v.Filters = adaptiveNewPeerFilterInputs(r)
+	v.Limits = adaptiveNewPeerLimitInputs(r)
 	v.KeepFiltered = adaptiveNewPeerKeepFiltered(r)
 	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"))
 	return change, valid && switchesValid
@@ -160,7 +165,7 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 // adaptiveNewPeerFirstFieldError names the refusal of the field the form asks first.
 // The pane shows one sentence, so the order here has to be the form's, not a map's.
 func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
-	fields := []string{"name", "template", "localAS", "neighbor", "remoteAS", "sourceAddress", "multihop"}
+	fields := []string{"name", "template", "sourceAddress", "localAS", "neighbor", "remoteAS"}
 	for _, spec := range adaptiveSwitchSpecs {
 		fields = append(fields, spec.input)
 	}
@@ -168,6 +173,10 @@ func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
 		for _, direction := range adaptiveFilterDirections {
 			fields = append(fields, family+"_"+direction)
 		}
+	}
+	fields = append(fields, "multihop")
+	for _, family := range adaptiveNewPeerFamilies {
+		fields = append(fields, family+"_import_limit")
 	}
 	for _, field := range fields {
 		if msg := v.Errs[field]; msg != "" {

@@ -71,9 +71,9 @@
 									{{with index .Errs "sourceAddress"}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								<div class="field">
-									<div class="field-label"><label for="multihop">Multihop</label>{{template "config-details" (configDetails "peer-multihop" "Multihop" .MultihopWhere .MultihopOrigin)}}</div>
-									<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
-									{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+									<div class="field-label"><label for="localAS">Local AS</label>{{template "config-details" (configDetails "peer-localAS" "Local AS" .LocalASWhere .LocalASOrigin)}}</div>
+									<input type="text" id="localAS" class="mono" value="{{.LocalAS}}" disabled>
+									<div class="hint">Read from the block or its template; birdy does not rewrite the local AS.</div>
 								</div>
 							</div>
 							<div class="field-row">
@@ -112,26 +112,24 @@
 							<div class="field-row">
 								{{range .ChannelToggles}}
 								<div class="field">
-									{{if .Inherited}}
-									<span class="mono">{{.Family}}</span> <span class="badge">Inherited by template {{.Inherited}}</span>
-									{{else}}
 									<label for="channel_{{.Family}}">{{.Family}}</label>
-									<select id="channel_{{.Family}}" name="channel_{{.Family}}"{{if or .Locked (not $.CanSave)}} disabled{{end}}>
+									<select id="channel_{{.Family}}"{{if not .Inherited}} name="channel_{{.Family}}"{{end}}{{if or .Inherited .Locked (not $.CanSave)}} disabled{{end}}>
 										<option value="on"{{if .Present}} selected{{end}}>Enabled</option>
 										<option value="off"{{if not .Present}} selected{{end}}>Disabled</option>
 									</select>
-									{{end}}
 								</div>
 								{{end}}
 							</div>
-						{{range .ChannelFilters}}
+						{{range .ChannelPolicyGroups}}
+							<div class="field-row">
+							{{range .Fields}}
 							{{$field := .}}
 							<div class="field">
 								{{$label := printf "%s %s" .Family .Direction}}
-								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}{{if and .Inherited (not .Editable)}} <span class="badge">Inherited by template {{.Inherited}}</span>{{end}}</div>
+								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}</div>
 								{{if and .Inherited .Editable}}
 								<details class="inherited-policy-details">
-									<summary class="inherited-policy">Inherited by template {{.Inherited}}: <span class="mono">{{.Value}}</span> (click to override)</summary>
+									<summary class="inherited-policy">Inherited by template {{.Inherited}}</summary>
 									<select id="{{.Input}}" name="{{.Input}}" class="mono">
 										<option value="" selected>Use template {{.Inherited}}</option>
 										{{range $field.Choices $.PolicyChoices}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
@@ -150,12 +148,19 @@
 								{{with index $.Errs .Input}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}
+							</div>
+							{{end}}
 						</div>
 					</details>
 
 					<details class="card collapse-card" name="peer-setup">
 						<summary class="card-header"><span class="card-title">{{template "icon-shield"}}Transport &amp; limits</span></summary>
 						<div class="card-body">
+							<div class="field">
+								<div class="field-label"><label for="multihop">Multihop</label>{{template "config-details" (configDetails "peer-multihop" "Multihop" .MultihopWhere .MultihopOrigin)}}</div>
+								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .MultihopEditable}} disabled{{end}}>
+								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
 							{{range .ChannelLimits}}
 							<div class="field">
 								{{$label := printf "%s import limit" .Family}}

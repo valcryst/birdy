@@ -110,3 +110,9 @@ func TestAdaptivePeerImportLimitStaysReadOnlyWhereItWouldChangeAnAction(t *testi
 	}
 	assertNoPeerDraft(t, env, "a limit of 0")
 }
+
+func TestAdaptiveImportLimitDraftComparesConfiguredBirdNumbers(t *testing.T) {
+	if limit, problem := adaptiveImportLimitDraft("0x1388", "5000"); limit != nil || problem != "" {
+		t.Errorf("draft = (%v, %q), want no change", limit, problem)
+	}
+}

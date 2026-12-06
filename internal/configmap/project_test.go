@@ -226,13 +226,13 @@ func assertKeepFiltered(t *testing.T, channel configmap.Channel) {
 
 func assertPeerUnsupported(t *testing.T, peer configmap.BGPSession) {
 	t.Helper()
-	requireEqual(t, "peer unsupported", len(peer.Unsupported), 2)
-	localAS := findUnsupported(t, peer.Unsupported, "local as OWNAS")
-	if localAS.Origin != configmap.OriginInherited {
-		t.Errorf("local as origin = %v, want OriginInherited", localAS.Origin)
+	requireEqual(t, "peer unsupported", len(peer.Unsupported), 1)
+	assertEqual(t, "peer local AS", peer.LocalAS.Value, "OWNAS")
+	if peer.LocalAS.Origin != configmap.OriginInherited {
+		t.Errorf("local AS origin = %v, want OriginInherited", peer.LocalAS.Origin)
 	}
-	assertEqual(t, "local as template", localAS.InheritedFrom, "verizon")
-	assertEqual(t, "local as line", localAS.Span.Start.Line, 10)
+	assertEqual(t, "local AS template", peer.LocalAS.InheritedFrom, "verizon")
+	assertEqual(t, "local AS line", peer.LocalAS.Span.Start.Line, 10)
 	_ = findUnsupported(t, peer.Unsupported, "deterministic med on")
 }
 
@@ -241,7 +241,11 @@ func assertTemplate(t *testing.T, template configmap.BGPSession) {
 	if template.Multihop.Origin != configmap.OriginLocal {
 		t.Errorf("template multihop origin = %v, want OriginLocal", template.Multihop.Origin)
 	}
-	assertEqual(t, "template unsupported", len(template.Unsupported), 2)
+	assertEqual(t, "template local AS", template.LocalAS.Value, "OWNAS")
+	if template.LocalAS.Origin != configmap.OriginLocal {
+		t.Errorf("template local AS origin = %v, want OriginLocal", template.LocalAS.Origin)
+	}
+	assertEqual(t, "template unsupported", len(template.Unsupported), 1)
 }
 
 func assertStaticRoutes(t *testing.T, projection *configmap.Projection) {
@@ -385,5 +389,37 @@ func requireEqual[T comparable](t *testing.T, label string, got, want T) {
 	t.Helper()
 	if got != want {
 		t.Fatalf("%s = %v, want %v", label, got, want)
+	}
+}
+
+func TestProjectLocalASReadsTheTokensNotTheSourceText(t *testing.T) {
+	cases := []struct {
+		name, template, statement string
+		want                      string
+		ambiguous, unreadable     bool
+		unsupported               string
+	}{
+		{name: "comment between tokens", statement: "local /* as 1 */ as 65000;", want: "65000"},
+		{name: "duplicate", statement: "local as 65000;\n  local as 65001;", want: "65000", ambiguous: true, unsupported: "local as 65001"},
+		{name: "second source address is no second AS", statement: "local 10.0.0.1 as 65000;\n  local 10.0.0.2;", want: "65000",
+			unsupported: "local 10.0.0.2"},
+		{name: "expression", statement: "local as 1 + 2;", unreadable: true, unsupported: "local as 1 + 2"},
+		{name: "expression beats the template value", template: "template bgp T {\n  local as 65000;\n}\n", statement: "local as (64999 + 2);",
+			unreadable: true, unsupported: "local as (64999 + 2)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "protocol bgp P {\n  " + tc.statement + "\n  neighbor 10.0.0.1 as 65001;\n}\n"
+			if tc.template != "" {
+				src = tc.template + "protocol bgp P from T {\n  " + tc.statement + "\n  neighbor 10.0.0.1 as 65001;\n}\n"
+			}
+			peer := projectSingleFile(t, src).Peers[0]
+			assertEqual(t, "local AS", peer.LocalAS.Value, tc.want)
+			assertEqual(t, "local AS ambiguous", peer.LocalASAmbiguous(), tc.ambiguous)
+			assertEqual(t, "local AS unreadable", peer.LocalAS.Origin == configmap.OriginUnsupported, tc.unreadable)
+			if tc.unsupported != "" {
+				_ = findUnsupported(t, peer.Unsupported, tc.unsupported)
+			}
+		})
 	}
 }

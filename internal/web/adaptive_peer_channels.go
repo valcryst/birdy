@@ -131,6 +131,24 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 	return fields
 }
 
+// adaptiveChannelPolicyGroup pairs the two directions of one channel, so the form can
+// show import and export beside each other.
+type adaptiveChannelPolicyGroup struct {
+	Family string
+	Fields []adaptiveChannelFilterField
+}
+
+func (v adaptivePeerFormView) ChannelPolicyGroups() []adaptiveChannelPolicyGroup {
+	var groups []adaptiveChannelPolicyGroup
+	for _, field := range v.ChannelFilters {
+		if len(groups) == 0 || groups[len(groups)-1].Family != field.Family {
+			groups = append(groups, adaptiveChannelPolicyGroup{Family: field.Family})
+		}
+		groups[len(groups)-1].Fields = append(groups[len(groups)-1].Fields, field)
+	}
+	return groups
+}
+
 // adaptiveChannelPresent is the channel state the form shows: the files' channel
 // unless the pending draft switches it on or off.
 func adaptiveChannelPresent(channels []configmap.Channel, family string, staged configmap.ChannelDraft) bool {

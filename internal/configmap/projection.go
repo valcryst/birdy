@@ -70,6 +70,7 @@ type BGPSession struct {
 
 	Neighbor        ModelValue
 	RemoteAS        ModelValue
+	LocalAS         ModelValue
 	SourceAddress   ModelValue
 	Interface       ModelValue
 	Description     ModelValue
@@ -106,6 +107,11 @@ type BGPSession struct {
 	// may hide a channel or a policy statement; it keeps the channel verdicts
 	// unreliable even for a channel the session does not list.
 	policyHidden *UnsupportedConstruct
+
+	// localASRepeated is set when the block that supplies the local AS states it more
+	// than once. BIRD keeps the last; the model keeps the first, so a form must show
+	// neither as the one in effect.
+	localASRepeated bool
 }
 
 // FilterMode is what a channel's import or export option says.
