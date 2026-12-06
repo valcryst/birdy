@@ -387,6 +387,7 @@ var structuredRefusalCases = []struct {
 	{"origin set is not a symbol", func(s *StructuredPolicy) { s.OriginASSet = "AS-CUSTOMER" }, "OriginASSet"},
 	{"unknown default mode", func(s *StructuredPolicy) { s.DefaultRoute = "maybe" }, "DefaultRoute"},
 	{"IPv4 bound out of range", func(s *StructuredPolicy) { s.MinLenV4 = 33 }, "MinLenV4/MaxLenV4"},
+	{"IPv4 longest bound out of range", func(s *StructuredPolicy) { s.MaxLenV4 = 33 }, "MinLenV4/MaxLenV4"},
 	{"IPv4 bound inverted", func(s *StructuredPolicy) { s.MinLenV4 = 24; s.MaxLenV4 = 8 }, "shortest prefix length"},
 	{"IPv6 bound negative", func(s *StructuredPolicy) { s.MinLenV6 = -1 }, "MinLenV6/MaxLenV6"},
 	{"AS path bound out of range", func(s *StructuredPolicy) { s.MaxASPathLen = 256 }, "MaxASPathLen"},
@@ -484,5 +485,22 @@ func TestStructuredPolicyRefusals(t *testing.T) {
 				t.Errorf("error %q does not mention %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// Every limit BIRD itself accepts must render; an off-by-one here refuses a valid policy.
+func TestStructuredPolicyAcceptsTheLimits(t *testing.T) {
+	_, err := RenderStructuredPolicy(StructuredPolicy{
+		Name: "P" + strings.Repeat("x", store.MaxPolicyNameLen-1), Direction: store.DirImport,
+		MinLenV4: 32, MaxLenV4: 32, MinLenV6: 0, MaxLenV6: 128,
+		MaxASPathLen: 255, SetLocalPref: 4294967295,
+		RejectOwnASN: true, LocalASN: 4294967295,
+		AddCommunities: []store.CommunityDef{
+			{A: 0, B: 65535},
+			{Large: true, A: 0, B: 4294967295, C: 4294967295},
+		},
+	})
+	if err != nil {
+		t.Fatalf("RenderStructuredPolicy refused a policy at the limits: %v", err)
 	}
 }
