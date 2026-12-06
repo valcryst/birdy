@@ -59,3 +59,26 @@ func TestAdaptivePeerRemoteASReplacesOnlyThePeerReference(t *testing.T) {
 	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bgp.d/verizon.conf",
 		"define OWNAS = 702;", "neighbor 10.77.3.3 as 64496;")
 }
+
+func TestAdaptivePeerCreateTakesExactlyThe32BitASRange(t *testing.T) {
+	const problem = "Enter a remote AS number between 1 and 4294967295."
+	for _, tt := range []struct {
+		remoteAS string
+		staged   bool
+	}{
+		{"1", true}, {"4294967295", true}, {"0", false}, {"4294967296", false}, {"AS64500", false},
+	} {
+		t.Run(tt.remoteAS, func(t *testing.T) {
+			env := localPeerEnv(t)
+			rec := postNewPeerFilters(t, env, url.Values{"remoteAS": {tt.remoteAS}})
+			if tt.staged {
+				assertSeeOther(t, rec, "create")
+				return
+			}
+			if !strings.Contains(rec.Body.String(), problem) {
+				t.Errorf("the form should show %q", problem)
+			}
+			assertNoPeerDraft(t, env, "the remote AS "+tt.remoteAS)
+		})
+	}
+}

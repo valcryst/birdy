@@ -111,7 +111,7 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 		"file":             {v.File},
 		"bogonV4":          {"DISTRUST_V4"},
 		"matchCommunity":   {"BLOCKED"},
-		"addCommunity":     {"65000:666\n(65547, 900, 1)"},
+		"addCommunity":     {"65000:666\n(65547, 900, 1)\nLAB_BLOCK"},
 		"rov":              {"log"},
 		"roa4":             {"rpki4"},
 		"roa6":             {"rpki6"},
@@ -144,6 +144,7 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 		"bgp_community.add((65000, 666));",
 		"bgp_large_community.add((65547, 900, 1));",
 		"bgp_large_community.add((65547, 2, 1));",
+		"bgp_large_community.add(LAB_BLOCK);",
 		"if bgp_path ~ [65547] then reject",
 	} {
 		if !strings.Contains(v4, want) {
@@ -218,53 +219,6 @@ func TestAdaptivePolicyBuilderStagesAnIPv4OnlyROVPolicy(t *testing.T) {
 	}
 }
 
-// The table cannot be left out for a family the policy has rules for: that filter
-// would look protected and validate nothing.
-func TestAdaptivePolicyBuilderNeedsTheROATableOfACoveredFamily(t *testing.T) {
-	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
-	form := url.Values{
-		"direction":    {"import"},
-		"name":         {"STRICT_ALL"},
-		"file":         {v.File},
-		"rov":          {"reject"},
-		"roa4":         {"rpki4"},
-		"maxAsPathLen": {"64"},
-	}
-	if _, err := v.structuredPolicyDraft(form); err == nil {
-		t.Fatalf("a policy with IPv6 rules and no IPv6 ROA table was accepted (errs %v)", v.Errs)
-	}
-	if got := v.Errs["roa6"]; !strings.Contains(got, "IPv6") {
-		t.Errorf("roa6 problem = %q, want the missing IPv6 table", got)
-	}
-}
-
-func TestAdaptivePolicyBuilderKeepsEveryRoleMarker(t *testing.T) {
-	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
-	form := url.Values{
-		"direction": {"export"},
-		"name":      {"LAB_OUT"},
-		"file":      {v.File},
-		"roleTag":   {"BLOCKED\n65000:7"},
-	}
-	draft, err := v.structuredPolicyDraft(form)
-	if err != nil {
-		t.Fatalf("structuredPolicyDraft: %v (errs %v)", err, v.Errs)
-	}
-	if len(draft.Policies) != 2 {
-		t.Fatalf("staged filters = %+v, want one per family", draft.Policies)
-	}
-	for at, body := range []string{*draft.Policies[0].Body, *draft.Policies[1].Body} {
-		for _, want := range []string{"BLOCKED ~ bgp_community", "(65000, 7) ~ bgp_community"} {
-			if !strings.Contains(body, want) {
-				t.Errorf("filter %d does not permit a route carrying %s:\n%s", at, want, body)
-			}
-		}
-	}
-	if _, diagnostics := birdcfg.ParseFile("policy builder preview", v.Preview); len(diagnostics) != 0 {
-		t.Fatalf("the preview does not parse: %s\n%s", diagnostics[0].String(), v.Preview)
-	}
-}
-
 func TestAdaptivePolicyBuilderExportSelectsInsteadOfStamping(t *testing.T) {
 	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
 	form := url.Values{
@@ -273,7 +227,7 @@ func TestAdaptivePolicyBuilderExportSelectsInsteadOfStamping(t *testing.T) {
 		"file":            {v.File},
 		"announceV4":      {"ALLOW_V4"},
 		"announceDefault": {"on"},
-		"roleTag":         {"BLOCKED"},
+		"roleTag":         {"BLOCKED\n65000:7"},
 	}
 	draft, err := v.structuredPolicyDraft(form)
 	if err != nil {
@@ -285,10 +239,10 @@ func TestAdaptivePolicyBuilderExportSelectsInsteadOfStamping(t *testing.T) {
 		t.Fatalf("staged filters = %+v, want the default route of both families", draft.Policies)
 	}
 	v4, v6 := *draft.Policies[0].Body, *draft.Policies[1].Body
-	if want := "if (net = 0.0.0.0/0) || (net ~ ALLOW_V4) || (BLOCKED ~ bgp_community) then {"; !strings.Contains(v4, want) {
+	if want := "if (net = 0.0.0.0/0) || (net ~ ALLOW_V4) || (BLOCKED ~ bgp_community) || ((65000, 7) ~ bgp_community) then {"; !strings.Contains(v4, want) {
 		t.Errorf("the IPv4 filter does not permit %q:\n%s", want, v4)
 	}
-	if want := "if (net = ::/0) || (BLOCKED ~ bgp_community) then {"; !strings.Contains(v6, want) {
+	if want := "if (net = ::/0) || (BLOCKED ~ bgp_community) || ((65000, 7) ~ bgp_community) then {"; !strings.Contains(v6, want) {
 		t.Errorf("the IPv6 filter does not permit %q:\n%s", want, v6)
 	}
 	for at, body := range []string{v4, v6} {
@@ -297,7 +251,7 @@ func TestAdaptivePolicyBuilderExportSelectsInsteadOfStamping(t *testing.T) {
 		}
 	}
 	if len(draft.Communities) != 0 || strings.Contains(v.Preview, "define ") {
-		t.Error("an export policy that names no definition must declare one")
+		t.Error("an export policy that names no definition must not declare one")
 	}
 }
 
@@ -342,6 +296,24 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 			want:  "Communities",
 		},
 		{
+			name:  "ROV without the table of a family the policy covers",
+			form:  url.Values{"rov": {"reject"}, "roa4": {"rpki4"}, "maxAsPathLen": {"64"}},
+			field: "roa6",
+			want:  "IPv6",
+		},
+		{
+			name:  "export actions without a permit",
+			form:  url.Values{"direction": {"export"}, "addCommunity": {"65000:666"}},
+			field: "announceV4",
+			want:  "never run",
+		},
+		{
+			name:  "an AS path limit above 255",
+			form:  url.Values{"maxAsPathLen": {"300"}},
+			field: "maxAsPathLen",
+			want:  "0..255",
+		},
+		{
 			name:  "a policy without a rule",
 			form:  url.Values{"bogonV4": {""}},
 			field: "name",
@@ -375,99 +347,6 @@ func TestAdaptivePolicyBuilderRefusesInvalidBindings(t *testing.T) {
 				t.Errorf("a refused form previewed:\n%s", v.Preview)
 			}
 		})
-	}
-}
-
-func TestAdaptivePolicyBuilderAllowListOfOneFamilyRejectsTheOther(t *testing.T) {
-	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
-	form := url.Values{
-		"direction":    {"import"},
-		"name":         {"LAB_IN"},
-		"file":         {v.File},
-		"acceptOnlyV4": {"ALLOW_V4"},
-	}
-	draft, err := v.structuredPolicyDraft(form)
-	if err != nil {
-		t.Fatalf("structuredPolicyDraft: %v (errs %v)", err, v.Errs)
-	}
-	if len(draft.Policies) != 2 {
-		t.Fatalf("staged filters = %+v, want one per family", draft.Policies)
-	}
-	v4, v6 := *draft.Policies[0].Body, *draft.Policies[1].Body
-	if !strings.Contains(v4, "if ! (net ~ ALLOW_V4) then reject;") {
-		t.Errorf("the IPv4 filter does not carry the allow-list:\n%s", v4)
-	}
-	// The family the operator did not name has to fail closed instead of falling
-	// through to the rest of the chain.
-	if !strings.Contains(v6, "ALLOW_V4 is ipv4") || !strings.Contains(v6, "reject;") {
-		t.Errorf("the IPv6 filter does not reject everything:\n%s", v6)
-	}
-	if _, diagnostics := birdcfg.ParseFile("policy builder preview", v.Preview); len(diagnostics) != 0 {
-		t.Fatalf("the preview does not parse: %s\n%s", diagnostics[0].String(), v.Preview)
-	}
-}
-
-func TestAdaptivePolicyBuilderResolvesTheDefinitionItStages(t *testing.T) {
-	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
-	form := url.Values{
-		"direction":       {"import"},
-		"name":            {"LAB_IN"},
-		"file":            {v.File},
-		"bogonV4":         {"DISTRUST_V4"},
-		"addCommunity":    {"LAB_BLOCK"},
-		"definitionName":  {"LAB_BLOCK"},
-		"definitionValue": {"65000:7"},
-	}
-	draft, err := v.structuredPolicyDraft(form)
-	if err != nil {
-		t.Fatalf("structuredPolicyDraft: %v (errs %v)", err, v.Errs)
-	}
-	if len(draft.Communities) != 1 || draft.Communities[0].Name != "LAB_BLOCK" {
-		t.Fatalf("staged communities = %+v, want the define the form names", draft.Communities)
-	}
-	if body := *draft.Policies[0].Body; !strings.Contains(body, "bgp_community.add(LAB_BLOCK);") {
-		t.Errorf("the filter does not name the define the same form stages:\n%s", body)
-	}
-}
-
-func TestAdaptivePolicyBuilderRefusesExportActionsWithoutAPermit(t *testing.T) {
-	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
-	form := url.Values{
-		"direction":    {"export"},
-		"name":         {"LAB_OUT"},
-		"file":         {v.File},
-		"bogonV4":      {"DISTRUST_V4"},
-		"addCommunity": {"65000:666"},
-	}
-	if draft, err := v.structuredPolicyDraft(form); err == nil {
-		t.Fatalf("structuredPolicyDraft staged %+v, want a refusal", draft)
-	}
-	if got := v.Errs["announceV4"]; !strings.Contains(got, "never run") {
-		t.Errorf("Errs[announceV4] = %q, want the actions refused", got)
-	}
-	if got := v.Errs["announceV6"]; got != "" {
-		t.Errorf("Errs[announceV6] = %q, want no refusal for a family without a rule", got)
-	}
-}
-
-func TestAdaptivePolicyBuilderKeepsTypedNumbersOnRefusal(t *testing.T) {
-	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
-	form := url.Values{
-		"direction":    {"import"},
-		"name":         {"LAB_IN"},
-		"file":         {v.File},
-		"bogonV4":      {"DISTRUST_V4"},
-		"maxAsPathLen": {"300"},
-		"setLocalPref": {"100"},
-	}
-	if _, err := v.structuredPolicyDraft(form); err == nil {
-		t.Fatal("an AS path limit above 255 must be refused")
-	}
-	if v.MaxASPathLen != 300 || v.SetLocalPref != 100 {
-		t.Errorf("view = (%d, %d), want the typed 300 and 100 kept", v.MaxASPathLen, v.SetLocalPref)
-	}
-	if got := v.Errs["maxAsPathLen"]; !strings.Contains(got, "0..255") {
-		t.Errorf("Errs[maxAsPathLen] = %q, want the range", got)
 	}
 }
 

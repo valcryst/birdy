@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -651,31 +652,27 @@ func TestAdaptivePeerChannelFilterOffersOnlyTheFiltersOfItsOwnChannel(t *testing
 	}
 }
 
-func TestAdaptivePeerChannelFilterRefusesAFilterOfAnotherChannel(t *testing.T) {
-	env := localPeerEnv(t)
-	writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
-	adoptValidAdaptiveConfig(t, env)
+func TestAdaptivePeerFormsRefuseAFilterOfAnotherChannel(t *testing.T) {
+	for name, post := range map[string]func(*testEnv) *httptest.ResponseRecorder{
+		"edit": func(env *testEnv) *httptest.ResponseRecorder {
+			return postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
+				"neighbor": {"10.77.3.3"}, "ipv4_export": {"filter imp_TRANSIT_v4"},
+			})
+		},
+		"create": func(env *testEnv) *httptest.ResponseRecorder {
+			return postNewPeerFilters(t, env, url.Values{"ipv4_export": {"filter imp_TRANSIT_v4"}})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := localPeerEnv(t)
+			writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
+			adoptValidAdaptiveConfig(t, env)
 
-	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
-		"neighbor":    {"10.77.3.3"},
-		"ipv4_export": {"filter imp_TRANSIT_v4"},
-	})
-
-	if page := rec.Body.String(); rec.Code != 200 || !strings.Contains(page, "The filter belongs to the ipv4 import channel.") {
-		t.Errorf("code=%d, want the form with the refusal beside the field", rec.Code)
+			rec := post(env)
+			if page := rec.Body.String(); rec.Code != 200 || !strings.Contains(page, "The filter belongs to the ipv4 import channel.") {
+				t.Errorf("code=%d, want the form with the refusal beside the field", rec.Code)
+			}
+			assertNoPeerDraft(t, env, "a filter of another channel")
+		})
 	}
-	assertNoPeerDraft(t, env, "a filter of another channel")
-}
-
-func TestAdaptivePeerCreateRefusesAFilterOfAnotherChannel(t *testing.T) {
-	env := localPeerEnv(t)
-	writeAdaptiveFile(t, env.confPath, adaptiveEntryMarkedFilter)
-	adoptValidAdaptiveConfig(t, env)
-
-	rec := postNewPeerFilters(t, env, url.Values{"ipv4_export": {"filter imp_TRANSIT_v4"}})
-
-	if page := rec.Body.String(); rec.Code != 200 || !strings.Contains(page, "The filter belongs to the ipv4 import channel.") {
-		t.Errorf("code=%d, want the form with the refusal beside the field", rec.Code)
-	}
-	assertNoPeerDraft(t, env, "a filter of another channel")
 }

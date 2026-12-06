@@ -16,6 +16,24 @@ func presetOptions(view adaptivePolicyBuilderView) []string {
 	return names
 }
 
+// A preset is a seeded policy, so the picker offers exactly the seeded shapes of
+// the form's direction.
+func TestAdaptivePolicyPresetsAreTheSeededPoliciesOfTheDirection(t *testing.T) {
+	for _, direction := range []string{store.DirImport, store.DirExport} {
+		view := adaptivePolicyBuilderView{Direction: direction}
+		view.loadStructuredPolicyPresets("", false)
+		var want []string
+		for _, seeded := range store.SeededPolicies() {
+			if seeded.Direction == direction {
+				want = append(want, seeded.Name)
+			}
+		}
+		if got := presetOptions(view); len(want) == 0 || !slices.Equal(got, want) {
+			t.Errorf("%s presets = %v, want %v", direction, got, want)
+		}
+	}
+}
+
 func presetPrefixOptions() ([]adaptivePolicyOption, []adaptivePolicyOption) {
 	return []adaptivePolicyOption{
 		{Name: store.BogonSetV4, Label: store.BogonSetV4},
@@ -24,41 +42,6 @@ func presetPrefixOptions() ([]adaptivePolicyOption, []adaptivePolicyOption) {
 	}, []adaptivePolicyOption{
 		{Name: store.BogonSetV6, Label: store.BogonSetV6},
 		{Name: store.AnnounceSetV6, Label: store.AnnounceSetV6},
-	}
-}
-
-// A preset is a seeded policy, so the picker must not list a shape the native
-// pack does not ship.
-func TestAdaptivePolicyPresetsAreSeededPolicies(t *testing.T) {
-	for _, direction := range []string{store.DirImport, store.DirExport} {
-		view := adaptivePolicyBuilderView{Direction: direction}
-		view.loadStructuredPolicyPresets("", false)
-		if len(view.Presets) == 0 {
-			t.Fatalf("%s: no presets offered", direction)
-		}
-		for _, option := range view.Presets {
-			seeded, found := adaptiveSeededPolicy(option.Name)
-			if !found {
-				t.Errorf("%s is not a seeded policy", option.Name)
-				continue
-			}
-			if seeded.Direction != direction {
-				t.Errorf("%s is a %s preset on the %s form", option.Name, seeded.Direction, direction)
-			}
-		}
-	}
-}
-
-// The role-based exports are expressible through the explicit marker list, so the
-// picker offers every seeded policy of the direction.
-func TestAdaptivePolicyPresetsOfferEverySeededExport(t *testing.T) {
-	view := adaptivePolicyBuilderView{Direction: store.DirExport}
-	view.loadStructuredPolicyPresets("", false)
-	names := presetOptions(view)
-	for _, seeded := range store.SeededPolicies() {
-		if seeded.Direction == store.DirExport && !slices.Contains(names, seeded.Name) {
-			t.Errorf("%s is seeded and expressible, but missing from the picker", seeded.Name)
-		}
 	}
 }
 
@@ -113,36 +96,6 @@ func TestAdaptivePolicyPresetReportsWhatItCannotBind(t *testing.T) {
 	}
 }
 
-func TestAdaptivePolicyPresetBindsTheSeededAnnounceSets(t *testing.T) {
-	v4, v6 := presetPrefixOptions()
-	view := adaptivePolicyBuilderView{Direction: store.DirExport, PrefixV4: v4, PrefixV6: v6}
-	view.loadStructuredPolicyPresets("EXPORT_OWN", true)
-
-	if view.AnnounceV4 != store.AnnounceSetV4 || view.AnnounceV6 != store.AnnounceSetV6 {
-		t.Fatalf("announce sets = %q/%q", view.AnnounceV4, view.AnnounceV6)
-	}
-	if view.AnnounceEverything || view.AnnounceDefault {
-		t.Error("EXPORT_OWN announces neither the full table nor the default route")
-	}
-	if view.PresetNotice != "" {
-		t.Errorf("PresetNotice = %q, every symbol was declared", view.PresetNotice)
-	}
-}
-
-func TestAdaptivePolicyPresetReportsMissingAnnounceSets(t *testing.T) {
-	view := adaptivePolicyBuilderView{Direction: store.DirExport}
-	view.loadStructuredPolicyPresets("EXPORT_OWN", true)
-
-	if view.AnnounceV4 != "" || view.AnnounceV6 != "" {
-		t.Errorf("announce sets = %q/%q", view.AnnounceV4, view.AnnounceV6)
-	}
-	for _, want := range []string{store.AnnounceSetV4, store.AnnounceSetV6} {
-		if !strings.Contains(view.PresetNotice, want) {
-			t.Errorf("PresetNotice does not name %s: %q", want, view.PresetNotice)
-		}
-	}
-}
-
 // EXPORT_DOWNSTREAM names two relationships; the marker list satisfies both without
 // the builder guessing which community belongs to which role.
 func TestAdaptivePolicyPresetAcceptsOneMarkerPerRole(t *testing.T) {
@@ -175,34 +128,6 @@ func TestAdaptivePolicyPresetAcceptsOneMarkerPerRole(t *testing.T) {
 	gaps = view.presetBindingGaps(seeded)
 	if len(gaps) != 1 || !strings.Contains(gaps[0], "not every relationship") {
 		t.Errorf("gaps = %v, want a repeated marker counted once", gaps)
-	}
-}
-
-func TestAdaptivePolicyPresetGapCoversTheScalarGuards(t *testing.T) {
-	v4, v6 := presetPrefixOptions()
-	view := adaptivePolicyBuilderView{
-		Direction: store.DirImport, PrefixV4: v4, PrefixV6: v6,
-		BogonV4: store.BogonSetV4, BogonV6: store.BogonSetV6, BogonASSet: "BOGON_ASNS",
-		DefaultRoute: store.DefaultAccept, MaxASPathLen: 0, RejectOwnASN: true,
-	}
-	gap := view.structuredPresetGap("IMPORT_SANITY")
-	for _, want := range []string{"IMPORT_SANITY", "rejects the default route", "prefix lengths", "AS paths longer than 64"} {
-		if !strings.Contains(gap, want) {
-			t.Errorf("gap does not name %q: %q", want, gap)
-		}
-	}
-}
-
-func TestAdaptivePolicyPresetGapIsSilentWhenTheFilterMatches(t *testing.T) {
-	v4, v6 := presetPrefixOptions()
-	view := adaptivePolicyBuilderView{
-		Direction: store.DirImport, PrefixV4: v4, PrefixV6: v6,
-		BogonV4: store.BogonSetV4, BogonV6: store.BogonSetV6, BogonASSet: "BOGON_ASNS",
-		DefaultRoute: store.DefaultReject, RejectOwnASN: true, LocalASN: 64496,
-		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48, MaxASPathLen: 64,
-	}
-	if gap := view.structuredPresetGap("IMPORT_SANITY"); gap != "" {
-		t.Errorf("gap = %q, want a filter that carries every seeded rule", gap)
 	}
 }
 
@@ -241,41 +166,80 @@ func TestAdaptivePolicyPresetSelectionKeepsTypedFields(t *testing.T) {
 	}
 }
 
-func TestAdaptivePolicyPresetRefusesTheOtherDirection(t *testing.T) {
-	view := adaptivePolicyBuilderView{Direction: store.DirExport, MinLenV4: 3}
-	view.loadStructuredPolicyPresets("IMPORT_SANITY", true)
+func TestAdaptivePolicyPresetBindsOnlyDeclaredAnnounceSets(t *testing.T) {
+	v4, v6 := presetPrefixOptions()
+	view := adaptivePolicyBuilderView{Direction: store.DirExport, PrefixV4: v4, PrefixV6: v6}
+	view.loadStructuredPolicyPresets("EXPORT_OWN", true)
+	if view.AnnounceV4 != store.AnnounceSetV4 || view.AnnounceV6 != store.AnnounceSetV6 {
+		t.Fatalf("announce sets = %q/%q", view.AnnounceV4, view.AnnounceV6)
+	}
+	if view.AnnounceEverything || view.AnnounceDefault || view.PresetNotice != "" {
+		t.Errorf("EXPORT_OWN with every set declared: everything=%v default=%v notice=%q",
+			view.AnnounceEverything, view.AnnounceDefault, view.PresetNotice)
+	}
 
-	if view.Preset != "" {
-		t.Errorf("Preset = %q", view.Preset)
+	missing := adaptivePolicyBuilderView{Direction: store.DirExport}
+	missing.loadStructuredPolicyPresets("EXPORT_OWN", true)
+	if missing.AnnounceV4 != "" || missing.AnnounceV6 != "" {
+		t.Errorf("announce sets = %q/%q, want nothing bound the config does not declare", missing.AnnounceV4, missing.AnnounceV6)
 	}
-	if view.MinLenV4 != 3 {
-		t.Error("an import preset must not prefill an export form")
-	}
-	if !strings.Contains(view.PresetNotice, "import policy") {
-		t.Errorf("PresetNotice = %q", view.PresetNotice)
+	for _, want := range []string{store.AnnounceSetV4, store.AnnounceSetV6} {
+		if !strings.Contains(missing.PresetNotice, want) {
+			t.Errorf("PresetNotice does not name %s: %q", want, missing.PresetNotice)
+		}
 	}
 }
 
-func TestAdaptivePolicyPresetUnknownName(t *testing.T) {
-	view := adaptivePolicyBuilderView{Direction: store.DirImport}
-	view.loadStructuredPolicyPresets("NOT_A_SEEDED_POLICY", true)
-
-	if view.Preset != "" {
-		t.Errorf("Preset = %q", view.Preset)
+// The gap is what stops a filter that drifted from its preset from staging under
+// the preset's name, so each seeded guard the form drops must be named.
+func TestAdaptivePolicyPresetGapNamesEveryDroppedGuard(t *testing.T) {
+	v4, v6 := presetPrefixOptions()
+	matching := adaptivePolicyBuilderView{
+		Direction: store.DirImport, PrefixV4: v4, PrefixV6: v6,
+		BogonV4: store.BogonSetV4, BogonV6: store.BogonSetV6, BogonASSet: "BOGON_ASNS",
+		DefaultRoute: store.DefaultReject, RejectOwnASN: true, LocalASN: 64496,
+		MinLenV4: 8, MaxLenV4: 24, MinLenV6: 12, MaxLenV6: 48, MaxASPathLen: 64,
 	}
-	if !strings.Contains(view.PresetNotice, "NOT_A_SEEDED_POLICY") {
-		t.Errorf("PresetNotice = %q", view.PresetNotice)
+	if gap := matching.structuredPresetGap("IMPORT_SANITY"); gap != "" {
+		t.Fatalf("gap = %q, want a filter that carries every seeded rule", gap)
+	}
+	tests := []struct {
+		name string
+		edit func(*adaptivePolicyBuilderView)
+		want string
+	}{
+		{"default route accepted", func(v *adaptivePolicyBuilderView) { v.DefaultRoute = store.DefaultAccept }, "rejects the default route"},
+		{"length window dropped", func(v *adaptivePolicyBuilderView) { v.MinLenV6, v.MaxLenV6 = 0, 0 }, "prefix lengths"},
+		{"path limit dropped", func(v *adaptivePolicyBuilderView) { v.MaxASPathLen = 0 }, "AS paths longer than 64"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			view := matching
+			tt.edit(&view)
+			if gap := view.structuredPresetGap("IMPORT_SANITY"); !strings.Contains(gap, "IMPORT_SANITY") || !strings.Contains(gap, tt.want) {
+				t.Errorf("gap = %q, want it to name %q", gap, tt.want)
+			}
+		})
 	}
 }
 
-// The canonical definition is what seeds the native model and what the picker
-// reads; the announced sets must be the ones the seed plants.
-func TestSeededExportOwnAnnouncesTheSeededSets(t *testing.T) {
-	seeded, found := adaptiveSeededPolicy("EXPORT_OWN")
-	if !found {
-		t.Fatal("EXPORT_OWN is not seeded")
+func TestAdaptivePolicyPresetRefusesAPresetItCannotLoad(t *testing.T) {
+	tests := []struct {
+		name, direction, preset, notice string
+	}{
+		{"import preset on the export form", store.DirExport, "IMPORT_SANITY", "import policy"},
+		{"unknown name", store.DirImport, "NOT_A_SEEDED_POLICY", "NOT_A_SEEDED_POLICY"},
 	}
-	if want := []string{store.AnnounceSetV4, store.AnnounceSetV6}; !slices.Equal(seeded.AnnounceSets, want) {
-		t.Errorf("AnnounceSets = %v, want %v", seeded.AnnounceSets, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			view := adaptivePolicyBuilderView{Direction: tt.direction, MinLenV4: 3}
+			view.loadStructuredPolicyPresets(tt.preset, true)
+			if view.Preset != "" || view.MinLenV4 != 3 {
+				t.Errorf("Preset = %q, MinLenV4 = %d; want nothing selected or prefilled", view.Preset, view.MinLenV4)
+			}
+			if !strings.Contains(view.PresetNotice, tt.notice) {
+				t.Errorf("PresetNotice = %q, want it to name %q", view.PresetNotice, tt.notice)
+			}
+		})
 	}
 }
