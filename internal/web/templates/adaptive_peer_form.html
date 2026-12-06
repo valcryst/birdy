@@ -124,8 +124,8 @@
 							<div class="field">
 								{{$label := printf "%s %s" .Family .Direction}}
 								<div class="field-label"><label for="{{.Input}}">{{$label}}</label>{{template "config-details" (configDetails .Input $label .Where .Origin)}}{{if .Inherited}} <span class="badge">Inherited from {{.Inherited}}</span>{{end}}</div>
-								{{if .Editable}}
-								<select id="{{.Input}}" name="{{.Input}}" class="mono">
+								{{if or .Editable .ChannelOff}}
+								<select id="{{.Input}}" name="{{.Input}}" class="mono"{{if .ChannelOff}} disabled{{end}}>
 									{{if not .Value}}<option value="" selected>No explicit policy</option>{{end}}
 									{{if .CustomPolicyChoice $.PolicyChoices}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
 									{{range $field.Choices $.PolicyChoices}}<option value="{{.Value}}"{{if eq .Value $field.Value}} selected{{end}}>{{.Label}}</option>{{end}}

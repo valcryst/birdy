@@ -486,6 +486,57 @@ protocol bgp AS702_SR3_V6 from transit {
 `)
 }
 
+func TestAdaptivePeerChannelFilterGreysOutTheOptionsOfADisabledChannel(t *testing.T) {
+	env := localPeerEnv(t)
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V4/edit", nil).Body.String()
+	for _, want := range []string{
+		`<select id="ipv4_import" name="ipv4_import" class="mono">`,
+		`<select id="ipv4_export" name="ipv4_export" class="mono">`,
+		`<select id="ipv6_import" name="ipv6_import" class="mono" disabled>`,
+		`<select id="ipv6_export" name="ipv6_export" class="mono" disabled>`,
+		"The ipv6 channel is disabled",
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form should contain %q", want)
+		}
+	}
+}
+
+func TestAdaptivePeerChannelFilterIgnoresADisabledChannelsOptionsInARequest(t *testing.T) {
+	env := localPeerEnv(t)
+
+	rec := postAdaptiveForm(t, env, "/peers/AS702_SR3_V4/edit", url.Values{
+		"neighbor":    {"10.77.3.4"},
+		"ipv6_import": {"all"},
+	})
+	assertSeeOther(t, rec, "save")
+	if got := onlyPeerChange(t, storedDraft(t, env)).Channels; len(got) != 0 {
+		t.Errorf("channels = %+v, want no change for the disabled ipv6 channel", got)
+	}
+}
+
+func TestAdaptivePeerChannelFilterGreysOutAChannelTheDraftDisables(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfDualStack)
+	adoptValidAdaptiveConfig(t, env)
+	off := false
+	saveTestDraft(t, env, localDrafts(t, env), configmap.Draft{Peers: []configmap.PeerDraft{{
+		Name: "AS702_SR3_V6", Kind: configmap.ChangeUpdate,
+		Channels: []configmap.ChannelDraft{{Family: "ipv6", Present: &off}},
+	}}})
+
+	page := env.do(t, "GET", "/peers/AS702_SR3_V6/edit", nil).Body.String()
+	for _, want := range []string{
+		`<select id="ipv4_import" name="ipv4_import" class="mono">`,
+		`<select id="ipv6_import" name="ipv6_import" class="mono" disabled>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form should contain %q", want)
+		}
+	}
+}
+
 func TestAdaptivePeerChannelFilterShowsOnlyAFreshDraft(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfTwoFilters)

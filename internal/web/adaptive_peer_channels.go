@@ -19,6 +19,11 @@ type adaptiveChannelFilterField struct {
 	Inherited string
 	Editable  bool
 
+	// ChannelOff marks an option whose family the peer's block leaves disabled.
+	// The page greys the control out: a channel that does not exist has nowhere
+	// for a draft to write the option.
+	ChannelOff bool
+
 	// Removable is set for an option the channel states itself, the only kind a
 	// draft can delete; Removed shows a deletion the pending draft already holds.
 	Removable   bool
@@ -94,6 +99,7 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 			continue
 		}
 		stagedChannel := stagedChannelDraft(staged, channel.Family)
+		off := !adaptiveChannelPresent(peer.Channels, channel.Family, stagedChannel)
 		for _, direction := range adaptiveFilterDirections {
 			filter, stagedRef, stagedRemoved := channel.Import, stagedChannel.Import, stagedChannel.RemoveImport
 			if direction == "export" {
@@ -101,21 +107,33 @@ func adaptiveChannelFilterFields(peer configmap.BGPSession, staged []configmap.C
 			}
 			field := adaptiveChannelFilterField{
 				Family: channel.Family, Direction: direction, Input: channel.Family + "_" + direction,
-				RemoveInput: channel.Family + "_" + direction + "_remove", Removed: stagedRemoved,
+				RemoveInput: channel.Family + "_" + direction + "_remove", Removed: stagedRemoved, ChannelOff: off,
 			}
 			adaptiveChannelFilterValue(&field, channel, filter, stagedRef, peer.InheritanceProblem)
+			if off {
+				field.Origin = "The " + channel.Family + " channel is disabled, so this option applies nowhere. Enable the channel to set it."
+			}
 			if stagedRef == nil && !stagedRemoved {
 				field.Inherited = filter.InheritedFrom
 				if field.Inherited == "" {
 					field.Inherited = channel.PolicyBlockFor(direction).Construct.InheritedFrom
 				}
 			}
-			field.Editable = field.Editable && canSave
+			field.Editable = field.Editable && canSave && !off
 			field.Removable = field.Editable && filter.Origin == configmap.OriginLocal
 			fields = append(fields, field)
 		}
 	}
 	return fields
+}
+
+// adaptiveChannelPresent is the channel state the form shows: the files' channel
+// unless the pending draft switches it on or off.
+func adaptiveChannelPresent(channels []configmap.Channel, family string, staged configmap.ChannelDraft) bool {
+	if staged.Present != nil {
+		return *staged.Present
+	}
+	return slices.ContainsFunc(channels, func(channel configmap.Channel) bool { return channel.Family == family })
 }
 
 func stagedChannelDraft(staged []configmap.ChannelDraft, family string) configmap.ChannelDraft {
