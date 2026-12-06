@@ -59,9 +59,13 @@ func (field adaptiveChannelFilterField) CustomPolicyChoice(choices []adaptivePol
 // select never offers an assignment the updater refuses. A value the file already
 // carries still shows up: CustomPolicyChoice adds it, whatever marker it states.
 func (field adaptiveChannelFilterField) Choices(choices []adaptivePolicyChoice) []adaptivePolicyChoice {
+	return adaptivePolicyChoicesFor(choices, field.Family, field.Direction)
+}
+
+func adaptivePolicyChoicesFor(choices []adaptivePolicyChoice, family, direction string) []adaptivePolicyChoice {
 	out := make([]adaptivePolicyChoice, 0, len(choices))
 	for _, choice := range choices {
-		if choice.Marker.Fits(field.Family, field.Direction) {
+		if choice.Marker.Fits(family, direction) {
 			out = append(out, choice)
 		}
 	}

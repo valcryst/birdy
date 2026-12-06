@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -155,8 +156,8 @@ func TestAdaptivePeerCreateRefusesAFilterTheTemplateLocks(t *testing.T) {
 				if rec.Code != 200 || !strings.Contains(page, "The config updater refuses this block") {
 					t.Errorf("code=%d, want the refused form", rec.Code)
 				}
-				if !strings.Contains(page, `value="filter b_out"`) {
-					t.Error("the refused form should keep the typed value")
+				if !strings.Contains(page, `<option value="filter b_out" selected>`) {
+					t.Error("the refused form should keep the chosen value")
 				}
 				assertNoPeerDraft(t, env, "a locked "+direction)
 			})
@@ -319,5 +320,75 @@ func TestBird3RejectsAnEBGPChannelWithoutAPolicy(t *testing.T) {
 	out, err := exec.Command(bin, "-p", "-c", path).CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "EBGP requires explicit import policy") {
 		t.Errorf("bird -p = (%v, %s), want the missing import policy refused", err, out)
+	}
+}
+
+// The form follows the template select without a round trip, so the classification of
+// each direction has to be right: a named filter is overridable, an inline one is not,
+// and a family the template does not have must not look locked.
+func TestAdaptivePeerCreateClassifiesWhatEachTemplateSupplies(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), newPeerFilterTemplate("    import filter a_in;\n    export filter { reject; };\n"))
+	adoptValidAdaptiveConfig(t, env)
+
+	states := env.srv.adaptivePeerNewForm().TemplateStates
+	want := map[string]adaptiveNewPeerTemplateState{
+		"verizon": {Inherit: []string{"ipv4_import"}, Locked: []string{"ipv4_export"}},
+	}
+	if !reflect.DeepEqual(states, want) {
+		t.Errorf("template states = %+v, want %+v", states, want)
+	}
+}
+
+const adaptiveCreateMarkedFilters = `router id 10.99.0.1;
+filter imp_v4 {
+  # birdy-channel: ipv4 import
+  accept;
+}
+filter out_v6 {
+  # birdy-channel: ipv6 export
+  accept;
+}
+include "bgp.d/*.conf";
+cli "/run/birdy/bird.ctl";
+`
+
+func TestAdaptivePeerCreateOffersOnlyTheFiltersOfTheChannel(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, env.confPath, adaptiveCreateMarkedFilters)
+	adoptValidAdaptiveConfig(t, env)
+
+	page := env.do(t, "GET", "/peers/new", nil).Body.String()
+	for _, want := range []struct{ input, option string }{
+		{"ipv4_import", `<option value="filter imp_v4">`},
+		{"ipv6_export", `<option value="filter out_v6">`},
+	} {
+		if options := channelFilterSelect(t, page, want.input); !strings.Contains(options, want.option) {
+			t.Errorf("the %s select should offer the filter of its channel, got %s", want.input, options)
+		}
+	}
+	for _, unwanted := range []struct{ input, filter string }{
+		{"ipv4_import", "out_v6"},
+		{"ipv6_export", "imp_v4"},
+	} {
+		if options := channelFilterSelect(t, page, unwanted.input); strings.Contains(options, unwanted.filter) {
+			t.Errorf("the %s select should hide a filter of another channel, got %s", unwanted.input, options)
+		}
+	}
+}
+
+// A keep-filtered statement lives inside a channel, so the box that declares the family
+// has to show it. The box stays family-specific: a v6-only peer must not declare ipv4.
+func TestAdaptivePeerCreateKeepFilteredDeclaresItsChannel(t *testing.T) {
+	env := localPeerEnv(t)
+
+	rec := postNewPeerFilters(t, env, url.Values{"neighbor": {"10.77.9"}, "ipv6_keep_filtered": {"1"}})
+
+	page := rec.Body.String()
+	if !strings.Contains(page, `<input type="checkbox" name="channel" value="ipv6" checked>`) {
+		t.Error("keep filtered should declare the ipv6 channel")
+	}
+	if strings.Contains(page, `<input type="checkbox" name="channel" value="ipv4" checked>`) {
+		t.Error("declaring ipv6 must leave ipv4 undeclared")
 	}
 }

@@ -42,7 +42,7 @@
 			</div>
 			{{end}}
 
-			<form method="post" action="/peers/new" data-preview-url="/peers/new/preview">
+			<form method="post" action="/peers/new" data-peer-create data-preview-url="/peers/new/preview">
 			<input type="hidden" name="draftView" value="{{.DraftView}}">
 			<div class="split">
 				<div>
@@ -127,7 +127,14 @@
 								{{range .Filters}}
 								<div class="field">
 									<label for="{{.Input}}">{{.Label}}</label>
-									<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="all, none or filter NAME"{{if not $.CanSave}} disabled{{end}}>
+									<button type="button" class="inherited-policy" data-inherited-for="{{.Input}}" hidden>Inherited by template {{.Template}} (click to override)</button>
+									<select id="{{.Input}}" name="{{.Input}}" class="mono" data-channel-filter{{if or .Locked (not $.CanSave)}} disabled{{end}}>
+										<option value=""{{if not .Value}} selected{{end}}>{{.EmptyLabel}}</option>
+										{{if .Custom}}<option value="{{.Value}}" selected>{{.Value}}</option>{{end}}
+										{{$filter := .}}
+										{{range $filter.Choices}}<option value="{{.Value}}"{{if eq .Value $filter.Value}} selected{{end}}>{{.Label}}</option>{{end}}
+									</select>
+									<div class="hint" data-locked-for="{{.Input}}"{{if not .Locked}} hidden{{end}}>Set by template {{.Template}}, whose filter birdy cannot rewrite.</div>
 									{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 								</div>
 								{{end}}
@@ -162,6 +169,8 @@
 		</div>
 	</div>
 </div>
+<script type="application/json" id="peer-create-template-states">{{.TemplateStates}}</script>
+<script src="/static/adaptive-peer-create.js?v=dev-ui1"></script>
 <script src="/static/peer-form-accordion.js?v=dev-ui1"></script>
 <script src="/static/live-preview.js?v=dev-ui2"></script>
 </body>

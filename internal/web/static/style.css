@@ -1071,6 +1071,22 @@ select:focus, textarea:focus {
 }
 label { display: block; font-size: var(--fs-xs); color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
 .field { margin-bottom: 14px; }
+/* A channel policy the template supplies is not an input until the operator asks to
+   override it: an empty select would make "inherit" and "accept everything" look alike. */
+.inherited-policy {
+	width: 100%;
+	min-height: var(--control-height);
+	padding: 8px 10px;
+	border-radius: var(--radius-control);
+	border: 1px dashed var(--border);
+	background: transparent;
+	color: var(--text-muted);
+	font-size: var(--fs-sm);
+	font-family: var(--font-sans);
+	text-align: left;
+	cursor: pointer;
+}
+.inherited-policy:hover { border-color: var(--primary-deep); color: var(--text); }
 
 /* ---------- forms ---------- */
 /* Not scoped to .field: some hints sit beside a checkbox, outside any field. */

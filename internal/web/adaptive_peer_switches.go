@@ -186,7 +186,7 @@ func adaptiveNewPeerSwitch(v *adaptivePeerNewView, spec adaptiveSwitchSpec) *boo
 	if !v.Switched[spec.input] {
 		return nil
 	}
-	matches := adaptiveNewPeerTemplates(v)
+	matches := adaptiveNewPeerTemplates(v.templateSessions, v.Template)
 	on := true
 	switch len(matches) {
 	case 0:

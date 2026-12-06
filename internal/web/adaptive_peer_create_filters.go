@@ -11,10 +11,20 @@ import (
 var adaptiveNewPeerFamilies = []string{"ipv4", "ipv6"}
 
 type adaptiveNewPeerFilterInput struct {
-	Input string
-	Label string
-	Value string
-	Err   string
+	Input   string
+	Label   string
+	Value   string
+	Err     string
+	Choices []adaptivePolicyChoice
+	// EmptyLabel says what the empty choice does, which the selected template decides.
+	EmptyLabel string
+	// Custom keeps a posted value selectable that the config no longer offers.
+	Custom bool
+	// Inherited is set when the selected template supplies this direction and birdy can
+	// override it; Locked when it supplies one birdy cannot rewrite.
+	Inherited bool
+	Locked    bool
+	Template  string
 }
 
 type adaptiveNewPeerChannelInput struct {
@@ -23,22 +33,114 @@ type adaptiveNewPeerChannelInput struct {
 	KeepFiltered bool
 }
 
+// adaptiveNewPeerTemplateState is what one template supplies per channel field, for
+// the script that follows the template select.
+type adaptiveNewPeerTemplateState struct {
+	Inherit []string `json:"inherit"`
+	Locked  []string `json:"locked"`
+}
+
 func (v adaptivePeerNewView) ChannelRows() []adaptiveNewPeerChannelInput {
 	var rows []adaptiveNewPeerChannelInput
+	templates := adaptiveNewPeerTemplates(v.templateSessions, v.Template)
 	for _, family := range adaptiveNewPeerFamilies {
 		row := adaptiveNewPeerChannelInput{Family: family, KeepFiltered: v.KeepFiltered[family]}
 		for _, direction := range adaptiveFilterDirections {
-			input := family + "_" + direction
-			row.Filters = append(row.Filters, adaptiveNewPeerFilterInput{
-				Input: input, Label: family + " " + direction, Value: v.Filters[input], Err: v.Errs[input],
-			})
+			row.Filters = append(row.Filters, v.filterInput(templates, family, direction))
 		}
 		rows = append(rows, row)
 	}
 	return rows
 }
 
-// adaptiveNewPeerFilterInputs reads the four filter fields as typed, so a refused
+// filterInput is one channel direction of the create form. The select offers what the
+// config declares; a posted value nobody offers stays selectable, so a hand-built
+// request is shown back instead of silently dropped by the next render.
+func (v adaptivePeerNewView) filterInput(templates []configmap.BGPSession, family, direction string) adaptiveNewPeerFilterInput {
+	input := family + "_" + direction
+	value := v.Filters[input]
+	choices := adaptivePolicyChoicesFor(v.PolicyChoices, family, direction)
+	field := adaptiveNewPeerFilterInput{
+		Input: input, Label: family + " " + direction, Value: value, Err: v.Errs[input],
+		Choices:    choices,
+		EmptyLabel: "BIRD's default",
+		Custom: value != "" && !slices.ContainsFunc(choices, func(choice adaptivePolicyChoice) bool {
+			return choice.Value == value
+		}),
+		Template: v.Template,
+	}
+	if len(templates) != 1 {
+		return field
+	}
+	inherited, ok := adaptiveNewPeerTemplateField(templates[0], family, direction)
+	if !ok {
+		return field
+	}
+	switch {
+	case !inherited.Editable:
+		field.Locked = true
+		field.EmptyLabel = "Set by the template"
+	case inherited.Value != "":
+		field.Inherited = true
+		field.EmptyLabel = "Use template " + v.Template
+	}
+	return field
+}
+
+// adaptiveNewPeerTemplateStates classifies every template's channel fields once, so the
+// form script can show inheritance for whichever template the operator picks.
+func adaptiveNewPeerTemplateStates(templates []configmap.BGPSession) map[string]adaptiveNewPeerTemplateState {
+	states := make(map[string]adaptiveNewPeerTemplateState, len(templates))
+	for _, template := range templates {
+		var state adaptiveNewPeerTemplateState
+		for _, family := range adaptiveNewPeerFamilies {
+			for _, direction := range adaptiveFilterDirections {
+				field, ok := adaptiveNewPeerTemplateField(template, family, direction)
+				input := family + "_" + direction
+				switch {
+				case !ok:
+				case !field.Editable:
+					state.Locked = append(state.Locked, input)
+				case field.Value != "":
+					state.Inherit = append(state.Inherit, input)
+				}
+			}
+		}
+		states[template.Name] = state
+	}
+	return states
+}
+
+// adaptiveNewPeerTemplateField is the channel direction one template supplies. A
+// direction birdy cannot rewrite has Editable unset; a template without the family
+// reports none at all, which the callers keep apart.
+func adaptiveNewPeerTemplateField(template configmap.BGPSession, family, direction string) (adaptiveChannelFilterField, bool) {
+	at := slices.IndexFunc(template.Channels, func(channel configmap.Channel) bool { return channel.Family == family })
+	if at < 0 {
+		return adaptiveChannelFilterField{}, false
+	}
+	channel := template.Channels[at]
+	filter := channel.Import
+	if direction == "export" {
+		filter = channel.Export
+	}
+	field := adaptiveChannelFilterField{Family: family, Direction: direction}
+	adaptiveChannelFilterValue(&field, channel, filter, nil, template.InheritanceProblem)
+	return field, true
+}
+
+// sortedFilterNames lists the filters the config declares exactly once; a name
+// declared twice cannot be referenced, so it is not offered.
+func sortedFilterNames(markers map[string]configmap.FilterChannelMarker) []string {
+	names := make([]string, 0, len(markers))
+	for name := range markers {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// adaptiveNewPeerFilterInputs reads the four filter fields as chosen, so a refused
 // save shows them again.
 func adaptiveNewPeerFilterInputs(r *http.Request) map[string]string {
 	inputs := make(map[string]string)
@@ -59,16 +161,14 @@ func adaptiveNewPeerKeepFiltered(r *http.Request) map[string]bool {
 	return values
 }
 
-// adaptiveNewPeerChannels builds the channel drafts of a new block. A filled filter
-// field selects its channel even when the box is unticked, so a typed value is never
+// adaptiveNewPeerChannels builds the channel drafts of a new block. A channel option
+// selects its channel even when the box is unticked, so a chosen value is never
 // dropped silently. The writer decides whether the template allows the override.
 func adaptiveNewPeerChannels(v *adaptivePeerNewView) []configmap.ChannelDraft {
 	var drafts []configmap.ChannelDraft
 	var selected []string
 	for _, family := range adaptiveNewPeerFamilies {
-		typedImport := v.Filters[family+"_import"]
-		typedExport := v.Filters[family+"_export"]
-		if !v.HasChannel(family) && typedImport == "" && typedExport == "" && !v.KeepFiltered[family] {
+		if !v.HasChannel(family) {
 			continue
 		}
 		selected = append(selected, family)
@@ -102,23 +202,12 @@ func adaptiveNewPeerFilter(v *adaptivePeerNewView, family, direction string) *co
 // a direction, or empty when it cannot be told for sure: an unresolved chain, a
 // policy birdy cannot rewrite, a duplicated template or no statement at all.
 func adaptiveNewPeerTemplateFilter(v *adaptivePeerNewView, family, direction string) string {
-	templates := adaptiveNewPeerTemplates(v)
+	templates := adaptiveNewPeerTemplates(v.templateSessions, v.Template)
 	if len(templates) != 1 {
 		return ""
 	}
-	template := templates[0]
-	at := slices.IndexFunc(template.Channels, func(channel configmap.Channel) bool { return channel.Family == family })
-	if at < 0 {
-		return ""
-	}
-	channel := template.Channels[at]
-	filter := channel.Import
-	if direction == "export" {
-		filter = channel.Export
-	}
-	field := adaptiveChannelFilterField{Family: family, Direction: direction}
-	adaptiveChannelFilterValue(&field, channel, filter, nil, template.InheritanceProblem)
-	if !field.Editable {
+	field, ok := adaptiveNewPeerTemplateField(templates[0], family, direction)
+	if !ok || !field.Editable {
 		return ""
 	}
 	return field.Value

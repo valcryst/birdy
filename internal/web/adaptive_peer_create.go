@@ -39,7 +39,12 @@ type adaptivePeerNewView struct {
 	Channels []string
 	// Filters are the typed filter fields keyed family_direction, as the edit form names them.
 	Filters map[string]string
-	Errs    map[string]string
+	// PolicyChoices are the filters the config declares, for the channel selects.
+	PolicyChoices []adaptivePolicyChoice
+	// TemplateStates says what each template supplies per channel field, so the form
+	// script can follow the template select without a round trip.
+	TemplateStates map[string]adaptiveNewPeerTemplateState
+	Errs           map[string]string
 	// Blockers are the updater's refusals, one literal each.
 	Blockers []string
 	Draft    *adaptiveDraftStatus
@@ -52,10 +57,12 @@ type adaptivePeerNewView struct {
 	policyMarkers    map[string]configmap.FilterChannelMarker
 }
 
-// HasChannel reports whether the submitted form ticked an address family, so a
-// refused save re-renders the boxes the operator checked.
+// HasChannel reports whether the form declares an address family. A channel option
+// can only live inside its channel, so setting one declares the family even when the
+// box is unticked; a refused save then re-renders the boxes the operator meant.
 func (v adaptivePeerNewView) HasChannel(family string) bool {
-	return slices.Contains(v.Channels, family)
+	return slices.Contains(v.Channels, family) || v.KeepFiltered[family] ||
+		v.Filters[family+"_import"] != "" || v.Filters[family+"_export"] != ""
 }
 
 // handleAdaptivePeerNew renders the form that stages a new peer block. It reads the
@@ -83,14 +90,16 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	for _, template := range v.templateSessions {
 		v.Templates = append(v.Templates, template.Name)
 	}
-	status, _, ok, err := s.adaptiveStoredDraft(source)
+	held, err := s.readAdaptiveObjectDraft(source)
 	switch {
 	case err != nil:
 		v.Why = "The pending config draft cannot be read: " + err.Error()
-	case ok:
-		v.Draft = &status
+	case held.Present:
+		v.Draft = &held.Status
 	}
-	v.DraftView = status.ViewToken
+	v.DraftView = held.Status.ViewToken
+	v.PolicyChoices = adaptivePolicyChoices(sortedFilterNames(v.policyMarkers), v.policyMarkers, held.Pending)
+	v.TemplateStates = adaptiveNewPeerTemplateStates(v.templateSessions)
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
 	}

@@ -94,7 +94,7 @@ func adaptiveNewPeerMultihop(v *adaptivePeerNewView) *int64 {
 		v.Errs["multihop"] = multihopRangeProblem
 		return nil
 	}
-	matches := adaptiveNewPeerTemplates(v)
+	matches := adaptiveNewPeerTemplates(v.templateSessions, v.Template)
 	if len(matches) != 1 {
 		value, problem := adaptiveMultihopOverride("", v.Multihop)
 		if problem != "" {
@@ -127,10 +127,10 @@ func adaptiveNewPeerMultihop(v *adaptivePeerNewView) *int64 {
 
 // adaptiveNewPeerTemplates are the projected template blocks of the selected name;
 // more than one means the writer refuses the draft and no projection is picked here.
-func adaptiveNewPeerTemplates(v *adaptivePeerNewView) []configmap.BGPSession {
+func adaptiveNewPeerTemplates(templates []configmap.BGPSession, name string) []configmap.BGPSession {
 	var matches []configmap.BGPSession
-	for _, template := range v.templateSessions {
-		if template.Name == v.Template {
+	for _, template := range templates {
+		if template.Name == name {
 			matches = append(matches, template)
 		}
 	}
