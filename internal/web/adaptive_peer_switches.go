@@ -187,23 +187,22 @@ func adaptiveNewPeerSwitch(v *adaptivePeerNewView, spec adaptiveSwitchSpec) *boo
 		return nil
 	}
 	matches := adaptiveNewPeerTemplates(v)
+	on := true
 	switch len(matches) {
 	case 0:
-		return nil
+		return &on
 	case 1:
+		if refusal := adaptiveSwitchRefusal(matches[0], spec); refusal != "" {
+			v.Errs[spec.input] = refusal
+			return nil
+		}
+		if spec.model(matches[0]).Origin == 0 {
+			return &on
+		}
 	default:
 		v.Errs[spec.input] = "The config declares this template more than once, so birdy cannot tell what the switch would override."
-		return nil
 	}
-	if refusal := adaptiveSwitchRefusal(matches[0], spec); refusal != "" {
-		v.Errs[spec.input] = refusal
-		return nil
-	}
-	if spec.model(matches[0]).Origin != 0 {
-		return nil
-	}
-	on := true
-	return &on
+	return nil
 }
 
 type adaptiveNewPeerSwitchRow struct {

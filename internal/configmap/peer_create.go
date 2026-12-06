@@ -48,6 +48,9 @@ func (u *draftBuilder) newPeerStatements(draft PeerDraft) ([]string, bool) {
 		return nil, false
 	}
 	statements := []string{neighbor}
+	if draft.LocalAS != nil {
+		statements = append(statements, "local as "+strconv.FormatInt(*draft.LocalAS, 10)+";")
+	}
 	for _, option := range peerValueOptions(draft) {
 		if option.value == nil {
 			continue
@@ -128,6 +131,9 @@ func (u *draftBuilder) newPeerChannel(draft PeerDraft, channel ChannelDraft, rea
 	if !edit.setLimit(channel.ImportLimit) {
 		return "", false
 	}
+	if channel.ImportKeepFiltered {
+		edit.added = append(edit.added, "import keep filtered on;")
+	}
 	if len(edit.added) == 0 {
 		return channel.Family + ";", true
 	}
@@ -149,7 +155,7 @@ func (u *draftBuilder) newPeerPolicyWritable(draft PeerDraft, channel ChannelDra
 	if !u.directionsWritable(object, template.node, channel.Family, channel) {
 		return false
 	}
-	return u.ebgpPolicyStated(draft, template.node, channel)
+	return draft.LocalAS != nil || u.ebgpPolicyStated(draft, template.node, channel)
 }
 
 // ebgpPolicyStated refuses a channel BIRD would reject: on an eBGP session every

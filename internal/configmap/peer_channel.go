@@ -37,6 +37,10 @@ func (p *peerUpdate) applyChannels(drafts []ChannelDraft) {
 }
 
 func (p *peerUpdate) applyChannel(draft ChannelDraft) {
+	if draft.ImportKeepFiltered {
+		p.builder.block(p.object, "channel "+draft.Family, reasonUpdateCreateField, birdcfg.Span{})
+		return
+	}
 	channel := channelEdit{peer: p, family: draft.Family, readLimit: p.builder.index.statementLimit(p.ref.node)}
 	if draft.conflictsWithRemoval() {
 		p.builder.block(p.object, "channel "+draft.Family, reasonRemoveAndSet, birdcfg.Span{})

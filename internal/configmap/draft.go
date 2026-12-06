@@ -24,7 +24,7 @@ type Draft struct {
 }
 
 // PeerDraft rejects removing a switch set by the template: omission would inherit it.
-// A new peer goes in the template's file so it can follow its declaration.
+// A new peer goes in the template's file, or in the entry file without a template.
 type PeerDraft struct {
 	Name string
 	Kind ChangeKind
@@ -36,6 +36,7 @@ type PeerDraft struct {
 	CloneSource *string
 
 	Template string
+	LocalAS  *int64
 
 	Neighbor      *string
 	RemoteAS      *int64
@@ -55,10 +56,11 @@ type PeerDraft struct {
 // value, or BIRD's default, applies again; it is never written as an explicit "off"
 // or "none", and a draft that removes and sets the same option is refused.
 type ChannelDraft struct {
-	Family      string
-	Import      *ChannelFilterRef
-	Export      *ChannelFilterRef
-	ImportLimit *int64
+	Family             string
+	Import             *ChannelFilterRef
+	Export             *ChannelFilterRef
+	ImportLimit        *int64
+	ImportKeepFiltered bool
 
 	RemoveImport      bool
 	RemoveExport      bool

@@ -22,18 +22,16 @@ type adaptivePeerNewView struct {
 	// Why explains why no draft can be written at all, in one sentence.
 	Why string
 	// CanSave reports whether the files allow a draft at all.
-	CanSave bool
-	// Templates are the template bgp names the block may declare from, in config
-	// order. A template is required and decides which file the new block is
-	// appended to: a standalone block would have to state the local as BIRD 3
-	// demands, and the draft updater has no field for it.
-	Templates []string
-	// Submitted values, so a refused save re-renders the form instead of emptying it.
-	Name     string
-	Template string
-	Neighbor string
-	RemoteAS string
-	Multihop string
+	CanSave       bool
+	Templates     []string
+	Name          string
+	Template      string
+	Neighbor      string
+	LocalAS       string
+	RemoteAS      string
+	SourceAddress string
+	Multihop      string
+	KeepFiltered  map[string]bool
 	// Switched holds the switch inputs the body posted; the decoder refuses any
 	// value other than the checkbox's own "1".
 	Switched map[string]bool
@@ -64,6 +62,9 @@ func (v adaptivePeerNewView) HasChannel(family string) bool {
 // files and nothing else: no model row, no daemon query, no write.
 func (s *Server) handleAdaptivePeerNew(w http.ResponseWriter, r *http.Request) {
 	v := s.adaptivePeerNewForm()
+	if name := r.URL.Query().Get("template"); slices.Contains(v.Templates, name) {
+		v.Template = name
+	}
 	v.Flash = s.flashMsg(w, r)
 	render(w, s.log, "adaptive_peer_new.html", v)
 }
@@ -92,11 +93,6 @@ func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
 	v.DraftView = status.ViewToken
 	if v.Why == "" {
 		v.Why = adaptiveObjectRefusal(v.Draft)
-	}
-	if v.Why == "" && len(v.Templates) == 0 {
-		v.Why = "The config declares no template bgp block, and a new peer has to declare from one:" +
-			" birdy cannot write the local as a standalone block needs under BIRD 3." +
-			" Add a template bgp block to the config."
 	}
 	v.CanSave = v.Why == ""
 	return v
@@ -139,12 +135,15 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 	v.Name = strings.TrimSpace(r.FormValue("name"))
 	v.Template = strings.TrimSpace(r.FormValue("template"))
 	v.Neighbor = strings.TrimSpace(r.FormValue("neighbor"))
+	v.LocalAS = strings.TrimSpace(r.FormValue("localAS"))
 	v.RemoteAS = strings.TrimSpace(r.FormValue("remoteAS"))
+	v.SourceAddress = strings.TrimSpace(r.FormValue("sourceAddress"))
 	v.Multihop = strings.TrimSpace(r.FormValue("multihop"))
 	switched, switchesValid := adaptiveSwitchValues(r, v.Errs)
 	v.Switched = switched
 	v.Channels = adaptiveChannelsFromForm(r)
 	v.Filters = adaptiveNewPeerFilterInputs(r)
+	v.KeepFiltered = adaptiveNewPeerKeepFiltered(r)
 	change, valid := adaptivePeerCreateFromForm(v, r.FormValue("password"))
 	return change, valid && switchesValid
 }
@@ -152,7 +151,7 @@ func adaptiveNewPeerChangeFromForm(v *adaptivePeerNewView, r *http.Request) (con
 // adaptiveNewPeerFirstFieldError names the refusal of the field the form asks first.
 // The pane shows one sentence, so the order here has to be the form's, not a map's.
 func adaptiveNewPeerFirstFieldError(v adaptivePeerNewView) string {
-	fields := []string{"name", "template", "neighbor", "remoteAS", "multihop"}
+	fields := []string{"name", "template", "localAS", "neighbor", "remoteAS", "sourceAddress", "multihop"}
 	for _, spec := range adaptiveSwitchSpecs {
 		fields = append(fields, spec.input)
 	}
@@ -179,7 +178,13 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	}
 	change.Template = adaptiveNewPeerTemplate(v)
 	change.Neighbor = adaptivePeerNeighborInput(v.Neighbor, v.Errs)
-	change.RemoteAS = adaptiveNewPeerRemoteAS(v)
+	change.LocalAS = adaptiveNewPeerASN(v, "localAS", v.LocalAS, "local")
+	change.RemoteAS = adaptiveNewPeerASN(v, "remoteAS", v.RemoteAS, "remote")
+	source, problem := adaptiveSourceAddressDraft("", v.SourceAddress)
+	if problem != "" {
+		v.Errs["sourceAddress"] = problem
+	}
+	change.SourceAddress = source
 	change.Multihop = adaptiveNewPeerMultihop(v)
 	for _, spec := range adaptiveSwitchSpecs {
 		*spec.draft(&change) = adaptiveNewPeerSwitch(v, spec)
@@ -191,19 +196,11 @@ func adaptivePeerCreateFromForm(v *adaptivePeerNewView, password string) (config
 	return change, len(v.Errs) == 0
 }
 
-// adaptiveNewPeerTemplate validates the template the new block declares from. The
-// select is the only source the page offers, so a name outside it never reaches the
-// updater and never becomes a standalone block.
 func adaptiveNewPeerTemplate(v *adaptivePeerNewView) string {
-	switch {
-	case v.Template == "":
-		v.Errs["template"] = "A new peer needs a template bgp block to declare from."
-	case !slices.Contains(v.Templates, v.Template):
+	if v.Template != "" && !slices.Contains(v.Templates, v.Template) {
 		v.Errs["template"] = "Choose a template bgp block the config declares."
-	default:
-		return v.Template
 	}
-	return ""
+	return v.Template
 }
 
 // adaptivePeerNeighborInput validates the address a new session needs, for the form
@@ -222,15 +219,16 @@ func adaptivePeerNeighborInput(value string, errs map[string]string) *string {
 	return &neighbor
 }
 
-// adaptiveNewPeerRemoteAS validates the AS a new session needs. The bound is BIRD's
-// 32-bit field, not the model's policy on reserved AS numbers: the files decide.
-func adaptiveNewPeerRemoteAS(v *adaptivePeerNewView) *int64 {
-	remoteAS, err := strconv.ParseInt(v.RemoteAS, 10, 64)
-	if err != nil || remoteAS < 1 || remoteAS > 4294967295 {
-		v.Errs["remoteAS"] = "Enter a remote AS number between 1 and 4294967295."
+func adaptiveNewPeerASN(v *adaptivePeerNewView, field, value, side string) *int64 {
+	if field == "localAS" && value == "" && v.Template != "" {
 		return nil
 	}
-	return &remoteAS
+	asn, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || asn < 1 || asn > 1<<32-1 {
+		v.Errs[field] = "Enter a " + side + " AS number between 1 and 4294967295."
+		return nil
+	}
+	return &asn
 }
 
 // adaptiveChannelsFromForm reads the address families the operator ticked. A family

@@ -25,7 +25,8 @@ func TestAdaptivePeerSwitchesEditStagesOnlyWhatMovedAndKeepsInheritance(t *testi
 			checkbox: `name="bfd" value="1">`, post: "bfd", want: ptrBool(true), kept: "  bfd;\n"},
 		{name: "untick a local switch", conf: switchPeerConf("", "  passive;\n"),
 			checkbox: `name="passive" value="1" checked>`, post: "", want: ptrBool(false)},
-		{name: "keep a ticked local switch", conf: switchPeerConf("", "  rr client;\n"),
+		{name: "keep a ticked local switch",
+			conf:     strings.Replace(switchPeerConf("", "  rr client;\n"), " as 702;", " as 65547;", 1),
 			checkbox: `name="rrClient" value="1" checked>`, post: "rrClient"},
 		{name: "template switch is not a local statement", conf: switchPeerConf("  passive;\n", ""),
 			checkbox: `name="passive" value="1" checked disabled>`, post: ""},
@@ -96,7 +97,7 @@ func TestAdaptivePeerCreateStagesASwitchOnlyWhereTheTemplateLeavesItOpen(t *test
 
 			rec := postAdaptiveForm(t, env, "/peers/new", url.Values{
 				"name": {"AS64500_LAB"}, "template": {"verizon"}, "neighbor": {"10.77.9.2"},
-				"remoteAS": {"64500"}, "rrClient": {"1"},
+				"remoteAS": {"65547"}, "rrClient": {"1"},
 			})
 			if tc.refused != "" {
 				if rec.Code != 200 || !strings.Contains(rec.Body.String(), tc.refused) {
@@ -112,7 +113,7 @@ func TestAdaptivePeerCreateStagesASwitchOnlyWhereTheTemplateLeavesItOpen(t *test
 				t.Errorf("rr client staged = %v, want %v", got, tc.want)
 			}
 			if tc.want {
-				assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", "neighbor 10.77.9.2 as 64500;\n  rr client;")
+				assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", "neighbor 10.77.9.2 as 65547;\n  rr client;")
 			}
 		})
 	}

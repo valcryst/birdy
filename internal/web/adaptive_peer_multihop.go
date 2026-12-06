@@ -95,12 +95,7 @@ func adaptiveNewPeerMultihop(v *adaptivePeerNewView) *int64 {
 		return nil
 	}
 	matches := adaptiveNewPeerTemplates(v)
-	if len(matches) == 0 {
-		return nil
-	}
-	// The writer refuses a duplicated template; no single projection is picked here,
-	// so only the number itself is checked.
-	if len(matches) > 1 {
+	if len(matches) != 1 {
 		value, problem := adaptiveMultihopOverride("", v.Multihop)
 		if problem != "" {
 			v.Errs["multihop"] = problem

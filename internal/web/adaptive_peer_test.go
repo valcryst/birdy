@@ -187,18 +187,14 @@ func TestAdaptivePeerSaveKeepsAStagedPassword(t *testing.T) {
 func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 	env := localPeerEnv(t)
 	const newPassword = "lab-secret"
-	// The form the operator submits has to offer the template the block declares
-	// from, and no way to stage a block that declares from none.
-	page := env.do(t, "GET", "/peers/new", nil).Body.String()
-	if !strings.Contains(page, `<option value="verizon"`) {
-		t.Fatal("the create form should offer the config's templates")
-	}
-	if strings.Contains(page, `<option value="">`) {
-		t.Fatal("the create form must not offer a block without a template")
+	page := env.do(t, "GET", "/peers/new?template=verizon", nil).Body.String()
+	if !strings.Contains(page, `<option value="verizon" selected>`) {
+		t.Fatal("the create form should preselect the requested config template")
 	}
 	rec := postAdaptiveForm(t, env, "/peers/new", url.Values{
 		"name": {"AS64500_LAB"}, "template": {"verizon"}, "neighbor": {"10.77.9.2"},
-		"remoteAS": {"64500"}, "password": {newPassword}, "channel": {"ipv4"},
+		"remoteAS": {"64500"}, "password": {newPassword}, "ipv4_keep_filtered": {"1"},
+		"sourceAddress": {"10.77.3.1"},
 	})
 	assertSeeOther(t, rec, "create")
 
@@ -213,8 +209,11 @@ func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 	}
 	assertAdaptiveCandidateFile(t, env, draft.Changes, "bgp.d/verizon.conf", `protocol bgp AS64500_LAB from verizon {
   neighbor 10.77.9.2 as 64500;
+  source address 10.77.3.1;
   password "lab-secret";
-  ipv4;
+  ipv4 {
+    import keep filtered on;
+  };
 }`)
 	assertMaskedSecret(t, "flash", flashOf(rec), newPassword)
 	if event := newestEvent(t, env); strings.Contains(event.Message, newPassword) {
@@ -225,52 +224,37 @@ func TestAdaptivePeerCreateStagesANewBlockWithItsPassword(t *testing.T) {
 	}
 }
 
-// TestAdaptivePeerCreateRefusesABlockWithoutATemplate keeps the standalone block out
-// of the draft: without a template the block would state no local as, which BIRD 3
-// rejects and the updater cannot write. The refused page repeats what was typed,
-// except the password.
-func TestAdaptivePeerCreateRefusesABlockWithoutATemplate(t *testing.T) {
-	env := localPeerEnv(t)
-
-	rec := postAdaptiveForm(t, env, "/peers/new", url.Values{
-		"name": {"AS64500_LAB"}, "neighbor": {"10.77.9.2"}, "remoteAS": {"64500"},
-		"password": {"lab-secret"},
-	})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("create: code=%d body=%s", rec.Code, rec.Body.String())
-	}
-	page := rec.Body.String()
-	for _, want := range []string{
-		"A new peer needs a template bgp block to declare from.",
-		`value="AS64500_LAB"`,
-		`value="10.77.9.2"`,
-	} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the refused create should contain %q", want)
-		}
-	}
-	if strings.Contains(page, "lab-secret") {
-		t.Error("the refused create echoed the password")
-	}
-	assertNoPeerDraft(t, env, "a create without a template")
-	assertPeerFileUnchanged(t, env, adaptivePeerConf)
-}
-
-// TestAdaptivePeerCreateStaysReadOnlyWithoutATemplate stops the form before the
-// operator fills it: a config that declares no template bgp block leaves no block to
-// stage, and an empty required select would only hide that.
-func TestAdaptivePeerCreateStaysReadOnlyWithoutATemplate(t *testing.T) {
+func TestAdaptivePeerCreateStagesAStandaloneBlock(t *testing.T) {
 	env := localPeerEnv(t)
 	writeAdaptiveFile(t, peerFile(env), adaptivePeerConfWithoutTemplate)
-	adoptValidAdaptiveConfig(t, env)
 
 	page := env.do(t, "GET", "/peers/new", nil).Body.String()
-	if !strings.Contains(page, "The config declares no template bgp block") {
-		t.Error("the create page should say why it cannot stage a block")
+	for _, want := range []string{`<option value="">No template</option>`, `name="localAS"`, "Stage new peer"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the create page should contain %q", want)
+		}
 	}
-	if strings.Contains(page, "Stage new peer") {
-		t.Error("the form must not offer a block it cannot stage")
+	form := url.Values{
+		"name": {"AS64496_TEST"}, "localAS": {"65547"}, "neighbor": {"192.0.2.2"},
+		"remoteAS": {"64496"}, "multihop": {"2"}, "passive": {"1"},
+		"ipv4_import": {"none"}, "ipv4_export": {"none"},
 	}
+	const block = `protocol bgp AS64496_TEST {
+  neighbor 192.0.2.2 as 64496;
+  local as 65547;
+  multihop 2;
+  passive;
+  ipv4 {
+    import none;
+    export none;
+  };
+}`
+	preview := postNewPeerPreview(t, env, form)
+	if preview.Err != "" || preview.File != "bird.conf" || strings.TrimSpace(preview.Preview) != block {
+		t.Fatalf("standalone preview = %+v, want the new block in bird.conf", preview)
+	}
+	assertSeeOther(t, postAdaptiveForm(t, env, "/peers/new", form), "create")
+	assertAdaptiveCandidateFile(t, env, storedDraft(t, env).Changes, "bird.conf", block)
 }
 
 func adoptAdaptiveConfig(t *testing.T, env *testEnv) {

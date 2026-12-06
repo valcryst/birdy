@@ -11,16 +11,10 @@
 		{{template "topbar" .}}
 		<div class="page">
 			<div class="page-top">
-				<span class="page-eyebrow">Adaptive peer</span>
 				<div class="breadcrumb"><a href="/">Dashboard</a><span class="sep">/</span><a href="/peers">Peers</a><span class="sep">/</span><span class="current">New peer</span></div>
 			</div>
 			<div class="page-header">
-				<div>
-					<h1>New peer</h1>
-					<div class="page-sub">
-						The block goes to the file of the template it declares from.
-					</div>
-				</div>
+				<h1>New peer</h1>
 			</div>
 
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
@@ -58,17 +52,30 @@
 							<div class="field">
 								<label for="name">Name</label>
 								<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
-								<div class="hint">The symbol the block declares, for example <span class="mono">AS64500_SR3_V4</span>.</div>
+								<div class="hint">Example: <span class="mono">AS64500_SR3_V4</span></div>
 								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
 								<label for="template">Template</label>
-								<select id="template" name="template" required{{if not .CanSave}} disabled{{end}}>
+								<select id="template" name="template"{{if not .CanSave}} disabled{{end}}>
+									<option value="">No template</option>
 									{{$selected := .Template}}
 									{{range .Templates}}<option value="{{.}}"{{if eq . $selected}} selected{{end}}>{{.}}</option>{{end}}
 								</select>
-								<div class="hint">Required. The block declares from this template (<span class="mono">from NAME</span>), which also picks the file it is written to. BIRD 3 rejects a <span class="mono">protocol bgp</span> block without a <span class="mono">local as</span>, and only the template supplies that here.</div>
 								{{with index .Errs "template"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field-row">
+								<div class="field">
+									<label for="sourceAddress">Source address</label>
+									<input type="text" id="sourceAddress" name="sourceAddress" class="mono" value="{{.SourceAddress}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
+									{{with index .Errs "sourceAddress"}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
+								<div class="field">
+									<label for="localAS">Local AS</label>
+									<input type="text" inputmode="numeric" id="localAS" name="localAS" class="mono" value="{{.LocalAS}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
+									<div class="hint">Required without a template.</div>
+									{{with index .Errs "localAS"}}<div class="field-error">{{.}}</div>{{end}}
+								</div>
 							</div>
 							<div class="field-row">
 								<div class="field">
@@ -91,13 +98,12 @@
 							<div class="field">
 								<label for="multihop">Multihop</label>
 								<input type="text" inputmode="numeric" id="multihop" name="multihop" class="mono" value="{{.Multihop}}" autocomplete="off"{{if not .CanSave}} disabled{{end}}>
-								<div class="hint">Optional, decimal 1 to 255. Empty uses the template. A template with <span class="mono">direct;</span>, a bare <span class="mono">multihop;</span>, an <span class="mono">include</span> or an unresolved parent refuses a value here.</div>
+								<div class="hint">Optional, 1 to 255 hops.</div>
 								{{with index .Errs "multihop"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							<div class="field">
 								<label for="password">Password</label>
 								<input type="password" id="password" name="password" value="" autocomplete="new-password"{{if not .CanSave}} disabled{{end}}>
-								<div class="hint">Optional. Leave it empty to start without one; the value is never sent back to the browser.</div>
 							</div>
 							{{range .SwitchRows}}
 							<div class="field">
@@ -105,21 +111,20 @@
 								{{with .Err}}<div class="field-error">{{.}}</div>{{end}}
 							</div>
 							{{end}}
-							<div class="hint">Optional switches. Unticked inherits the template; a switch the template already sets needs no statement, and a template whose switch birdy cannot read refuses a tick here.</div>
 						</div>
 					</details>
 
 					<details class="card collapse-card" name="peer-setup">
 						<summary class="card-header"><span class="card-title">{{template "icon-list"}}Channels</span></summary>
 						<div class="card-body">
+							<div class="hint">Only set options this peer needs to declare or override.</div>
+							{{range .ChannelRows}}
 							<div class="checks">
-								<label class="check"><input type="checkbox" name="channel" value="ipv4"{{if .HasChannel "ipv4"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ipv4</label>
-								<label class="check"><input type="checkbox" name="channel" value="ipv6"{{if .HasChannel "ipv6"}} checked{{end}}{{if not .CanSave}} disabled{{end}}> ipv6</label>
+								<label class="check"><input type="checkbox" name="channel" value="{{.Family}}"{{if $.HasChannel .Family}} checked{{end}}{{if not $.CanSave}} disabled{{end}}> Declare {{.Family}}</label>
+								<label class="check"><input type="checkbox" name="{{.Family}}_keep_filtered" value="1"{{if .KeepFiltered}} checked{{end}}{{if not $.CanSave}} disabled{{end}}> Keep filtered {{.Family}} routes</label>
 							</div>
-							<div class="hint">A template supplies its channels; tick one to declare it in the new block. A value in a filter field below declares its channel as well.</div>
-							{{range .FilterRows}}
 							<div class="field-row">
-								{{range .}}
+								{{range .Filters}}
 								<div class="field">
 									<label for="{{.Input}}">{{.Label}}</label>
 									<input type="text" id="{{.Input}}" name="{{.Input}}" class="mono" value="{{.Value}}" autocomplete="off" placeholder="all, none or filter NAME"{{if not $.CanSave}} disabled{{end}}>
@@ -128,7 +133,6 @@
 								{{end}}
 							</div>
 							{{end}}
-							<div class="hint">Optional. Empty, or the filter the template already applies, keeps the template's. Anything else is written as an override of the new block.</div>
 						</div>
 					</details>
 
@@ -146,10 +150,10 @@
 					<div class="card sticky-preview">
 						<div class="card-header"><span class="card-title">{{template "icon-changes"}}Generated BIRD code</span><span class="live-badge">live</span></div>
 						<div data-preview-body>
-							<div class="card-body text-muted">Fill in the name, the template, the neighbor address and the remote AS: the block and the file it goes to appear here as you type.</div>
+							<div class="card-body text-muted">The peer block and its destination file appear here.</div>
 						</div>
 						<div class="card-body preview-note">
-							The block this form would stage, in the file of the template it declares from. Staging writes only the draft: <a href="/changes">Changes</a> shows what it would write, and an apply there checks the candidate with <span class="mono">bird -p</span> before any file is touched. Passwords are masked here.
+							Review the draft under <a href="/changes">Changes</a> before applying it.
 						</div>
 					</div>
 				</div>

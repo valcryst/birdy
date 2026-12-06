@@ -76,7 +76,7 @@ func (u *draftBuilder) cloneFieldsWritable(draft PeerDraft) bool {
 // A field of its own would state an option twice or be dropped: the copy is the
 // source block.
 func cloneCarriesCreateFields(draft PeerDraft) bool {
-	if draft.Template != "" || draft.RemoteAS != nil || len(draft.Channels) != 0 {
+	if draft.Template != "" || draft.LocalAS != nil || draft.RemoteAS != nil || len(draft.Channels) != 0 {
 		return true
 	}
 	for _, option := range peerValueOptions(draft) {

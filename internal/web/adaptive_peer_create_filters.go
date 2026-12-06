@@ -17,13 +17,19 @@ type adaptiveNewPeerFilterInput struct {
 	Err   string
 }
 
-func (v adaptivePeerNewView) FilterRows() [][]adaptiveNewPeerFilterInput {
-	var rows [][]adaptiveNewPeerFilterInput
+type adaptiveNewPeerChannelInput struct {
+	Family       string
+	Filters      []adaptiveNewPeerFilterInput
+	KeepFiltered bool
+}
+
+func (v adaptivePeerNewView) ChannelRows() []adaptiveNewPeerChannelInput {
+	var rows []adaptiveNewPeerChannelInput
 	for _, family := range adaptiveNewPeerFamilies {
-		var row []adaptiveNewPeerFilterInput
+		row := adaptiveNewPeerChannelInput{Family: family, KeepFiltered: v.KeepFiltered[family]}
 		for _, direction := range adaptiveFilterDirections {
 			input := family + "_" + direction
-			row = append(row, adaptiveNewPeerFilterInput{
+			row.Filters = append(row.Filters, adaptiveNewPeerFilterInput{
 				Input: input, Label: family + " " + direction, Value: v.Filters[input], Err: v.Errs[input],
 			})
 		}
@@ -45,6 +51,14 @@ func adaptiveNewPeerFilterInputs(r *http.Request) map[string]string {
 	return inputs
 }
 
+func adaptiveNewPeerKeepFiltered(r *http.Request) map[string]bool {
+	values := make(map[string]bool, len(adaptiveNewPeerFamilies))
+	for _, family := range adaptiveNewPeerFamilies {
+		values[family] = r.FormValue(family+"_keep_filtered") == "1"
+	}
+	return values
+}
+
 // adaptiveNewPeerChannels builds the channel drafts of a new block. A filled filter
 // field selects its channel even when the box is unticked, so a typed value is never
 // dropped silently. The writer decides whether the template allows the override.
@@ -54,14 +68,15 @@ func adaptiveNewPeerChannels(v *adaptivePeerNewView) []configmap.ChannelDraft {
 	for _, family := range adaptiveNewPeerFamilies {
 		typedImport := v.Filters[family+"_import"]
 		typedExport := v.Filters[family+"_export"]
-		if !v.HasChannel(family) && typedImport == "" && typedExport == "" {
+		if !v.HasChannel(family) && typedImport == "" && typedExport == "" && !v.KeepFiltered[family] {
 			continue
 		}
 		selected = append(selected, family)
 		drafts = append(drafts, configmap.ChannelDraft{
-			Family: family,
-			Import: adaptiveNewPeerFilter(v, family, "import"),
-			Export: adaptiveNewPeerFilter(v, family, "export"),
+			Family:             family,
+			Import:             adaptiveNewPeerFilter(v, family, "import"),
+			Export:             adaptiveNewPeerFilter(v, family, "export"),
+			ImportKeepFiltered: v.KeepFiltered[family],
 		})
 	}
 	v.Channels = selected
