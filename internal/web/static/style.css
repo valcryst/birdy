@@ -1092,6 +1092,11 @@ textarea {
 	border: 1px solid var(--border); background: var(--surface); color: var(--text);
 	font-size: var(--fs-sm); line-height: 1.6; resize: vertical;
 }
+/* A body textarea edits only what stands between the braces. These lines show the
+   declaration head and the closing brace the file keeps around it. */
+.source-head, .source-tail { font-size: var(--fs-sm); color: var(--text-muted); }
+.source-head { margin-bottom: 4px; }
+.source-tail { margin-top: 4px; }
 .btn-danger { color: var(--danger-deep); border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
 .btn-danger:hover { background: color-mix(in srgb, var(--danger) 10%, var(--surface)); }
 .row-actions { text-align: right; white-space: nowrap; }

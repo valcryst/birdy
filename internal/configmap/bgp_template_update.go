@@ -125,3 +125,13 @@ func BGPTemplateBody(src string, node *birdcfg.Node) (string, bool) {
 	}
 	return strings.Trim(src[open+1:closeAt], "\r\n"), true
 }
+
+// BGPTemplateHead reads the declaration line BGPTemplateBody leaves out, so an
+// editor can show the whole block around a body it edits on its own.
+func BGPTemplateHead(src string, node *birdcfg.Node) (string, bool) {
+	open, _, ok := blockBodyOffsets(src, node)
+	if !ok {
+		return "", false
+	}
+	return strings.Join(strings.Fields(src[node.Span.Start.Offset:open+1]), " "), true
+}

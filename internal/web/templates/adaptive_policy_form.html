@@ -70,7 +70,9 @@
 							{{end}}
 							<div class="field">
 								<label for="body">Filter body</label>
+								{{if not .IsNew}}<div class="source-head mono">filter {{.Name}} {</div>{{end}}
 								<textarea id="body" name="body" rows="18" class="mono" spellcheck="false" required{{if not .CanSave}} disabled{{end}}>{{.Body}}</textarea>
+								{{if not .IsNew}}<div class="source-tail mono">}</div>{{end}}
 								<div class="hint">The statements between the block's braces.</div>
 								{{with index .Errs "body"}}<div class="field-error">{{.}}</div>{{end}}
 							</div>

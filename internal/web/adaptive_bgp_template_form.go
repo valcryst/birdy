@@ -14,10 +14,15 @@ const adaptiveBGPTemplatesPath = "/peers/templates"
 const adaptiveBGPTemplateForm = "adaptive_bgp_template_form.html"
 
 type adaptiveBGPTemplateView struct {
-	Active    string
-	ReadOnly  bool
-	IsNew     bool
-	Name      string
+	Active   string
+	ReadOnly bool
+	IsNew    bool
+	Name     string
+
+	// Head is the declaration line the body textarea leaves out, so the page can
+	// show the block the file keeps around the body.
+	Head string
+
 	Body      string
 	Clone     string
 	Parent    string
@@ -73,7 +78,11 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 		if template.Name != name {
 			continue
 		}
-		body, ok := adaptiveBGPTemplateBody(parsed, template.Span)
+		src, node, ok := adaptiveBGPTemplateSource(parsed, template.Span)
+		if !ok {
+			return v, false
+		}
+		body, ok := configmap.BGPTemplateBody(src, node)
 		if !ok {
 			return v, false
 		}
@@ -87,24 +96,26 @@ func fillAdaptiveBGPTemplateView(v adaptiveBGPTemplateView, parsed *birdcfg.Pars
 		v.Body = birdconf.MaskPasswords(body)
 		if v.IsNew {
 			v.Body = configmap.BGPTemplateCloneBody(body)
+		} else if head, ok := configmap.BGPTemplateHead(src, node); ok {
+			v.Head = head
 		}
 		return v, true
 	}
 	return v, false
 }
 
-func adaptiveBGPTemplateBody(parsed *birdcfg.ParsedConfig, span birdcfg.Span) (string, bool) {
+func adaptiveBGPTemplateSource(parsed *birdcfg.ParsedConfig, span birdcfg.Span) (string, *birdcfg.Node, bool) {
 	for _, file := range parsed.Files {
 		if file.Source.Path != span.File {
 			continue
 		}
 		for _, node := range file.Nodes {
 			if node.Span == span {
-				return configmap.BGPTemplateBody(file.Source.Text, node)
+				return file.Source.Text, node, true
 			}
 		}
 	}
-	return "", false
+	return "", nil, false
 }
 
 func (s *Server) saveAdaptiveBGPTemplate(w http.ResponseWriter, r *http.Request, remove bool) {

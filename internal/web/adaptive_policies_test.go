@@ -221,3 +221,22 @@ func TestAdaptivePolicyCreateAndEditStageTheBodyWithoutWritingFiles(t *testing.T
 		t.Errorf("an Adaptive route wrote the model: %v, want %v", after, model)
 	}
 }
+
+func TestAdaptivePolicyFormShowsTheBlockAroundTheBody(t *testing.T) {
+	env := policyEnv(t)
+
+	page := env.do(t, "GET", "/policies/orphan_export/edit", nil).Body.String()
+	for _, want := range []string{
+		`<div class="source-head mono">filter orphan_export {</div>`,
+		`<div class="source-tail mono">}</div>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the form should contain %q", want)
+		}
+	}
+
+	create := env.do(t, "GET", "/policies/new", nil).Body.String()
+	if strings.Contains(create, "source-head") || strings.Contains(create, "source-tail") {
+		t.Error("the create form has no name to wrap the body with on load")
+	}
+}

@@ -52,3 +52,23 @@ func clearBGPTemplateTestDraft(t *testing.T, env *testEnv) {
 		t.Fatalf("discard staged draft: ok=%v err=%v", ok, err)
 	}
 }
+
+func TestAdaptiveBGPTemplateFormShowsTheDeclarationLineItKeeps(t *testing.T) {
+	env := localPeerEnv(t)
+	writeAdaptiveFile(t, peerFile(env), adaptivePeerConf+"\ntemplate bgp child from verizon {\n  multihop 3;\n}\n")
+	adoptValidAdaptiveConfig(t, env)
+
+	for name, want := range map[string]string{
+		"verizon": "template bgp verizon {",
+		"child":   "template bgp child from verizon {",
+	} {
+		page := env.do(t, "GET", "/peers/templates/"+name+"/edit", nil).Body.String()
+		head := `<div class="source-head mono">` + want + `</div>`
+		if !strings.Contains(page, head) {
+			t.Errorf("%s: the form should contain %q", name, head)
+		}
+		if !strings.Contains(page, `<div class="source-tail mono">}</div>`) {
+			t.Errorf("%s: the form should close the block it edits", name)
+		}
+	}
+}

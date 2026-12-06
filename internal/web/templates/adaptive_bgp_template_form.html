@@ -26,7 +26,7 @@
 							<div class="field"><label for="file">Config file</label><select id="file" name="file"{{if .ReadOnly}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 						</div>
 						{{end}}
-						<div class="field"><label for="body">BIRD options</label><textarea id="body" name="body" class="mono" rows="16" spellcheck="false"{{if .ReadOnly}} disabled{{end}}>{{.Body}}</textarea></div>
+						<div class="field"><label for="body">BIRD options</label>{{if .Head}}<div class="source-head mono">{{.Head}}</div>{{end}}<textarea id="body" name="body" class="mono" rows="16" spellcheck="false"{{if .ReadOnly}} disabled{{end}}>{{.Body}}</textarea>{{if .Head}}<div class="source-tail mono">}</div>{{end}}</div>
 					</div>
 				</div>
 				<div class="form-actions">
