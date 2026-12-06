@@ -81,7 +81,7 @@ func TestPreview(t *testing.T) {
 	dash.StatusText, dash.StatusOK = sessionVerdict(dash.PollErr, len(dash.Sessions), dash.SessionDown, dash.SessionDisabled)
 
 	peer := SessionDetailView{
-		Active:     "peers",
+		Active:     "peers/all",
 		Tab:        "general",
 		Name:       "edge_v4",
 		Configured: true,
@@ -177,7 +177,7 @@ func TestPreview(t *testing.T) {
 		Multihop: 2, ImportLimitAction: "restart",
 	}
 
-	peersV := peersView{Active: "peers", Peers: []store.Peer{modelPeer, customer, disabled}, Flash: "Saved edge_v4",
+	peersV := peersView{Active: "peers/all", Peers: []store.Peer{modelPeer, customer, disabled}, Flash: "Saved edge_v4",
 		Live: map[string]protoRow{
 			"edge_v4": {Name: "edge_v4", Up: true, State: "up", Info: "Established",
 				HasCounts: true, Imported: 984213, Filtered: 118, Exported: 12},
@@ -202,7 +202,7 @@ func TestPreview(t *testing.T) {
 	}
 
 	sets := []store.PrefixSet{bogons, bogonsV6, announce}
-	formV := peerFormView{Active: "peers", Peer: modelPeer}
+	formV := peerFormView{Active: "peers/all", Peer: modelPeer}
 	for _, p := range allPolicies {
 		if p.IsImport() {
 			formV.Imports = append(formV.Imports, p)
@@ -217,11 +217,11 @@ func TestPreview(t *testing.T) {
 	leaky.Name, leaky.Role, leaky.RemoteASN = "leaky", store.RoleUpstream, 65001
 	expFull := store.Policy{ID: 112, Name: "EXPORT_FULL_TABLE", Direction: store.DirExport, AnnounceEverything: true, Builtin: true}
 	leaky.ExportPolicies = []store.Policy{expFull}
-	leakyV := peerFormView{Active: "peers", Peer: leaky, Imports: formV.Imports,
+	leakyV := peerFormView{Active: "peers/all", Peer: leaky, Imports: formV.Imports,
 		Exports: append(append([]store.Policy{}, formV.Exports...), expFull)}
 	leakyV.Preview, leakyV.PreviewErr, leakyV.Warnings = previewPeer(leaky, previewLibrary{sets: sets, policies: append(allPolicies, expFull), localASN: 65551})
 
-	policiesV := policiesView{Active: "policies", Imports: formV.Imports, Exports: formV.Exports,
+	policiesV := policiesView{Active: "policies/all", Imports: formV.Imports, Exports: formV.Exports,
 		InUse: map[int64]int{100: 2, 110: 1}, SetNames: map[int64]string{3: "ANNOUNCE_V4", 1: "BOGONS_V4"}}
 
 	// Peer templates: the list, a peer linked to one, and the template editor.
@@ -235,34 +235,34 @@ func TestPreview(t *testing.T) {
 		ImportLimit: 10000, ImportLimitAction: "restart", EnforceFirstAS: true, OriginPeerOnly: true, BGPRole: true, GracefulRestart: store.GRAware,
 		ImportPolicies: []store.Policy{impSanity}, ExportPolicies: []store.Policy{expDownstream}}
 	templates := []store.PeerTemplate{customersTemplate, ixTemplate, transitTemplate}
-	templatesV := peerTemplatesView{Active: "peers", Templates: templates, Usage: map[int64]int{1: 31, 2: 2, 3: 4},
+	templatesV := peerTemplatesView{Active: "peers/templates", Templates: templates, Usage: map[int64]int{1: 31, 2: 2, 3: 4},
 		Flash: "Saved template IX_PEERS. Its 31 linked peers were updated. Review them under Changes and apply to take effect on the router."}
 
 	linked := store.Peer{ID: 4, Name: "lonap_rs1", Description: "LONAP route server 1", Enabled: true,
 		NeighborIP: "198.51.100.20", RemoteASN: 64510, LocalIP: "198.51.100.2", Password: "hunter2",
 		ImportLimitAction: "restart"}
 	ixTemplate.ApplyTo(&linked)
-	linkedV := peerFormView{Active: "peers", Peer: linked, Imports: formV.Imports, Exports: formV.Exports,
+	linkedV := peerFormView{Active: "peers/all", Peer: linked, Imports: formV.Imports, Exports: formV.Exports,
 		Templates: templates, TemplateData: map[int64]templateFormData{}}
 	for _, t := range templates {
 		linkedV.TemplateData[t.ID] = formDataFor(t)
 	}
 	linkedV.Preview, linkedV.PreviewErr, linkedV.Warnings = previewPeer(linked, previewLibrary{sets: sets, policies: allPolicies, templates: templates, localASN: 65551})
 
-	templateFormV := peerFormView{Active: "peers", IsTemplate: true, Template: ixTemplate, Peer: displayPeer(ixTemplate),
+	templateFormV := peerFormView{Active: "peers/templates", IsTemplate: true, Template: ixTemplate, Peer: displayPeer(ixTemplate),
 		Usage: 31, Imports: formV.Imports, Exports: formV.Exports}
 	templateSample := samplePeer(ixTemplate, 0)
 	templateFormV.Preview, templateFormV.PreviewErr, templateFormV.Warnings = previewPeer(templateSample, previewLibrary{sets: sets, policies: allPolicies, templates: []store.PeerTemplate{ixTemplate}, localASN: 65551})
 	templateFormV.Warnings = attributeToTemplate(templateFormV.Warnings, templateSample.Name, ixTemplate.Name)
 
-	polFormV := policyFormView{Active: "policies", Policy: impSanity, Sets: []store.PrefixSet{announce}}
+	polFormV := policyFormView{Active: "policies/all", Policy: impSanity, Sets: []store.PrefixSet{announce}}
 	polFormV.Preview, polFormV.PreviewErr = previewPolicy(impSanity, sets, nil, nil, nil, 65551)
-	expFormV := policyFormView{Active: "policies", Policy: expDownstream, Sets: []store.PrefixSet{announce}}
+	expFormV := policyFormView{Active: "policies/all", Policy: expDownstream, Sets: []store.PrefixSet{announce}}
 	expFormV.Preview, expFormV.PreviewErr = previewPolicy(expDownstream, sets, nil, nil, nil, 65551)
 
-	setsV := prefixSetsView{Active: "library", Sets: []store.PrefixSet{announce}, InUse: map[int64]int{3: 1}}
+	setsV := prefixSetsView{Active: "library/prefix-sets", Sets: []store.PrefixSet{announce}, InUse: map[int64]int{3: 1}}
 
-	setFormV := prefixSetFormView{Active: "library", Set: announce}
+	setFormV := prefixSetFormView{Active: "library/prefix-sets", Set: announce}
 	setFormV.Preview, setFormV.PreviewErr = previewPrefixSet(setFormV.Set)
 
 	// A changes view with a real diff: pretend the running config is an older
@@ -281,7 +281,7 @@ func TestPreview(t *testing.T) {
 	hunks := birdconf.Diff(oldCfg, candidate, 3)
 	added, removed := birdconf.Stat(hunks)
 	changesV := changesView{
-		Active: "changes", Tab: "config", Candidate: candidate,
+		Active: "changes/candidate", Tab: "config", Candidate: candidate,
 		CandidateLines: candidateLines(candidate),
 		LivePath:       "/etc/bird/bird.conf",
 		Hunks:          hunks, Added: added, Removed: removed, Warnings: birdconf.Lint(changesIn),

@@ -125,7 +125,7 @@ func (s *Server) saveAdaptivePeerClone(w http.ResponseWriter, r *http.Request, s
 // files do not declare is errAdaptivePeerMissing; everything else that stops a clone is
 // a sentence on the page, so the form still shows what it read.
 func (s *Server) adaptivePeerCloneForm(source string) (adaptivePeerCloneView, error) {
-	v := adaptivePeerCloneView{Active: "peers", ReadOnly: s.readOnly, Source: source, Errs: map[string]string{}}
+	v := adaptivePeerCloneView{Active: "peers/new", ReadOnly: s.readOnly, Source: source, Errs: map[string]string{}}
 	files, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

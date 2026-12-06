@@ -66,7 +66,7 @@ type adaptiveASSetFormView struct {
 }
 
 func (s *Server) handleAdaptiveASSetsList(w http.ResponseWriter, r *http.Request) {
-	v := adaptiveASSetsView{Active: "library", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
+	v := adaptiveASSetsView{Active: "library/as-sets", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -219,7 +219,7 @@ func (s *Server) handleAdaptiveASSetRefresh(w http.ResponseWriter, r *http.Reque
 // adaptiveASSetForm reads the files once and builds the page of one set; an empty
 // name is the create form.
 func (s *Server) adaptiveASSetForm(name string) (adaptiveASSetFormView, error) {
-	v := adaptiveASSetFormView{Active: "library", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptiveASSetFormView{Active: "library/as-sets", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

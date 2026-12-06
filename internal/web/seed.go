@@ -192,7 +192,7 @@ func (s *Server) handleSeedPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, s.log, "seed.html", seedView{
-		Active: "peers", ReadOnly: s.readOnly, Rows: rows, Message: msg, Templates: templates,
+		Active: "peers/all", ReadOnly: s.readOnly, Rows: rows, Message: msg, Templates: templates,
 	})
 }
 

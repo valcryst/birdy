@@ -59,7 +59,7 @@ type adaptiveCommunityFormView struct {
 }
 
 func (s *Server) handleAdaptiveCommunitiesList(w http.ResponseWriter, r *http.Request) {
-	v := adaptiveCommunitiesView{Active: "library", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
+	v := adaptiveCommunitiesView{Active: "library/communities", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -194,7 +194,7 @@ func (s *Server) handleAdaptiveCommunityDelete(w http.ResponseWriter, r *http.Re
 }
 
 func (s *Server) adaptiveCommunityForm(name string) (adaptiveCommunityFormView, error) {
-	v := adaptiveCommunityFormView{Active: "library", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptiveCommunityFormView{Active: "library/communities", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

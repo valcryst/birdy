@@ -50,14 +50,14 @@ func (s *Server) buildASSetsView() (asSetsView, error) {
 		}
 		inUse[as.ID] = n
 	}
-	return asSetsView{Active: "library", ReadOnly: s.readOnly, Bgpq4: s.bgpq4Bin != "", Sets: sets, InUse: inUse}, nil
+	return asSetsView{Active: "library/as-sets", ReadOnly: s.readOnly, Bgpq4: s.bgpq4Bin != "", Sets: sets, InUse: inUse}, nil
 }
 
 func (s *Server) selectedASSetsView(r *http.Request) (asSetsView, error) {
 	if selectedInstanceID(r) == 0 {
 		return s.buildASSetsView()
 	}
-	v := asSetsView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := asSetsView{Active: "library/as-sets", ReadOnly: true, remoteState: remoteState{Remote: true}}
 	if err := s.remoteModelView(r, "as-sets", &v); err != nil {
 		v.RemoteErr = "Could not read the remote AS sets: " + err.Error()
 	}
@@ -103,7 +103,7 @@ func (s *Server) handleASSetNew(w http.ResponseWriter, r *http.Request) {
 		s.handleAdaptiveASSetForm(w, r)
 		return
 	}
-	s.renderASSetForm(w, asSetFormView{Active: "library", ReadOnly: s.readOnly, IsNew: true})
+	s.renderASSetForm(w, asSetFormView{Active: "library/as-sets", ReadOnly: s.readOnly, IsNew: true})
 }
 
 func (s *Server) handleASSetEdit(w http.ResponseWriter, r *http.Request) {
@@ -118,7 +118,7 @@ func (s *Server) handleASSetEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderASSetForm(w, asSetFormView{
-		Active: "library", ReadOnly: s.readOnly, Set: as,
+		Active: "library/as-sets", ReadOnly: s.readOnly, Set: as,
 		EntryText: store.FormatASNRanges(as.Entries),
 	})
 }
@@ -217,7 +217,7 @@ func (s *Server) handleASSetSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderASSetForm(w, asSetFormView{
-		Active: "library", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"),
+		Active: "library/as-sets", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"),
 		Set: as, EntryText: entryText, Errs: errs,
 	})
 }

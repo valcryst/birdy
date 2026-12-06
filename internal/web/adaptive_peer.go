@@ -105,7 +105,7 @@ type adaptiveDraftStatus struct {
 }
 
 func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request) {
-	v := adaptivePeersView{Active: "peers", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
+	v := adaptivePeersView{Active: "peers/all", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -419,7 +419,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 // the files do not declare is errAdaptivePeerMissing; everything else that stops
 // an edit is a sentence on the page, so the form still shows what it read.
 func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
-	v := adaptivePeerFormView{Active: "peers", ReadOnly: s.readOnly, Name: name, SetName: name, Errs: map[string]string{}}
+	v := adaptivePeerFormView{Active: "peers/all", ReadOnly: s.readOnly, Name: name, SetName: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

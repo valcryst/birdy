@@ -35,14 +35,14 @@ func (s *Server) buildStaticRoutesView() (staticRoutesView, error) {
 	if err != nil {
 		return staticRoutesView{}, fmt.Errorf("list static routes: %w", err)
 	}
-	return staticRoutesView{Active: "library", ReadOnly: s.readOnly, Routes: routes}, nil
+	return staticRoutesView{Active: "library/static-routes", ReadOnly: s.readOnly, Routes: routes}, nil
 }
 
 func (s *Server) selectedStaticRoutesView(r *http.Request) (staticRoutesView, error) {
 	if selectedInstanceID(r) == 0 {
 		return s.buildStaticRoutesView()
 	}
-	v := staticRoutesView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := staticRoutesView{Active: "library/static-routes", ReadOnly: true, remoteState: remoteState{Remote: true}}
 	if err := s.remoteModelView(r, "static-routes", &v); err != nil {
 		v.RemoteErr = "Could not read the remote static routes: " + err.Error()
 	}
@@ -89,7 +89,7 @@ func (s *Server) handleStaticRouteNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderStaticRouteForm(w, staticRouteFormView{
-		Active: "library", ReadOnly: s.readOnly, IsNew: true,
+		Active: "library/static-routes", ReadOnly: s.readOnly, IsNew: true,
 		Route: store.StaticRoute{Action: store.StaticVia, Enabled: true},
 	})
 }
@@ -106,7 +106,7 @@ func (s *Server) handleStaticRouteEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderStaticRouteForm(w, staticRouteFormView{
-		Active: "library", ReadOnly: s.readOnly, Route: route,
+		Active: "library/static-routes", ReadOnly: s.readOnly, Route: route,
 	})
 }
 
@@ -141,7 +141,7 @@ func (s *Server) handleStaticRouteSave(w http.ResponseWriter, r *http.Request) {
 	errs := route.Validate()
 	if len(errs) > 0 {
 		s.renderStaticRouteForm(w, staticRouteFormView{
-			Active: "library", ReadOnly: s.readOnly, IsNew: isNew, Route: route, Errs: errs,
+			Active: "library/static-routes", ReadOnly: s.readOnly, IsNew: isNew, Route: route, Errs: errs,
 		})
 		return
 	}
@@ -155,7 +155,7 @@ func (s *Server) handleStaticRouteSave(w http.ResponseWriter, r *http.Request) {
 	if isUniqueViolation(err) {
 		errs["prefix"] = "A static route for this prefix already exists. Edit that one instead."
 		s.renderStaticRouteForm(w, staticRouteFormView{
-			Active: "library", ReadOnly: s.readOnly, IsNew: isNew, Route: route, Errs: errs,
+			Active: "library/static-routes", ReadOnly: s.readOnly, IsNew: isNew, Route: route, Errs: errs,
 		})
 		return
 	}

@@ -87,7 +87,7 @@ type adaptiveStaticRouteFormView struct {
 }
 
 func (s *Server) handleAdaptiveStaticRoutesList(w http.ResponseWriter, r *http.Request) {
-	v := adaptiveStaticRoutesView{Active: "library", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
+	v := adaptiveStaticRoutesView{Active: "library/static-routes", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -244,7 +244,7 @@ func (s *Server) handleAdaptiveStaticRouteDelete(w http.ResponseWriter, r *http.
 }
 
 func (s *Server) adaptiveStaticRouteForm(id string) (adaptiveStaticRouteFormView, error) {
-	v := adaptiveStaticRouteFormView{Active: "library", ReadOnly: s.readOnly,
+	v := adaptiveStaticRouteFormView{Active: "library/static-routes", ReadOnly: s.readOnly,
 		IsNew: id == "", ID: id, Action: store.StaticVia, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {

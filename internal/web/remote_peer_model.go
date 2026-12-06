@@ -49,7 +49,7 @@ type remoteModelPeerState struct {
 
 func (s *Server) handleRemoteModelPeer(w http.ResponseWriter, r *http.Request) {
 	v := remoteModelPeerView{
-		Active: "peers", remoteState: remoteState{Remote: true},
+		Active: "peers/all", remoteState: remoteState{Remote: true},
 		InstanceID: selectedInstanceID(r), Name: r.PathValue("name"), Flash: s.flashMsg(w, r),
 	}
 	instance, ok, err := s.store.GetInstance(v.InstanceID)

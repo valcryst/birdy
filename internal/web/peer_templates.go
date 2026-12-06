@@ -107,14 +107,14 @@ func (s *Server) buildPeerTemplatesView() (peerTemplatesView, error) {
 	if err != nil {
 		return peerTemplatesView{}, fmt.Errorf("template usage: %w", err)
 	}
-	return peerTemplatesView{Active: "peers", ReadOnly: s.readOnly, Templates: templates, Usage: usage}, nil
+	return peerTemplatesView{Active: "peers/templates", ReadOnly: s.readOnly, Templates: templates, Usage: usage}, nil
 }
 
 func (s *Server) selectedPeerTemplatesView(r *http.Request) (peerTemplatesView, error) {
 	if selectedInstanceID(r) == 0 {
 		return s.buildPeerTemplatesView()
 	}
-	v := peerTemplatesView{Active: "peers", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := peerTemplatesView{Active: "peers/templates", ReadOnly: true, remoteState: remoteState{Remote: true}}
 	if err := s.remoteModelView(r, "peer-templates", &v); err != nil {
 		v.RemoteErr = "Could not read the remote peer templates: " + err.Error()
 	}
@@ -162,7 +162,7 @@ func (s *Server) handlePeerTemplateNew(w http.ResponseWriter, r *http.Request) {
 	if s.showAdaptiveBGPTemplateForm(w, r) {
 		return
 	}
-	v := peerFormView{Active: "peers", ReadOnly: s.readOnly, IsNew: true, IsTemplate: true}
+	v := peerFormView{Active: "peers/templates", ReadOnly: s.readOnly, IsNew: true, IsTemplate: true}
 	if from := r.URL.Query().Get("from"); from != "" {
 		src, err := s.store.GetPeerByName(from)
 		if err == nil {
@@ -203,7 +203,7 @@ func (s *Server) handlePeerTemplateEdit(w http.ResponseWriter, r *http.Request) 
 // templateFormView builds the editor view for a stored template, including
 // how many peers a save would rewrite — the one number the editor must show.
 func (s *Server) templateFormView(t store.PeerTemplate, isNew bool) peerFormView {
-	v := peerFormView{Active: "peers", ReadOnly: s.readOnly, IsNew: isNew, IsTemplate: true, Template: t, Peer: displayPeer(t)}
+	v := peerFormView{Active: "peers/templates", ReadOnly: s.readOnly, IsNew: isNew, IsTemplate: true, Template: t, Peer: displayPeer(t)}
 	if usage, err := s.store.TemplateUsage(); err == nil {
 		v.Usage = usage[t.ID]
 	}

@@ -41,7 +41,7 @@ type SessionDetailView struct {
 func (v SessionDetailView) HasHistory() bool { return len(v.Imported) >= 2 }
 
 func (s *Server) buildSessionDetailView(ctx context.Context, name string) SessionDetailView {
-	v := SessionDetailView{Active: "peers", ReadOnly: s.readOnly, Name: name}
+	v := SessionDetailView{Active: "peers/all", ReadOnly: s.readOnly, Name: name}
 	if _, err := s.store.GetPeerByName(name); err == nil {
 		v.Configured = true
 	}
@@ -82,7 +82,7 @@ func (s *Server) selectedSessionDetailView(r *http.Request) SessionDetailView {
 	if id == 0 {
 		return s.buildSessionDetailView(r.Context(), name)
 	}
-	v := SessionDetailView{Active: "peers", ReadOnly: true, Name: name, InstanceRemote: true}
+	v := SessionDetailView{Active: "peers/all", ReadOnly: true, Name: name, InstanceRemote: true}
 	instance, ok, err := s.store.GetInstance(id)
 	if err != nil || !ok {
 		v.Err = "The selected Birdy instance is unavailable."
@@ -101,7 +101,7 @@ func (s *Server) selectedSessionDetailView(r *http.Request) SessionDetailView {
 		v.Err = "The remote Birdy returned invalid peer data."
 		return v
 	}
-	remote.Active, remote.ReadOnly, remote.Name = "peers", true, name
+	remote.Active, remote.ReadOnly, remote.Name = "peers/all", true, name
 	remote.InstanceRemote, remote.InstanceName = true, instance.Name
 	if remote.Err != "" {
 		remote.Err = "The remote BIRD reported: " + remote.Err

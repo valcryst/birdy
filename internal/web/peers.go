@@ -126,7 +126,7 @@ func (s *Server) handlePeersList(w http.ResponseWriter, r *http.Request) {
 	offset, limit := parsePageParams(r)
 	page := pageSlice(peers, offset, limit)
 	render(w, s.log, "peers.html", peersView{
-		Active: "peers", ReadOnly: s.readOnly, Peers: page, Live: s.liveStates(),
+		Active: "peers/all", ReadOnly: s.readOnly, Peers: page, Live: s.liveStates(),
 		Pager: pagerFor(r, offset, limit, len(page), len(peers)),
 		Flash: s.flashMsg(w, r), Templates: templates,
 	})
@@ -156,7 +156,7 @@ func (s *Server) handlePeerNew(w http.ResponseWriter, r *http.Request) {
 			}
 			src.ID, src.Name, src.NeighborIP, src.LocalIP, src.Interface, src.TransportEndpoint, src.RemoteASN, src.Password = 0, "", "", "", "", "", 0, ""
 			src.Drained = false // a fresh session is not in maintenance
-			s.renderPeerForm(w, peerFormView{Active: "peers", ReadOnly: s.readOnly, IsNew: true, Peer: src, ClonedFrom: from})
+			s.renderPeerForm(w, peerFormView{Active: "peers/new", ReadOnly: s.readOnly, IsNew: true, Peer: src, ClonedFrom: from})
 			return
 		}
 		// Source gone — fall through to a blank form rather than 404.
@@ -175,7 +175,7 @@ func (s *Server) handlePeerNew(w http.ResponseWriter, r *http.Request) {
 	if name := r.URL.Query().Get("template"); name != "" {
 		if t, err := s.store.GetPeerTemplateByName(name); err == nil {
 			t.ApplyTo(&p)
-			s.renderPeerForm(w, peerFormView{Active: "peers", ReadOnly: s.readOnly, IsNew: true, Peer: p})
+			s.renderPeerForm(w, peerFormView{Active: "peers/new", ReadOnly: s.readOnly, IsNew: true, Peer: p})
 			return
 		}
 	}
@@ -188,7 +188,7 @@ func (s *Server) handlePeerNew(w http.ResponseWriter, r *http.Request) {
 	if pol, err := s.store.GetPolicyByName("EXPORT_OWN"); err == nil {
 		p.ExportPolicies = []store.Policy{pol}
 	}
-	s.renderPeerForm(w, peerFormView{Active: "peers", ReadOnly: s.readOnly, IsNew: true, Peer: p})
+	s.renderPeerForm(w, peerFormView{Active: "peers/new", ReadOnly: s.readOnly, IsNew: true, Peer: p})
 }
 
 func (s *Server) handlePeerEdit(w http.ResponseWriter, r *http.Request) {
@@ -210,7 +210,7 @@ func (s *Server) handlePeerEdit(w http.ResponseWriter, r *http.Request) {
 		s.serverError(w, "peer policies", err)
 		return
 	}
-	s.renderPeerForm(w, peerFormView{Active: "peers", ReadOnly: s.readOnly, Peer: p})
+	s.renderPeerForm(w, peerFormView{Active: "peers/all", ReadOnly: s.readOnly, Peer: p})
 }
 
 // peerFromForm reads a peer out of the posted form. It never trusts anything:
@@ -396,7 +396,16 @@ func (s *Server) handlePeerSave(w http.ResponseWriter, r *http.Request) {
 	if all, aerr := s.store.ListPolicies(); aerr == nil {
 		p.ImportPolicies, p.ExportPolicies = s.resolvePolicies(all, importIDs), s.resolvePolicies(all, exportIDs)
 	}
-	s.renderPeerForm(w, peerFormView{Active: "peers", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Peer: p, Errs: errs})
+	s.renderPeerForm(w, peerFormView{Active: peerFormNav(isNew), ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Peer: p, Errs: errs})
+}
+
+// peerFormNav keeps the sidebar on the page that is being re-rendered: a refused
+// save must not mark "All peers" for a form the operator opened as a new one.
+func peerFormNav(isNew bool) string {
+	if isNew {
+		return "peers/new"
+	}
+	return "peers/all"
 }
 
 // handlePeersAttach links every selected peer to one template — or, with no

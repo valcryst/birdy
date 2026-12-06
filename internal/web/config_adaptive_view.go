@@ -14,7 +14,7 @@ import (
 // checks, and the apply state the page offers.
 func (s *Server) buildAdaptiveChangesView(r *http.Request) (changesView, error) {
 	v := changesView{
-		Active:       "changes",
+		Active:       "changes/candidate",
 		ReadOnly:     s.readOnly,
 		LivePath:     s.birdConfPath,
 		Tab:          tabParam(r, "config", "diff"),

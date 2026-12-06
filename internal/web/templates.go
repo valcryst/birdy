@@ -37,6 +37,20 @@ var funcs = template.FuncMap{
 	"remoteLink": func(v any, path string) bool {
 		return !isRemoteView(v) || remoteLinkServed(path)
 	},
+	// navGroup is the sidebar group a page names as active. A page that sits on a
+	// sub-item names it after a slash, so the group stays tinted either way.
+	"navGroup": func(active string) string {
+		group, _, _ := strings.Cut(active, "/")
+		return group
+	},
+	// subnavCurrent marks the sidebar sub-item the page is on. Keys are the same
+	// "group/item" values pages carry in Active.
+	"subnavCurrent": func(active, key string) template.HTMLAttr {
+		if active != key {
+			return ""
+		}
+		return template.HTMLAttr(` class="active" aria-current="page"`)
+	},
 	// libraryNav bundles the tab and the page's view: a template invocation takes
 	// one argument, and every tab has to be gated by the view it renders.
 	"libraryNav": func(v any, tab string) libraryNavView {

@@ -72,7 +72,7 @@ func (s *Server) handleAdaptivePeerNew(w http.ResponseWriter, r *http.Request) {
 // adaptivePeerNewForm reads the files once and builds the create form. A refused save
 // calls it again, so the template list is always the one the files declare now.
 func (s *Server) adaptivePeerNewForm() adaptivePeerNewView {
-	v := adaptivePeerNewView{Active: "peers", ReadOnly: s.readOnly, Errs: map[string]string{}}
+	v := adaptivePeerNewView{Active: "peers/new", ReadOnly: s.readOnly, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

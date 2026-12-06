@@ -66,7 +66,7 @@ type adaptivePrefixSetFormView struct {
 }
 
 func (s *Server) handleAdaptivePrefixSetsList(w http.ResponseWriter, r *http.Request) {
-	v := adaptivePrefixSetsView{Active: "library", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
+	v := adaptivePrefixSetsView{Active: "library/prefix-sets", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -211,7 +211,7 @@ func (s *Server) handleAdaptivePrefixSetToggle(w http.ResponseWriter, r *http.Re
 // adaptivePrefixSetForm reads the files once and builds the page of one set; an
 // empty name is the create form.
 func (s *Server) adaptivePrefixSetForm(name string) (adaptivePrefixSetFormView, error) {
-	v := adaptivePrefixSetFormView{Active: "library", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptivePrefixSetFormView{Active: "library/prefix-sets", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

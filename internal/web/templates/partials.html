@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/static/brand/favicon.svg">
-<link rel="stylesheet" href="/static/style.css?v=dev-ui42">
+<link rel="stylesheet" href="/static/style.css?v=dev-ui43">
 <link rel="stylesheet" href="/static/ng-dark.css">
 <script src="/static/theme-bootstrap.js?v=dev-ui15"></script>
 <script src="/static/theme.js?v=dev-ui16" defer></script>
@@ -125,15 +125,15 @@
 		{{if remoteLink . "/timeline"}}<a href="/timeline" title="Timeline" class="{{if eq .Active "timeline"}}active{{end}}">{{template "icon-clock"}}<span class="nav-copy">Timeline</span></a>{{end}}
 
 		<div class="nav-label">Manage</div>
-		{{if remoteLink . "/peers"}}<a href="/peers" title="Peers" class="{{if eq .Active "peers"}}active{{end}}">{{template "icon-peers"}}<span class="nav-copy">Peers</span></a>{{end}}
-		{{if and (eq .Active "peers") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/peers">All peers</a><a href="/peers/templates">Templates</a><a href="/peers/new">Add peer</a><a href="/changes">Validate changes</a></div>{{end}}
+		{{if remoteLink . "/peers"}}<a href="/peers" title="Peers" class="{{if eq (navGroup .Active) "peers"}}active{{end}}">{{template "icon-peers"}}<span class="nav-copy">Peers</span></a>{{end}}
+		{{if and (eq (navGroup .Active) "peers") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/peers"{{subnavCurrent .Active "peers/all"}}>All peers</a><a href="/peers/templates"{{subnavCurrent .Active "peers/templates"}}>Templates</a><a href="/peers/new"{{subnavCurrent .Active "peers/new"}}>Add peer</a><a href="/changes">Validate changes</a></div>{{end}}
 		{{if remoteLink . "/policies"}}
-		<a href="/policies" title="Policies" class="{{if eq .Active "policies"}}active{{end}}">{{template "icon-filter"}}<span class="nav-copy">Policies</span></a>
-		{{if and (eq .Active "policies") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/policies">All policies</a><a href="/policies/new">Add policy</a></div>{{end}}{{end}}
-		{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" title="Library" class="{{if eq .Active "library"}}active{{end}}">{{template "icon-library"}}<span class="nav-copy">Library</span></a>
-		{{if and (eq .Active "library") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/library/prefix-sets">Prefix sets</a><a href="/library/as-sets">AS sets</a><a href="/library/communities">Communities</a><a href="/library/static-routes">Static routes</a></div>{{end}}{{end}}
-		{{if remoteLink . "/changes"}}<a href="/changes" title="Changes" class="{{if eq .Active "changes"}}active{{end}}">{{template "icon-changes"}}<span class="nav-copy">Changes</span><span id="changes-nav-indicator" class="nav-status-dot" hidden aria-label=""></span></a>
-		{{if and (eq .Active "changes") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/changes">Candidate</a><a href="/changes/history">Apply history</a></div>{{end}}{{end}}
+		<a href="/policies" title="Policies" class="{{if eq (navGroup .Active) "policies"}}active{{end}}">{{template "icon-filter"}}<span class="nav-copy">Policies</span></a>
+		{{if and (eq (navGroup .Active) "policies") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/policies"{{subnavCurrent .Active "policies/all"}}>All policies</a><a href="/policies/new"{{subnavCurrent .Active "policies/new"}}>Add policy</a></div>{{end}}{{end}}
+		{{if remoteLink . "/library/prefix-sets"}}<a href="/library/prefix-sets" title="Library" class="{{if eq (navGroup .Active) "library"}}active{{end}}">{{template "icon-library"}}<span class="nav-copy">Library</span></a>
+		{{if and (eq (navGroup .Active) "library") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/library/prefix-sets"{{subnavCurrent .Active "library/prefix-sets"}}>Prefix sets</a><a href="/library/as-sets"{{subnavCurrent .Active "library/as-sets"}}>AS sets</a><a href="/library/communities"{{subnavCurrent .Active "library/communities"}}>Communities</a><a href="/library/static-routes"{{subnavCurrent .Active "library/static-routes"}}>Static routes</a></div>{{end}}{{end}}
+		{{if remoteLink . "/changes"}}<a href="/changes" title="Changes" class="{{if eq (navGroup .Active) "changes"}}active{{end}}">{{template "icon-changes"}}<span class="nav-copy">Changes</span><span id="changes-nav-indicator" class="nav-status-dot" hidden aria-label=""></span></a>
+		{{if and (eq (navGroup .Active) "changes") (not (remoteView .))}}<div class="sidebar-subnav"><a href="/changes"{{subnavCurrent .Active "changes/candidate"}}>Candidate</a><a href="/changes/history"{{subnavCurrent .Active "changes/history"}}>Apply history</a></div>{{end}}{{end}}
 
 		{{if or (remoteLink . "/rpki") (remoteLink . "/bmp")}}<div class="nav-label">Protect</div>{{end}}
 		{{if remoteLink . "/rpki"}}<a href="/rpki" title="RPKI" class="{{if eq .Active "rpki"}}active{{end}}">{{template "icon-shield"}}<span class="nav-copy">RPKI</span></a>{{end}}

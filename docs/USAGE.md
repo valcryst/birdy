@@ -866,9 +866,9 @@ button.
 ### Navigating and editing safely
 
 - The sidebar can be collapsed on wide screens and shows contextual links for
-  the section you are working in. Its state, compact table density, and
-  dashboard columns are stored in the browser; your theme is saved on your
-  account instead (see below).
+  the section you are working in, with the current page marked below the
+  section. Its state, compact table density, and dashboard columns are stored
+  in the browser; your theme is saved on your account instead (see below).
 - Press **Ctrl/Cmd+K** to open the command palette. It searches pages and common
   creation actions; arrow keys select a result and Enter opens it.
 - The top bar always identifies the selected router. A banner appears while a

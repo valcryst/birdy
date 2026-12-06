@@ -105,7 +105,7 @@ type remotePeersView struct {
 
 func (s *Server) handleRemotePeers(w http.ResponseWriter, r *http.Request) {
 	v := remotePeersView{DashboardView: s.selectedDashboardView(r), remoteState: remoteState{Remote: true}}
-	v.Active, v.ReadOnly = "peers", true
+	v.Active, v.ReadOnly = "peers/all", true
 	v.Flash = s.flashMsg(w, r)
 	// A failed session read already says the target is unreachable; asking it for
 	// its capabilities as well would only add a second failure to the same page.

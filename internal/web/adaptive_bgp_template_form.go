@@ -47,7 +47,7 @@ func (s *Server) showAdaptiveBGPTemplateForm(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) adaptiveBGPTemplateFormView(name, clone string) (adaptiveBGPTemplateView, bool) {
-	v := adaptiveBGPTemplateView{Active: "peers", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Clone: clone}
+	v := adaptiveBGPTemplateView{Active: "peers/templates", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Clone: clone}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

@@ -48,14 +48,14 @@ func (s *Server) buildPrefixSetsView() (prefixSetsView, error) {
 		}
 		inUse[ps.ID] = n
 	}
-	return prefixSetsView{Active: "library", ReadOnly: s.readOnly, Sets: sets, InUse: inUse}, nil
+	return prefixSetsView{Active: "library/prefix-sets", ReadOnly: s.readOnly, Sets: sets, InUse: inUse}, nil
 }
 
 func (s *Server) selectedPrefixSetsView(r *http.Request) (prefixSetsView, error) {
 	if selectedInstanceID(r) == 0 {
 		return s.buildPrefixSetsView()
 	}
-	v := prefixSetsView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := prefixSetsView{Active: "library/prefix-sets", ReadOnly: true, remoteState: remoteState{Remote: true}}
 	if err := s.remoteModelView(r, "prefix-sets", &v); err != nil {
 		v.RemoteErr = "Could not read the remote prefix sets: " + err.Error()
 	}
@@ -102,7 +102,7 @@ func (s *Server) handlePrefixSetNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderPrefixSetForm(w, prefixSetFormView{
-		Active: "library", ReadOnly: s.readOnly, IsNew: true,
+		Active: "library/prefix-sets", ReadOnly: s.readOnly, IsNew: true,
 		Set: store.PrefixSet{Family: store.FamilyV4, OriginateAction: store.OriginateBlackhole},
 	})
 }
@@ -118,7 +118,7 @@ func (s *Server) handlePrefixSetEdit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.renderPrefixSetForm(w, prefixSetFormView{Active: "library", ReadOnly: s.readOnly, Set: ps})
+	s.renderPrefixSetForm(w, prefixSetFormView{Active: "library/prefix-sets", ReadOnly: s.readOnly, Set: ps})
 }
 
 // prefixSetFromForm parses the textarea of prefixes. One entry per line, with
@@ -209,7 +209,7 @@ func (s *Server) handlePrefixSetSave(w http.ResponseWriter, r *http.Request) {
 		s.flashRedirect(w, r, "/library/prefix-sets", "Saved "+ps.Name, false)
 		return
 	}
-	s.renderPrefixSetForm(w, prefixSetFormView{Active: "library", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Set: ps, Errs: errs})
+	s.renderPrefixSetForm(w, prefixSetFormView{Active: "library/prefix-sets", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Set: ps, Errs: errs})
 }
 
 func (s *Server) handlePrefixSetDelete(w http.ResponseWriter, r *http.Request) {

@@ -225,7 +225,7 @@ func (s *Server) buildChangesView(r *http.Request) (changesView, error) {
 // it differs from what bird.conf holds.
 func (s *Server) buildNativeChangesView(r *http.Request) (changesView, error) {
 	v := changesView{
-		Active:       "changes",
+		Active:       "changes/candidate",
 		ReadOnly:     s.readOnly,
 		LivePath:     s.birdConfPath,
 		Tab:          tabParam(r, "config", "diff"),
@@ -342,7 +342,7 @@ func (s *Server) selectedChangesView(r *http.Request) (changesView, error) {
 	if id == 0 {
 		return s.buildChangesView(r)
 	}
-	v := changesView{Active: "changes", remoteState: remoteState{Remote: true}}
+	v := changesView{Active: "changes/candidate", remoteState: remoteState{Remote: true}}
 	if err := s.remoteChanges(r, id, &v); err != nil {
 		v.RemoteErr = remoteChangesFailure + err.Error()
 	}

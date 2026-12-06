@@ -28,7 +28,7 @@ type adaptivePeerTemplateUse struct {
 }
 
 func (s *Server) handleAdaptivePeerTemplates(w http.ResponseWriter, r *http.Request) {
-	v := adaptivePeerTemplatesView{Active: "peers", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
+	v := adaptivePeerTemplatesView{Active: "peers/templates", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()

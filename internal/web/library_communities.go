@@ -38,14 +38,14 @@ func (s *Server) buildCommunitiesView() (communitiesView, error) {
 	if err != nil {
 		return communitiesView{}, fmt.Errorf("list communities: %w", err)
 	}
-	return communitiesView{Active: "library", ReadOnly: s.readOnly, Defs: defs}, nil
+	return communitiesView{Active: "library/communities", ReadOnly: s.readOnly, Defs: defs}, nil
 }
 
 func (s *Server) selectedCommunitiesView(r *http.Request) (communitiesView, error) {
 	if selectedInstanceID(r) == 0 {
 		return s.buildCommunitiesView()
 	}
-	v := communitiesView{Active: "library", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := communitiesView{Active: "library/communities", ReadOnly: true, remoteState: remoteState{Remote: true}}
 	if err := s.remoteModelView(r, "communities", &v); err != nil {
 		v.RemoteErr = "Could not read the remote communities: " + err.Error()
 	}
@@ -91,7 +91,7 @@ func (s *Server) handleCommunityNew(w http.ResponseWriter, r *http.Request) {
 		s.handleAdaptiveCommunityForm(w, r)
 		return
 	}
-	s.renderCommunityForm(w, communityFormView{Active: "library", ReadOnly: s.readOnly, IsNew: true})
+	s.renderCommunityForm(w, communityFormView{Active: "library/communities", ReadOnly: s.readOnly, IsNew: true})
 }
 
 func (s *Server) handleCommunityEdit(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +106,7 @@ func (s *Server) handleCommunityEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderCommunityForm(w, communityFormView{
-		Active: "library", ReadOnly: s.readOnly, Def: cd, Value: communityValueText(cd),
+		Active: "library/communities", ReadOnly: s.readOnly, Def: cd, Value: communityValueText(cd),
 	})
 }
 
@@ -189,7 +189,7 @@ func (s *Server) handleCommunitySave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.renderCommunityForm(w, communityFormView{
-		Active: "library", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Def: cd,
+		Active: "library/communities", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Def: cd,
 		Value: r.FormValue("value"), Errs: errs,
 	})
 }

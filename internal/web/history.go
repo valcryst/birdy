@@ -103,7 +103,7 @@ func (s *Server) buildHistoryView(r *http.Request) (historyView, error) {
 		rows[i] = configVersionRowOf(v)
 	}
 	return historyView{
-		Active: "changes", ReadOnly: s.readOnly,
+		Active: "changes/history", ReadOnly: s.readOnly,
 		Versions: rows, Total: total,
 		Pager: pagerFor(r, offset, limit, len(rows), total),
 	}, nil
@@ -114,7 +114,7 @@ func (s *Server) selectedHistoryView(r *http.Request) (historyView, error) {
 	if id == 0 {
 		return s.buildHistoryView(r)
 	}
-	v := historyView{Active: "changes", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := historyView{Active: "changes/history", ReadOnly: true, remoteState: remoteState{Remote: true}}
 	if err := s.remoteHistory(r, id, &v); err != nil {
 		v.RemoteErr = remoteHistoryFailure + err.Error()
 	}
@@ -199,7 +199,7 @@ func (s *Server) buildVersionView(v store.ConfigVersion) versionView {
 	// session passwords that were written to disk.
 	masked := birdconf.MaskPasswords(v.ConfigText)
 	view := versionView{
-		Active: "changes", ReadOnly: s.readOnly, Version: v, Mode: versionModeOf(v),
+		Active: "changes/history", ReadOnly: s.readOnly, Version: v, Mode: versionModeOf(v),
 		Lines: strings.Split(strings.TrimSuffix(masked, "\n"), "\n"),
 	}
 	if _, ok, err := s.store.PendingConfigVersion(); err == nil && ok {

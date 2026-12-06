@@ -63,7 +63,7 @@ func (s *Server) buildPoliciesView() (policiesView, error) {
 		names[ps.ID] = ps.Name
 	}
 
-	v := policiesView{Active: "policies", ReadOnly: s.readOnly, InUse: inUse, TemplateUse: templateUse, SetNames: names}
+	v := policiesView{Active: "policies/all", ReadOnly: s.readOnly, InUse: inUse, TemplateUse: templateUse, SetNames: names}
 	for _, p := range policies {
 		if p.IsImport() {
 			v.Imports = append(v.Imports, p)
@@ -104,7 +104,7 @@ func (s *Server) selectedPoliciesView(r *http.Request) (policiesView, error) {
 	if selectedInstanceID(r) == 0 {
 		return s.buildPoliciesView()
 	}
-	v := policiesView{Active: "policies", ReadOnly: true, remoteState: remoteState{Remote: true}}
+	v := policiesView{Active: "policies/all", ReadOnly: true, remoteState: remoteState{Remote: true}}
 	if err := s.remoteModelView(r, "policies", &v); err != nil {
 		v.RemoteErr = "Could not read the remote policies: " + err.Error()
 	}
@@ -170,7 +170,7 @@ func (s *Server) handlePolicyNew(w http.ResponseWriter, r *http.Request) {
 	if dir == store.DirExport {
 		p = store.Policy{Direction: dir, RejectBogonPrefixes: true}
 	}
-	s.renderPolicyForm(w, policyFormView{Active: "policies", ReadOnly: s.readOnly, IsNew: true, Policy: p})
+	s.renderPolicyForm(w, policyFormView{Active: "policies/new", ReadOnly: s.readOnly, IsNew: true, Policy: p})
 }
 
 func (s *Server) handlePolicyEdit(w http.ResponseWriter, r *http.Request) {
@@ -184,7 +184,7 @@ func (s *Server) handlePolicyEdit(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.renderPolicyForm(w, policyFormView{Active: "policies", ReadOnly: s.readOnly, Policy: p})
+	s.renderPolicyForm(w, policyFormView{Active: "policies/all", ReadOnly: s.readOnly, Policy: p})
 }
 
 func policyFromForm(r *http.Request) store.Policy {
@@ -307,7 +307,17 @@ func (s *Server) handlePolicySave(w http.ResponseWriter, r *http.Request) {
 		s.flashRedirect(w, r, "/policies", "Saved "+p.Name, false)
 		return
 	}
-	s.renderPolicyForm(w, policyFormView{Active: "policies", ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Policy: p, Errs: errs})
+	s.renderPolicyForm(w, policyFormView{Active: policyFormNav(isNew), ReadOnly: s.readOnly, IsNew: isNew, StoredName: r.PathValue("name"), Policy: p, Errs: errs})
+}
+
+// policyFormNav is the sidebar entry for a policy form: creating one is the
+// "Add policy" page, editing an existing one stays on the list. A refused save
+// re-renders the same form, so the highlight must not jump.
+func policyFormNav(isNew bool) string {
+	if isNew {
+		return "policies/new"
+	}
+	return "policies/all"
 }
 
 func (s *Server) handlePolicyDelete(w http.ResponseWriter, r *http.Request) {

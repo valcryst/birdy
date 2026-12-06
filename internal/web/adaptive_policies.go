@@ -93,7 +93,7 @@ type adaptivePolicyFormView struct {
 }
 
 func (s *Server) handleAdaptivePoliciesList(w http.ResponseWriter, r *http.Request) {
-	v := adaptivePoliciesView{Active: "policies", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
+	v := adaptivePoliciesView{Active: "policies/all", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -306,7 +306,7 @@ func (s *Server) handleAdaptivePolicyDelete(w http.ResponseWriter, r *http.Reque
 // adaptivePolicyForm reads the files once and builds the page of one filter; an
 // empty name is the create form.
 func (s *Server) adaptivePolicyForm(name string) (adaptivePolicyFormView, error) {
-	v := adaptivePolicyFormView{Active: "policies", ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
+	v := adaptivePolicyFormView{Active: policyFormNav(name == ""), ReadOnly: s.readOnly, IsNew: name == "", Name: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
