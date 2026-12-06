@@ -63,8 +63,9 @@ func (p protoRow) BGPState() string {
 	return p.State
 }
 
-// DashboardView is both the html/template data for GET / and the JSON body
-// for GET /api/dashboard, so the two can never drift apart.
+// DashboardView is both the html/template data for GET / and the base of the
+// JSON body for GET /api/dashboard (see dashboardPayload), so the two can never
+// drift apart.
 type DashboardView struct {
 	Active   string       `json:"-"`
 	ReadOnly bool         `json:"readOnly"`
@@ -106,6 +107,36 @@ type DashboardView struct {
 	History        map[string]Series `json:"history"`
 	InstanceName   string            `json:"instanceName"`
 	InstanceRemote bool              `json:"instanceRemote"`
+}
+
+// dashboardEvent is one activity row in the dashboard API: the stored event plus
+// the badge the browser has to repaint after a poll.
+type dashboardEvent struct {
+	store.Event
+	BadgeClass string `json:"badgeClass"`
+	BadgeLabel string `json:"badgeLabel"`
+}
+
+// dashboardPayload is the JSON body of GET /api/dashboard. The badge travels
+// with the event because dashboard.js repaints the activity table from this
+// payload; a second mapping in the browser is how that table ended up painting
+// some kinds without a colour.
+//
+// The row list shadows the view's own, since encoding/json prefers the shallower
+// field of a name. Remote instances are decoded into DashboardView, which drops
+// the badge, so a remote dashboard is painted with this version's mapping.
+type dashboardPayload struct {
+	DashboardView
+	RecentEvents []dashboardEvent `json:"recentEvents"`
+}
+
+func newDashboardPayload(v DashboardView) dashboardPayload {
+	rows := make([]dashboardEvent, 0, len(v.RecentEvents))
+	for _, event := range v.RecentEvents {
+		class, label := eventBadgeParts(event.Kind)
+		rows = append(rows, dashboardEvent{Event: event, BadgeClass: class, BadgeLabel: label})
+	}
+	return dashboardPayload{DashboardView: v, RecentEvents: rows}
 }
 
 // protoRowFromSummary is the identity half of a protocol table row: what BIRD
@@ -254,7 +285,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) apiDashboard(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, s.selectedDashboardView(r))
+	writeJSON(w, newDashboardPayload(s.selectedDashboardView(r)))
 }
 
 func (s *Server) selectedDashboardView(r *http.Request) DashboardView {

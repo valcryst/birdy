@@ -74,41 +74,7 @@ var funcs = template.FuncMap{
 		return t.UTC().Format(time.RFC3339)
 	},
 	"eventBadge": func(kind string) template.HTML {
-		class, label := "", kind
-		switch kind {
-		case store.EventSessionUp:
-			class, label = "badge-success", "up"
-		case store.EventSessionDown:
-			class, label = "badge-danger", "down"
-		case store.EventFlap:
-			class, label = "badge-warning", "flap"
-		case store.EventLimitHit:
-			class, label = "badge-warning", "limit"
-		case store.EventConfigApply:
-			class, label = "badge-info", "config"
-		case store.EventConfigRevert:
-			class, label = "badge-info", "revert"
-		case store.EventPrefixDrop:
-			class, label = "badge-danger", "drop"
-		case store.EventConfigDrift:
-			class, label = "badge-warning", "drift"
-		case store.EventIRRRefresh:
-			class, label = "badge-info", "irr"
-		case store.EventModelChange:
-			class, label = "badge", "change"
-		case store.EventBirdUnreach:
-			class, label = "badge-danger", "bird down"
-		case store.EventBirdReachable:
-			class, label = "badge-success", "bird up"
-		case store.EventRPKIRestart:
-			class, label = "badge-info", "rpki"
-		case store.EventSessionToggle:
-			class, label = "badge-info", "session"
-		case store.EventAuth:
-			class, label = "badge", "account"
-		case store.EventBackup:
-			class, label = "badge-info", "backup"
-		}
+		class, label := eventBadgeParts(kind)
 		return template.HTML(`<span class="badge ` + class + `">` + template.HTMLEscapeString(label) + `</span>`)
 	},
 	"sessionBadge": func(up bool, state string) template.HTML {
@@ -195,6 +161,54 @@ var funcs = template.FuncMap{
 type libraryNavView struct {
 	View any
 	Tab  string
+}
+
+// eventBadgeParts maps an event kind to the badge the activity table paints. It
+// is the only such mapping: the dashboard payload ships the same pair (see
+// newDashboardPayload), because the browser repaints that table after every poll.
+// An unknown kind keeps its bare name as the label, so a new event shows up
+// uncoloured rather than silently vanishing.
+func eventBadgeParts(kind string) (class, label string) {
+	class, label = "", kind
+	switch kind {
+	case store.EventSessionUp:
+		class, label = "badge-success", "up"
+	case store.EventSessionDown:
+		class, label = "badge-danger", "down"
+	case store.EventFlap:
+		class, label = "badge-warning", "flap"
+	case store.EventLimitHit:
+		class, label = "badge-warning", "limit"
+	case store.EventConfigApply:
+		class, label = "badge-info", "config"
+	case store.EventConfigRevert:
+		class, label = "badge-info", "revert"
+	case store.EventPrefixDrop:
+		class, label = "badge-danger", "drop"
+	case store.EventConfigDrift:
+		class, label = "badge-warning", "drift"
+	case store.EventIRRRefresh:
+		class, label = "badge-info", "irr"
+	case store.EventModelChange:
+		class, label = "badge-info", "change"
+	case store.EventBirdUnreach:
+		class, label = "badge-danger", "bird down"
+	case store.EventBirdReachable:
+		class, label = "badge-success", "bird up"
+	case store.EventInstanceDown:
+		class, label = "badge-danger", "instance down"
+	case store.EventInstanceUp:
+		class, label = "badge-success", "instance up"
+	case store.EventRPKIRestart:
+		class, label = "badge-info", "rpki"
+	case store.EventSessionToggle:
+		class, label = "badge-info", "session"
+	case store.EventAuth:
+		class, label = "badge-info", "account"
+	case store.EventBackup:
+		class, label = "badge-info", "backup"
+	}
+	return class, label
 }
 
 // eventTableView keeps the table head and column widths out of reach of the

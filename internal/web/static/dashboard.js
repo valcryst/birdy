@@ -2,23 +2,6 @@
 	var POLL_MS = 5000;
 	var sessionFilters = { state: "all", family: "all", model: "all", search: "", sort: "name" };
 	var lastProtocols = [], lastHistory = {};
-	var KIND_BADGE = {
-		session_up: ["badge-success", "up"],
-		session_down: ["badge-danger", "down"],
-		flap: ["badge-warning", "flap"],
-		limit_hit: ["badge-warning", "limit"],
-		prefix_drop: ["badge-danger", "drop"],
-		config_apply: ["badge-info", "config"],
-		config_revert: ["badge-info", "revert"],
-		config_drift: ["badge-warning", "drift"],
-		irr_refresh: ["badge-info", "irr"],
-		model_change: ["badge", "change"],
-		bird_unreachable: ["badge-danger", "bird down"],
-		bird_reachable: ["badge-success", "bird up"],
-		rpki_restart: ["badge-info", "rpki"],
-		auth: ["badge", "account"],
-		backup: ["badge-info", "backup"],
-	};
 
 	function esc(s) {
 		var d = document.createElement("div");
@@ -241,12 +224,11 @@
 			return;
 		}
 		el.innerHTML = events.map(function (e) {
-			var b = KIND_BADGE[e.kind] || ["", e.kind];
 			var who = e.actor ? " by " + e.actor : "";
 			return (
 				'<tr class="event-row" data-event-id="' + escAttr(e.id) + '">' +
 				'<td class="event-time mono">' + esc(eventTime(e.ts)) + "</td>" +
-				'<td class="event-kind"><span class="event-new-dot" aria-hidden="true"></span><span class="badge ' + b[0] + '">' + esc(b[1]) + "</span></td>" +
+				'<td class="event-kind"><span class="event-new-dot" aria-hidden="true"></span><span class="badge ' + escAttr(e.badgeClass) + '">' + esc(e.badgeLabel) + "</span></td>" +
 				'<td class="event-peer mono" title="' + escAttr(e.protocol) + '">' + esc(e.protocol) + "</td>" +
 				'<td class="event-message" title="' + escAttr(e.message + who) + '">' + esc(e.message) +
 					(e.actor ? ' <span class="text-muted">by ' + esc(e.actor) + "</span>" : "") + "</td>" +
