@@ -113,6 +113,31 @@ func carriesSessionSecret(key string) bool {
 	return key == "password" || key == "secret"
 }
 
+// RestoreConfigSecretMasks keeps secret literals server-side when an editor posts
+// the masked body. A masked value without a corresponding source literal is invalid.
+func RestoreConfigSecretMasks(original, body string) (string, error) {
+	before, _ := findConfigSecrets(original)
+	after, diagnostics := findConfigSecrets(body)
+	if len(diagnostics) != 0 {
+		return "", secretLexError(diagnostics[0])
+	}
+	var out strings.Builder
+	last := 0
+	for i, secret := range after {
+		if secret.value != MaskedSecret {
+			continue
+		}
+		if len(before) != len(after) {
+			return "", fmt.Errorf("replace masked secrets explicitly when changing the number of secrets")
+		}
+		out.WriteString(body[last:secret.start])
+		out.WriteString(original[before[i].start:before[i].end])
+		last = secret.end
+	}
+	out.WriteString(body[last:])
+	return out.String(), nil
+}
+
 // The bytes around each mask stay exactly as written.
 func maskSecretSpans(cfg string, secrets []configSecret) string {
 	var masked strings.Builder

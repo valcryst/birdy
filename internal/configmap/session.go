@@ -25,7 +25,7 @@ var sessionOptions = map[string]func(string, *birdcfg.Node, *BGPSession){
 }
 
 func (p *Projection) projectBGPSession(src string, node *birdcfg.Node, isTemplate bool) {
-	name, template, ok := bgpIdentity(node, isTemplate)
+	name, template, ok := bgpIdentity(node)
 	if !ok {
 		p.Unsupported = append(p.Unsupported, unsupportedWhole(src, node, reasonAnonymous))
 		return
@@ -71,15 +71,12 @@ func headInheritanceProblem(words []string, isTemplate bool) string {
 	return reasonTemplateHead
 }
 
-func bgpIdentity(node *birdcfg.Node, isTemplate bool) (name, template string, ok bool) {
+func bgpIdentity(node *birdcfg.Node) (name, template string, ok bool) {
 	words := statementWords(node)
 	if len(words) < 3 || words[1] != "bgp" || words[2] == "from" {
 		return "", "", false
 	}
 	name = words[2]
-	if isTemplate {
-		return name, "", true
-	}
 	for at := 3; at+1 < len(words); at++ {
 		if words[at] == "from" {
 			template = words[at+1]

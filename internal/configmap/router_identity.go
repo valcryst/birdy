@@ -186,7 +186,7 @@ func collectIdentityTemplates(parsed *birdcfg.ParsedConfig) map[string][]*birdcf
 			if node.Kind != birdcfg.NodeTemplate {
 				continue
 			}
-			name, _, ok := bgpIdentity(node, true)
+			name, _, ok := bgpIdentity(node)
 			if !ok {
 				continue
 			}
@@ -211,7 +211,7 @@ func effectiveIdentityLocalAS(block *birdcfg.Node, templates map[string][]*birdc
 	if stated {
 		return as, true
 	}
-	_, template, ok := bgpIdentity(block, false)
+	_, template, ok := bgpIdentity(block)
 	if !ok || template == "" {
 		return 0, false
 	}

@@ -535,11 +535,11 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /peers/attach", s.requireAuth(s.handlePeersAttach))
 	s.mux.Handle("GET /peers/templates", s.requireAuth(s.handlePeerTemplatesList))
 	s.mux.Handle("GET /peers/templates/new", s.requireAuth(s.handlePeerTemplateNew))
-	s.mux.Handle("POST /peers/templates/new", s.requireAuth(s.handlePeerTemplateSave))
+	s.mux.Handle("POST /peers/templates/new", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerTemplateSave)))
 	s.mux.Handle("POST /peers/templates/preview", s.requireAuth(s.handlePeerTemplatePreview))
 	s.mux.Handle("GET /peers/templates/{name}/edit", s.requireAuth(s.handlePeerTemplateEdit))
-	s.mux.Handle("POST /peers/templates/{name}/edit", s.requireAuth(s.handlePeerTemplateSave))
-	s.mux.Handle("POST /peers/templates/{name}/delete", s.requireAuth(s.handlePeerTemplateDelete))
+	s.mux.Handle("POST /peers/templates/{name}/edit", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerTemplateSave)))
+	s.mux.Handle("POST /peers/templates/{name}/delete", s.requireAuth(s.guardAdaptiveObjectPost(s.handlePeerTemplateDelete)))
 	if s.peeringDB {
 		s.mux.Handle("GET /api/peeringdb/{asn}", s.requireAuth(s.handlePeeringDBLookup))
 	}

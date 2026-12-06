@@ -14,6 +14,7 @@ type Draft struct {
 	RouterID *string
 
 	Peers        []PeerDraft
+	BGPTemplates []BGPTemplateDraft
 	Policies     []PolicyDraft
 	PrefixSets   []SetDraft
 	ASSets       []SetDraft
@@ -49,6 +50,16 @@ type PeerDraft struct {
 	TTLSecurity   *bool
 
 	Channels []ChannelDraft
+}
+
+// BGPTemplateDraft keeps source code separate from the peer option model.
+// A create can target a config file; an edit preserves the existing declaration head.
+type BGPTemplateDraft struct {
+	Name   string
+	Kind   ChangeKind
+	File   string
+	Parent string
+	Body   string
 }
 
 // ChannelDraft overrides only the requested options of an inherited channel. A

@@ -2,26 +2,24 @@ package web
 
 import (
 	"net/http"
-	"net/url"
-	"path/filepath"
 
 	"github.com/valcryst/birdy-ng/internal/configmap"
 )
 
 type adaptivePeerTemplatesView struct {
-	Active   string
-	ReadOnly bool
-	Err      string
-	Rows     []adaptivePeerTemplateRow
+	Active    string
+	ReadOnly  bool
+	Err       string
+	Flash     string
+	DraftView string
+	Rows      []adaptivePeerTemplateRow
 }
 
 type adaptivePeerTemplateRow struct {
 	Name     string
 	Parent   string
-	Source   string
 	Channels []configmap.Channel
 	Peers    []adaptivePeerTemplateUse
-	NewPeer  string
 }
 
 type adaptivePeerTemplateUse struct {
@@ -29,18 +27,24 @@ type adaptivePeerTemplateUse struct {
 	Href string
 }
 
-func (s *Server) handleAdaptivePeerTemplates(w http.ResponseWriter) {
-	v := adaptivePeerTemplatesView{Active: "peers", ReadOnly: s.readOnly}
+func (s *Server) handleAdaptivePeerTemplates(w http.ResponseWriter, r *http.Request) {
+	v := adaptivePeerTemplatesView{Active: "peers", ReadOnly: s.readOnly, Flash: s.flashMsg(w, r)}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
 	} else {
-		v.Rows = adaptivePeerTemplateRows(configmap.ProjectConfig(source.parsed), s.configDir())
+		v.Rows = adaptivePeerTemplateRows(configmap.ProjectConfig(source.parsed))
+		held, err := s.readAdaptiveObjectDraft(source)
+		if err != nil {
+			v.Err = err.Error()
+		} else {
+			v.DraftView = held.Status.ViewToken
+		}
 	}
 	render(w, s.log, "adaptive_peer_templates.html", v)
 }
 
-func adaptivePeerTemplateRows(projection *configmap.Projection, configDir string) []adaptivePeerTemplateRow {
+func adaptivePeerTemplateRows(projection *configmap.Projection) []adaptivePeerTemplateRow {
 	usage := make(map[string][]adaptivePeerTemplateUse)
 	for _, peer := range projection.Peers {
 		if peer.Template != "" {
@@ -51,14 +55,9 @@ func adaptivePeerTemplateRows(projection *configmap.Projection, configDir string
 	}
 	rows := make([]adaptivePeerTemplateRow, 0, len(projection.PeerTemplates))
 	for _, template := range projection.PeerTemplates {
-		span := template.Span
-		if relative, err := filepath.Rel(configDir, span.File); err == nil {
-			span.File = relative
-		}
 		rows = append(rows, adaptivePeerTemplateRow{
-			Name: template.Name, Parent: template.Template, Source: span.String(),
+			Name: template.Name, Parent: template.Template,
 			Channels: template.Channels, Peers: usage[template.Name],
-			NewPeer: "/peers/new?template=" + url.QueryEscape(template.Name),
 		})
 	}
 	return rows

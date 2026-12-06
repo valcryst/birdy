@@ -118,10 +118,8 @@ func (u *draftBuilder) deletePeer(draft PeerDraft) {
 	u.edits = append(u.edits, deleteStatement(ref))
 }
 
-// peerTemplate is the template a block declares from, empty for a peer without one
-// and for a template block, which declares from none.
 func peerTemplate(ref blockRef) string {
-	_, template, _ := bgpIdentity(ref.node, ref.node.Kind == birdcfg.NodeTemplate)
+	_, template, _ := bgpIdentity(ref.node)
 	return template
 }
 

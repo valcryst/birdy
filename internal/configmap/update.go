@@ -28,6 +28,7 @@ func ApplyDraft(parsed *birdcfg.ParsedConfig, draft Draft) ([]birdcfg.Edit, erro
 		inserts:    make(map[insertAnchor]*insertPlan),
 	}
 	builder.applyRouterID(draft.RouterID)
+	builder.applyBGPTemplates(draft.BGPTemplates)
 	builder.applyPeers(draft.Peers)
 	builder.applyPolicies(draft.Policies)
 	builder.applySets(draft.PrefixSets, setPrefixes)

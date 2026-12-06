@@ -126,7 +126,7 @@ func (s *Server) handlePeerTemplatesList(w http.ResponseWriter, r *http.Request)
 		if adaptive, ok := s.adaptiveConfigMode(w); !ok {
 			return
 		} else if adaptive {
-			s.handleAdaptivePeerTemplates(w)
+			s.handleAdaptivePeerTemplates(w, r)
 			return
 		}
 	}
@@ -159,6 +159,9 @@ func (s *Server) apiModelPeerTemplates(w http.ResponseWriter, r *http.Request) {
 // is a name and a save away. The source peer is offered a link to the new
 // template, ticked, because that is nearly always what the operator means.
 func (s *Server) handlePeerTemplateNew(w http.ResponseWriter, r *http.Request) {
+	if s.showAdaptiveBGPTemplateForm(w, r) {
+		return
+	}
 	v := peerFormView{Active: "peers", ReadOnly: s.readOnly, IsNew: true, IsTemplate: true}
 	if from := r.URL.Query().Get("from"); from != "" {
 		src, err := s.store.GetPeerByName(from)
@@ -187,6 +190,9 @@ func (s *Server) handlePeerTemplateNew(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePeerTemplateEdit(w http.ResponseWriter, r *http.Request) {
+	if s.showAdaptiveBGPTemplateForm(w, r) {
+		return
+	}
 	t, ok := namedEntity(s, w, r, s.store.GetPeerTemplateByName, "peer template")
 	if !ok {
 		return
@@ -205,6 +211,12 @@ func (s *Server) templateFormView(t store.PeerTemplate, isNew bool) peerFormView
 }
 
 func (s *Server) handlePeerTemplateSave(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.saveAdaptiveBGPTemplate(w, r, false)
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return
@@ -302,6 +314,12 @@ func (s *Server) handlePeerTemplateSave(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handlePeerTemplateDelete(w http.ResponseWriter, r *http.Request) {
+	if adaptive, ok := s.localAdaptiveObjectMode(w, r); !ok {
+		return
+	} else if adaptive {
+		s.saveAdaptiveBGPTemplate(w, r, true)
+		return
+	}
 	t, ok := namedEntity(s, w, r, s.store.GetPeerTemplateByName, "peer template")
 	if !ok {
 		return

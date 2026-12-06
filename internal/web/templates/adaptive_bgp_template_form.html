@@ -1,0 +1,41 @@
+<!doctype html>
+<html>
+<head>
+	<title>birdy - {{if .IsNew}}New BGP template{{else}}Edit {{.Name}}{{end}}</title>
+	{{template "head" .}}
+</head>
+<body>
+<div class="app-shell">
+	{{template "sidebar" .}}
+	<div class="main">
+		{{template "topbar" .}}
+		<div class="page">
+			<div class="page-top">
+				<div class="breadcrumb"><a href="/peers">Peers</a><span class="sep">/</span><a href="/peers/templates">Templates</a><span class="sep">/</span><span class="current">{{if .IsNew}}New template{{else}}{{.Name}}{{end}}</span></div>
+			</div>
+			<div class="page-header"><h1>{{if .Clone}}Clone {{.Clone}}{{else if .IsNew}}New BGP template{{else}}Edit {{.Name}}{{end}}</h1></div>
+			{{if .Err}}<div class="card card-danger"><div class="card-body error-text">{{.Err}}</div></div>{{end}}
+			<form method="post" action="{{if .IsNew}}/peers/templates/new{{else}}/peers/templates/{{.Name}}/edit{{end}}">
+				<input type="hidden" name="draftView" value="{{.DraftView}}">
+				{{if .Clone}}<input type="hidden" name="clone" value="{{.Clone}}">{{end}}
+				<div class="card">
+					<div class="card-body">
+						{{if .IsNew}}
+						<div class="field-row">
+							<div class="field"><label for="name">Name</label><input type="text" id="name" name="name" class="mono" value="{{.Name}}" required autocomplete="off"{{if .ReadOnly}} disabled{{end}}></div>
+							<div class="field"><label for="file">Config file</label><select id="file" name="file"{{if .ReadOnly}} disabled{{end}}>{{range .Files}}<option value="{{.Path}}"{{if eq .Path $.File}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+						</div>
+						{{end}}
+						<div class="field"><label for="body">BIRD options</label><textarea id="body" name="body" class="mono" rows="16" spellcheck="false"{{if .ReadOnly}} disabled{{end}}>{{.Body}}</textarea></div>
+					</div>
+				</div>
+				<div class="form-actions">
+					{{if and (not .ReadOnly) .DraftView}}<button type="submit" class="btn btn-primary">Stage template</button>{{end}}
+					<a class="btn" href="/peers/templates">Cancel</a>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+</body>
+</html>
