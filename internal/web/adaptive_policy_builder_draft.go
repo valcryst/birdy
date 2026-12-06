@@ -130,6 +130,9 @@ func (v *adaptivePolicyBuilderView) readBuilderPolicy(form url.Values) adaptiveB
 	v.readBuilderValidation(form, &policy.spec)
 	v.readBuilderCommunities(form, &policy.spec)
 	v.readBuilderAnnouncements(form, &policy)
+	// After every rule is known: whether a family needs a ROA table depends on
+	// whether the policy covers that family at all.
+	v.checkBuilderROVTables(policy.spec)
 	v.checkBuilderExportActions(policy.spec)
 	v.checkBuilderDirection(policy)
 	return policy
@@ -271,7 +274,6 @@ func (v *adaptivePolicyBuilderView) readBuilderValidation(form url.Values, spec 
 	v.ROA6 = strings.TrimSpace(form.Get("roa6"))
 	spec.ROATableV4 = v.builderROATable("roa4", v.ROA4, v.bindings.roaV4)
 	spec.ROATableV6 = v.builderROATable("roa6", v.ROA6, v.bindings.roaV6)
-	v.checkBuilderROVTables(spec)
 	v.readBuilderROVTag(form, spec)
 }
 
@@ -286,17 +288,21 @@ func (v *adaptivePolicyBuilderView) builderROATable(field, name string, tables m
 	return name
 }
 
-// Validating one family and skipping the other looks protected and is not.
-func (v *adaptivePolicyBuilderView) checkBuilderROVTables(spec *birdconf.StructuredPolicy) {
-	if spec.ROV == store.ROVOff {
-		return
+// A family the policy has rules for needs its ROA table, or the filter validates
+// against nothing while looking protected. A family with no rule of its own needs
+// no table: it gets no filter.
+func (v *adaptivePolicyBuilderView) checkBuilderROVTables(spec birdconf.StructuredPolicy) {
+	for _, channel := range birdconf.StructuredROATablesMissing(spec) {
+		v.builderProblem(adaptiveBuilderROAField(channel),
+			"Route-origin validation needs the "+adaptiveBuilderFamilyLabel(channel)+" ROA table.")
 	}
-	if spec.ROATableV4 == "" {
-		v.builderProblem("roa4", "Route-origin validation needs the ROA table of both families.")
+}
+
+func adaptiveBuilderROAField(channel string) string {
+	if channel == "ipv6" {
+		return "roa6"
 	}
-	if spec.ROATableV6 == "" {
-		v.builderProblem("roa6", "Route-origin validation needs the ROA table of both families.")
-	}
+	return "roa4"
 }
 
 func (v *adaptivePolicyBuilderView) readBuilderROVTag(form url.Values, spec *birdconf.StructuredPolicy) {

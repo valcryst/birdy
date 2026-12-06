@@ -194,6 +194,49 @@ func TestAdaptivePolicyBuilderRendersOneFilterPerFamily(t *testing.T) {
 	}
 }
 
+// A policy validates the families it has rules for. ROV with one table and no other
+// rule is an IPv4-only policy, not a reason to demand the IPv6 table.
+func TestAdaptivePolicyBuilderStagesAnIPv4OnlyROVPolicy(t *testing.T) {
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	form := url.Values{
+		"direction": {"import"},
+		"name":      {"STRICT_V4"},
+		"file":      {v.File},
+		"rov":       {"reject"},
+		"roa4":      {"rpki4"},
+	}
+	draft, err := v.structuredPolicyDraft(form)
+	if err != nil {
+		t.Fatalf("structuredPolicyDraft: %v (errs %v)", err, v.Errs)
+	}
+	if len(draft.Policies) != 1 || draft.Policies[0].Name != "imp_STRICT_V4_v4" {
+		t.Fatalf("staged filters = %+v, want only imp_STRICT_V4_v4", draft.Policies)
+	}
+	if !strings.Contains(*draft.Policies[0].Body, "if roa_check(rpki4, net, bgp_path.last) = ROA_INVALID then reject") {
+		t.Errorf("the staged v4 filter does not validate:\n%s", *draft.Policies[0].Body)
+	}
+}
+
+// The table cannot be left out for a family the policy has rules for: that filter
+// would look protected and validate nothing.
+func TestAdaptivePolicyBuilderNeedsTheROATableOfACoveredFamily(t *testing.T) {
+	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
+	form := url.Values{
+		"direction":    {"import"},
+		"name":         {"STRICT_ALL"},
+		"file":         {v.File},
+		"rov":          {"reject"},
+		"roa4":         {"rpki4"},
+		"maxAsPathLen": {"64"},
+	}
+	if _, err := v.structuredPolicyDraft(form); err == nil {
+		t.Fatalf("a policy with IPv6 rules and no IPv6 ROA table was accepted (errs %v)", v.Errs)
+	}
+	if got := v.Errs["roa6"]; !strings.Contains(got, "IPv6") {
+		t.Errorf("roa6 problem = %q, want the missing IPv6 table", got)
+	}
+}
+
 func TestAdaptivePolicyBuilderKeepsEveryRoleMarker(t *testing.T) {
 	v, _ := newAdaptivePolicyBuilderTest(t, configmap.Draft{})
 	form := url.Values{

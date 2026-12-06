@@ -393,7 +393,14 @@ var structuredRefusalCases = []struct {
 	{"local pref out of range", func(s *StructuredPolicy) { s.SetLocalPref = 1 << 32 }, "SetLocalPref"},
 	{"no rule", func(s *StructuredPolicy) { *s = StructuredPolicy{Name: "P", Direction: store.DirImport} }, "no rule for either address family"},
 	{"unknown ROV mode", func(s *StructuredPolicy) { s.ROV = "maybe"; s.ROATableV4, s.ROATableV6 = "rpki4", "rpki6" }, "ROV"},
-	{"ROV needs both tables", func(s *StructuredPolicy) { s.ROV = store.ROVReject; s.ROATableV4 = "rpki4" }, "ROATableV4 and ROATableV6"},
+	{"ROV without any table", func(s *StructuredPolicy) {
+		*s = StructuredPolicy{Name: "P", Direction: store.DirImport, ROV: store.ROVReject}
+	}, "ROA table of ipv4 and ipv6"},
+	{"ROV needs the table of every family it covers", func(s *StructuredPolicy) {
+		s.ROV = store.ROVReject
+		s.ROATableV4 = "rpki4"
+		s.MaxASPathLen = 64 // a rule of its own in IPv6 as well
+	}, "ROA table of ipv6"},
 	{"log-only ROV without a tag", func(s *StructuredPolicy) { s.ROV = store.ROVLog; s.ROATableV4, s.ROATableV6 = "rpki4", "rpki6" }, "ROVLogTag"},
 	{"tag without log-only ROV", func(s *StructuredPolicy) {
 		s.ROVLogTag = &store.CommunityDef{Large: true, A: 64500, B: 1, C: 1}
@@ -444,6 +451,23 @@ var structuredRefusalCases = []struct {
 	{"import announcing sets", func(s *StructuredPolicy) {
 		s.AnnounceSets = []store.PrefixSet{{Name: "ANNOUNCE", Family: store.FamilyV4}}
 	}, "AnnounceSets"},
+}
+
+// ROV makes a family part of a policy only where a ROA table names it, so a policy
+// can validate one family and leave the other alone.
+func TestStructuredROVRidesOnTheFamiliesThePolicyCovers(t *testing.T) {
+	filters, err := RenderStructuredPolicy(StructuredPolicy{
+		Name: "STRICT_V4", Direction: store.DirImport, ROV: store.ROVReject, ROATableV4: "rpki4",
+	})
+	if err != nil {
+		t.Fatalf("RenderStructuredPolicy: %v", err)
+	}
+	if len(filters) != 1 || filters[0].Family != "ipv4" {
+		t.Fatalf("rendered %+v, want only the ipv4 filter", filters)
+	}
+	if !strings.Contains(filters[0].Source, "if roa_check(rpki4, net, bgp_path.last) = ROA_INVALID then reject") {
+		t.Errorf("the v4 filter does not validate:\n%s", filters[0].Source)
+	}
 }
 
 func TestStructuredPolicyRefusals(t *testing.T) {

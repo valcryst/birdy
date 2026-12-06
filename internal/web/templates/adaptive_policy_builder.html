@@ -171,7 +171,9 @@
 			</div>
 		</div>
 		<div class="hint">
-			Every mode but off needs both tables: a check that covers one family only looks protected and is not.
+			Every family this policy has rules for needs its ROA table, or the check would validate
+			nothing. A family with no rules of its own gets no filter, so an IPv4-only policy needs
+			only the IPv4 table.
 		</div>
 		<div class="field">
 			<label for="rovLogTag">Tag an invalid route with</label>

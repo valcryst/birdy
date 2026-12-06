@@ -216,12 +216,13 @@ func structuredFamilies(spec StructuredPolicy) []family {
 	return []family{v4, v6}
 }
 
-// structuredPolicyHasRule keeps an export policy's additions, deletions and
+// structuredPolicyCoversFamily keeps an export policy's additions, deletions and
 // clears from making a rule of their own: they run only after a permit condition
-// matched, so alone they leave nothing to announce.
-func structuredPolicyHasRule(spec StructuredPolicy, fam family) bool {
+// matched, so alone they leave nothing to announce. Route-origin validation is
+// left out too: it reaches a family only where a ROA table names one.
+func structuredPolicyCoversFamily(spec StructuredPolicy, fam family) bool {
 	if fam.bogonSet != "" || spec.BogonASSet != "" || spec.RejectOwnASN ||
-		spec.ROV != store.ROVOff || spec.OriginASSet != "" ||
+		spec.OriginASSet != "" ||
 		spec.MaxASPathLen > 0 || spec.SetLocalPref > 0 ||
 		spec.AcceptOnlySet != nil || spec.DefaultRoute != "" ||
 		structuredPrefixLengthCondition(spec, fam) != "" {
@@ -243,6 +244,38 @@ func structuredPolicyHasRule(spec StructuredPolicy, fam family) bool {
 		}
 	}
 	return false
+}
+
+// structuredPolicyHasRule decides whether a family gets a filter. ROV counts here
+// only for a family with a ROA table, so a policy can validate one family and say
+// nothing about the other.
+func structuredPolicyHasRule(spec StructuredPolicy, fam family) bool {
+	return spec.ROV != store.ROVOff && fam.roaTable != "" || structuredPolicyCoversFamily(spec, fam)
+}
+
+// StructuredROATablesMissing lists the channels this policy covers but cannot
+// validate, because no ROA table is named for them. A family with no rule of its
+// own needs no table, which is what lets a policy validate IPv4 only.
+//
+// The builder marks the returned channels' selects; the renderer refuses the spec,
+// because a filter that validates against nothing looks protected and is not.
+func StructuredROATablesMissing(spec StructuredPolicy) []string {
+	spec = normalizeStructuredPolicy(spec)
+	if spec.ROV == store.ROVOff {
+		return nil
+	}
+	var missing []string
+	for _, fam := range structuredFamilies(spec) {
+		if fam.roaTable == "" && structuredPolicyCoversFamily(spec, fam) {
+			missing = append(missing, fam.channel)
+		}
+	}
+	if len(missing) == 0 && spec.ROATableV4 == "" && spec.ROATableV6 == "" {
+		// ROV with no table at all checks nothing, whichever families the policy
+		// otherwise covers.
+		return []string{familyV4.channel, familyV6.channel}
+	}
+	return missing
 }
 
 func writeStructuredFilter(b *strings.Builder, spec StructuredPolicy, fam family, name string) {
@@ -636,8 +669,11 @@ func validateStructuredROV(spec StructuredPolicy) error {
 	if spec.ROV == store.ROVLog && spec.ROVLogTag == nil {
 		return errors.New("log-only ROV needs the community to tag an invalid route in ROVLogTag")
 	}
-	if spec.ROV != store.ROVOff && (spec.ROATableV4 == "" || spec.ROATableV6 == "") {
-		return fmt.Errorf("ROV %q needs the ROA table of both families in ROATableV4 and ROATableV6", spec.ROV)
+	if spec.ROV != store.ROVOff {
+		if missing := StructuredROATablesMissing(spec); len(missing) > 0 {
+			return fmt.Errorf("ROV %q needs the ROA table of %s (ROATableV4, ROATableV6)",
+				spec.ROV, strings.Join(missing, " and "))
+		}
 	}
 	return nil
 }
