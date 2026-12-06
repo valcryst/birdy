@@ -96,6 +96,9 @@ func (u *draftBuilder) updatePeer(draft PeerDraft) {
 	if !peer.setTemplate(draft.SetTemplate) {
 		return
 	}
+	if !peer.setName(draft.SetName) {
+		return
+	}
 	peer.applyNeighbor(draft)
 	peer.applyOptions(draft)
 	peer.applyChannels(draft.Channels)
@@ -130,7 +133,7 @@ func peerTemplate(ref blockRef) string {
 // clone source counts too: only a create writes one, so an update or a delete that
 // carried it would drop it without a word.
 func peerDraftHasFields(draft PeerDraft) bool {
-	return draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.RemoteAS != nil ||
+	return draft.SetName != nil || draft.CloneSource != nil || draft.SetTemplate != nil || draft.Neighbor != nil || draft.LocalAS != nil || draft.RemoteAS != nil ||
 		draft.SourceAddress != nil || draft.Password != nil || draft.Multihop != nil ||
 		draft.Passive != nil || draft.BFD != nil || draft.RRClient != nil ||
 		draft.TTLSecurity != nil || len(draft.Channels) != 0

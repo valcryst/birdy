@@ -146,10 +146,15 @@ func (s *Server) handleAdaptivePeersList(w http.ResponseWriter, r *http.Request)
 }
 
 type adaptivePeerFormView struct {
-	Active           string
-	ReadOnly         bool
-	Flash            string
-	Name             string
+	Active   string
+	ReadOnly bool
+	Flash    string
+	Name     string
+
+	// SetName is the name in the edit field: the staged rename, or the name the
+	// files declare. Name stays the block the page addresses.
+	SetName string
+
 	Where            string
 	Template         string
 	TemplateChoices  []string
@@ -277,13 +282,17 @@ func (s *Server) saveAdaptivePeerEdit(w http.ResponseWriter, r *http.Request, sh
 		render(w, s.log, "adaptive_peer_form.html", v)
 		return
 	}
+	subject := name
+	if change.SetName != nil {
+		subject += " that renames it to " + *change.SetName
+	}
 	s.flashRedirect(w, r, "/peers", fmt.Sprintf(
 		"Saved a pending change to %s (draft revision %d). Review it under Changes and apply it there.",
-		name, outcome.Revision), false)
+		subject, outcome.Revision), false)
 }
 
 func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
-	return change.SetTemplate == nil && change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
+	return change.SetName == nil && change.SetTemplate == nil && change.Neighbor == nil && change.RemoteAS == nil && change.SourceAddress == nil &&
 		change.Multihop == nil && adaptivePeerSwitchesUnchanged(change) && change.Password == nil && len(change.Channels) == 0
 }
 
@@ -292,6 +301,19 @@ func adaptivePeerFormChangesNothing(change configmap.PeerDraft) bool {
 // rewrite a field the page showed as read-only.
 func adaptivePeerChangeFromForm(r *http.Request, v *adaptivePeerFormView) (configmap.PeerDraft, bool) {
 	change := configmap.PeerDraft{Name: v.Name, Kind: configmap.ChangeUpdate}
+	if r.PostForm.Has("name") {
+		name := strings.TrimSpace(r.PostFormValue("name"))
+		switch {
+		case name == "":
+			v.Errs["name"] = "A peer needs a name."
+		case name != v.SetName:
+			change.SetName = &name
+			v.SetName = name
+		}
+		if v.Errs["name"] != "" {
+			return change, false
+		}
+	}
 	if r.PostForm.Has("template") {
 		name := r.PostFormValue("template")
 		if name != v.Template {
@@ -363,6 +385,9 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 	if change.Kind == configmap.ChangeDelete {
 		return message + " removed"
 	}
+	if change.SetName != nil {
+		message += " renamed to " + *change.SetName
+	}
 	if change.Neighbor != nil {
 		message += " neighbor " + *change.Neighbor
 	}
@@ -394,7 +419,7 @@ func adaptivePeerSaveAudit(revision int64, change configmap.PeerDraft) string {
 // the files do not declare is errAdaptivePeerMissing; everything else that stops
 // an edit is a sentence on the page, so the form still shows what it read.
 func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
-	v := adaptivePeerFormView{Active: "peers", ReadOnly: s.readOnly, Name: name, Errs: map[string]string{}}
+	v := adaptivePeerFormView{Active: "peers", ReadOnly: s.readOnly, Name: name, SetName: name, Errs: map[string]string{}}
 	source, err := s.readAdaptiveConfig()
 	if err != nil {
 		v.Err = err.Error()
@@ -427,6 +452,9 @@ func (s *Server) adaptivePeerForm(name string) (adaptivePeerFormView, error) {
 	}
 	if active.SetTemplate != nil {
 		v.Template = *active.SetTemplate
+	}
+	if active.SetName != nil {
+		v.SetName = *active.SetName
 	}
 	if v.Template != "" && !slices.Contains(v.TemplateChoices, v.Template) {
 		v.TemplateChoices = append(v.TemplateChoices, v.Template)
@@ -513,6 +541,7 @@ func mergePeerChange(staged, change configmap.PeerDraft) configmap.PeerDraft {
 		return change
 	}
 	merged := change
+	merged.SetName = keepStagedValue(staged.SetName, change.SetName)
 	merged.SetTemplate = keepStagedValue(staged.SetTemplate, change.SetTemplate)
 	merged.Neighbor = keepStagedValue(staged.Neighbor, change.Neighbor)
 	merged.RemoteAS = keepStagedValue(staged.RemoteAS, change.RemoteAS)

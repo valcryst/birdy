@@ -3,7 +3,9 @@ package configmap
 type ChangeKind uint8
 
 const (
-	// Renaming would also require rewriting every reference.
+	// ChangeUpdate edits a block in place. A rename is an update: the updater
+	// rewrites the head and refuses a name another statement of the config still
+	// uses, instead of following references.
 	ChangeUpdate ChangeKind = iota + 1
 	ChangeCreate
 	ChangeDelete
@@ -29,6 +31,10 @@ type Draft struct {
 type PeerDraft struct {
 	Name string
 	Kind ChangeKind
+
+	// SetName renames the declaration head. The updater refuses a name another
+	// statement of the config uses: a rename does not follow references.
+	SetName *string
 
 	// CloneSource names the protocol bgp block a create copies. Neither the copy's
 	// statements nor a secret of the block enter the draft: they are read from the

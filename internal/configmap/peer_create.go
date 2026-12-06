@@ -12,6 +12,10 @@ func (u *draftBuilder) createPeer(draft PeerDraft) {
 		u.block("peer "+draft.Name, "template", "use Template when creating a peer", birdcfg.Span{})
 		return
 	}
+	if draft.SetName != nil {
+		u.block("peer "+draft.Name, "name", "a create has no name to change", birdcfg.Span{})
+		return
+	}
 	if draft.CloneSource != nil {
 		u.clonePeer(draft)
 		return

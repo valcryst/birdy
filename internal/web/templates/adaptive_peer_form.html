@@ -52,6 +52,12 @@
 						<summary class="card-header"><span class="card-title">{{template "icon-activity"}}Session</span></summary>
 						<div class="card-body">
 							<div class="field">
+								<label for="name">Name</label>
+								<input type="text" id="name" name="name" class="mono" value="{{.SetName}}" autocomplete="off" required{{if not .CanSave}} disabled{{end}}>
+								<div class="hint">Names the BIRD protocol. A rename needs a name no other statement of the config uses.</div>
+								{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+							</div>
+							<div class="field">
 								<label for="template">Template</label>
 								<select id="template" name="template"{{if not .CanSave}} disabled{{end}}>
 									<option value="">No template</option>

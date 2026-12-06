@@ -81,9 +81,9 @@ func (u *draftBuilder) claim(key, object, field string) bool {
 	return true
 }
 
-// newNameWritable checks the name a draft gives a block it adds: one word the
-// config does not use for any object, since BIRD keeps protocols, templates,
-// filters and defines in one namespace.
+// newNameWritable checks a name a draft writes, for a block it adds and for a
+// rename: one word the config does not use for any object, since BIRD keeps
+// protocols, templates, filters and defines in one namespace.
 func (u *draftBuilder) newNameWritable(object, name string) bool {
 	if problem := validateDraftValue(valueWord, name); problem != "" {
 		u.block(object, "name", problem, birdcfg.Span{})
