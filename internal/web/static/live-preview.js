@@ -28,6 +28,10 @@
 	}
 
 	function renderCode(data) {
+		if (data.fields && Object.keys(data.fields).length) {
+			body.innerHTML = '<div class="card-body text-muted">Not rendered yet. Fix the marked fields.</div>';
+			return;
+		}
 		if (data.err) {
 			body.innerHTML = '<div class="card-body text-muted">' + esc(data.err) + "</div>";
 			return;
@@ -36,6 +40,24 @@
 			? '<div class="card-body"><span class="file-path mono">' + esc(data.file) + "</span></div>"
 			: "";
 		body.innerHTML = file + '<pre class="code-block">' + esc(data.preview) + "</pre>";
+	}
+
+	// A refusal that knows its control belongs under that control, not in the code
+	// pane. Every answer replaces the set, because the form it described has moved on.
+	function renderFields(fields) {
+		form.querySelectorAll(".field-error").forEach(function (el) { el.remove(); });
+		form.querySelectorAll("[aria-invalid]").forEach(function (el) { el.removeAttribute("aria-invalid"); });
+		Object.keys(fields || {}).forEach(function (name) {
+			var control = form.elements.namedItem(name);
+			if (!control || !control.closest) return;
+			var holder = control.closest(".field") || control.parentElement;
+			if (!holder) return;
+			control.setAttribute("aria-invalid", "true");
+			var message = document.createElement("div");
+			message.className = "field-error";
+			message.textContent = fields[name];
+			holder.appendChild(message);
+		});
 	}
 
 	function renderWarnings(warnings) {
@@ -76,6 +98,7 @@
 			.then(function (data) {
 				if (ticket !== asked) return;
 				inflight = null;
+				renderFields(data.fields);
 				renderCode(data);
 				renderWarnings(data.warnings);
 			})

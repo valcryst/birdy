@@ -120,7 +120,8 @@ func (v *adaptivePolicyBuilderView) builderCommunityEntry(text string) (*store.C
 	}
 	definition, known := v.bindings.communities[text]
 	if !known {
-		return nil, "Unknown community " + text + ". The config declares no community of that name."
+		return nil, "The config has no community named " + text +
+			". Declare it under Definition, or enter a literal like 65000:666."
 	}
 	return &definition, ""
 }

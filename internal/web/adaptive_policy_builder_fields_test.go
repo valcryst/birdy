@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -485,5 +486,56 @@ func TestAdaptivePolicyBuilderPageRenders(t *testing.T) {
 				t.Errorf("%s does not render %s", path, want)
 			}
 		}
+	}
+}
+
+// The live preview names the control a refusal belongs to, so the pane can stay a
+// pane instead of becoming the place field messages end up in.
+func TestAdaptivePolicyBuilderPreviewNamesTheRefusedField(t *testing.T) {
+	env := policyEnv(t)
+	rec := env.do(t, "POST", "/policies/preview", url.Values{
+		"policyBuilder":  {"1"},
+		"direction":      {"import"},
+		"name":           {"IMPORT_TAG"},
+		"matchCommunity": {"NO_SUCH_COMMUNITY"},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("preview answered %d: %s", rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		Err    string            `json:"err"`
+		Fields map[string]string `json:"fields"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("preview is not JSON: %v", err)
+	}
+	if got := payload.Fields["matchCommunity"]; !strings.Contains(got, "NO_SUCH_COMMUNITY") {
+		t.Errorf("fields[matchCommunity] = %q, want the refusal for that control", got)
+	}
+	if payload.Err == "" {
+		t.Error("the joined error must stay for a browser still running the previous live-preview.js")
+	}
+}
+
+// One refusal, one place: the field it belongs to. The red banner is for problems
+// that have no control, such as a held draft.
+func TestAdaptivePolicyBuilderShowsARefusalOnce(t *testing.T) {
+	env := policyEnv(t)
+	rec := postAdaptiveForm(t, env, "/policies/new?direction=import", url.Values{
+		"policyBuilder":  {"1"},
+		"direction":      {"import"},
+		"name":           {"IMPORT_TAG"},
+		"matchCommunity": {"NO_SUCH_COMMUNITY"},
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save answered %d: %s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	const message = "The config has no community named NO_SUCH_COMMUNITY."
+	if got := strings.Count(body, message); got != 1 {
+		t.Errorf("the refusal appears %d times, want once under its field", got)
+	}
+	if strings.Contains(body, "card card-danger") {
+		t.Error("a refusal with a control under it belongs there, not in the page banner")
 	}
 }

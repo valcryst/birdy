@@ -58,7 +58,7 @@ func (s *Server) handleAdaptivePolicyBuilderPreview(w http.ResponseWriter, r *ht
 		return
 	}
 	if _, err := v.structuredPolicyDraft(r.PostForm); err != nil {
-		writeJSON(w, previewResp{Err: err.Error()})
+		writeJSON(w, previewResp{Err: err.Error(), Fields: v.Errs})
 		return
 	}
 	writeJSON(w, previewResp{Preview: v.Preview})

@@ -15,7 +15,9 @@
 			</div>
 			<div class="page-header"><div><h1>New {{.Direction}} policy</h1></div></div>
 			{{if .Flash}}<div class="flash">{{.Flash}}</div>{{end}}
-			{{if .Err}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
+			{{/* A refusal with a field under it is shown there; the banner is for the ones
+			     that belong to the page, like a held draft or a failed bird -p. */}}
+			{{if and .Err (not .Errs)}}<div class="card card-danger" role="alert"><div class="card-body"><pre class="code-block">{{.Err}}</pre></div></div>{{end}}
 			{{if .Why}}<div class="card panel-warning"><div class="card-body">{{.Why}}</div></div>{{end}}
 			{{if .CanSave}}
 			{{template "adaptive-policy-preset" .}}
@@ -49,7 +51,7 @@
 		</div>
 	</div>
 </div>
-<script src="/static/live-preview.js"></script>
+<script src="/static/live-preview.js?v=dev-ui2"></script>
 <script src="/static/peer-form-accordion.js"></script>
 </body>
 </html>

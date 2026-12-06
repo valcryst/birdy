@@ -12,6 +12,7 @@
 			<input type="text" id="name" name="name" class="mono" value="{{.Name}}" autocomplete="off" required>
 			<div class="hint">The generated filter names include the direction and address family, e.g. <code>{{if $export}}exp{{else}}imp{{end}}_NAME_v4</code>.</div>
 			{{with index .Errs "name"}}<div class="field-error">{{.}}</div>{{end}}
+			{{with index .Errs "direction"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
 		<div class="field">
 			<label for="file">File</label>
@@ -85,15 +86,18 @@
 				<option value="accept" {{if eq .DefaultRoute "accept"}}selected{{end}}>Exempt the default route from length limits</option>
 				<option value="only" {{if eq .DefaultRoute "only"}}selected{{end}}>Reject anything except the default route</option>
 			</select>
+			{{with index .Errs "defaultRoute"}}<div class="field-error">{{.}}</div>{{end}}
 		</div>
 		<div class="field-row">
 			<div class="field">
 				<label for="minLenV4">IPv4 prefix length</label>
 				<div class="field-row"><input type="number" id="minLenV4" name="minLenV4" value="{{.MinLenV4}}" min="0" max="32" aria-label="Shortest IPv4 prefix"><input type="number" name="maxLenV4" value="{{.MaxLenV4}}" min="0" max="32" aria-label="Longest IPv4 prefix"></div>
+				{{with index .Errs "lenV4"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
 			<div class="field">
 				<label for="minLenV6">IPv6 prefix length</label>
 				<div class="field-row"><input type="number" id="minLenV6" name="minLenV6" value="{{.MinLenV6}}" min="0" max="128" aria-label="Shortest IPv6 prefix"><input type="number" name="maxLenV6" value="{{.MaxLenV6}}" min="0" max="128" aria-label="Longest IPv6 prefix"></div>
+				{{with index .Errs "lenV6"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
 		</div>
 		<div class="hint">Set both limits to 0 to skip the length check for that family.</div>
@@ -217,11 +221,13 @@
 				<label for="maxAsPathLen">Maximum AS path length</label>
 				<input type="number" id="maxAsPathLen" name="maxAsPathLen" value="{{.MaxASPathLen}}" min="0" max="255">
 				<div class="hint">0 skips the check.</div>
+				{{with index .Errs "maxAsPathLen"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
 			<div class="field">
 				<label for="setLocalPref">Set local preference</label>
 				<input type="number" id="setLocalPref" name="setLocalPref" value="{{.SetLocalPref}}" min="0" max="4294967295">
 				<div class="hint">0 leaves local preference unchanged.</div>
+				{{with index .Errs "setLocalPref"}}<div class="field-error">{{.}}</div>{{end}}
 			</div>
 		</div>
 	</div>

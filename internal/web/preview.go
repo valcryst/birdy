@@ -13,8 +13,14 @@ import (
 // File names the config file the code would be written to, for the forms whose pane
 // has to show where their block goes.
 type previewResp struct {
-	Preview  string             `json:"preview"`
-	Err      string             `json:"err"`
+	Preview string `json:"preview"`
+	// Err is the whole refusal in one string, for a form that knows no fields and
+	// for a browser still running the previous live-preview.js.
+	Err string `json:"err"`
+	// Fields names the control each refusal belongs to, so the pane can stay a pane
+	// and the message can sit under the input it is about. Only the forms that
+	// collect field-keyed problems fill it.
+	Fields   map[string]string  `json:"fields,omitempty"`
 	File     string             `json:"file,omitempty"`
 	Warnings []birdconf.Warning `json:"warnings"`
 }
